@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var confirmingLogOutEverywhere = false
     @State private var message: String?
     @State private var deletingAccount = false
+    @State private var reportingBug = false
 
     private var profile: CachedProfile? { profiles.first }
 
@@ -23,6 +24,10 @@ struct SettingsView: View {
                 healthSection
                 Section {
                     NavigationLink("Devices") { DevicesView() }
+                    NavigationLink("About") { AboutView() }
+                        .accessibilityIdentifier("settings.about")
+                    Button("Report a bug…") { reportingBug = true }
+                        .accessibilityIdentifier("settings.reportBug")
                     NavigationLink("Developer") { DeveloperSettingsView() }
                 }
                 if let message {
@@ -56,6 +61,7 @@ struct SettingsView: View {
                 Text("Ends every login you have: other phones, browsers and API tokens. API keys aren't affected.")
             }
             .sheet(isPresented: $deletingAccount) { DeleteAccountSheet() }
+            .sheet(isPresented: $reportingBug) { BugReportView() }
         }
     }
 

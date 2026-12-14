@@ -155,7 +155,8 @@ public actor APIClient {
     }
 
     static func makeRequest<Response>(_ endpoint: Endpoint<Response>, server: URL, token: String?) throws -> URLRequest {
-        let url = server.appending(path: apiPrefix).appending(path: endpoint.path)
+        let base = endpoint.outsideAPI ? server : server.appending(path: apiPrefix)
+        let url = base.appending(path: endpoint.path)
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw APIError.transport("Bad server address: \(server)")
         }

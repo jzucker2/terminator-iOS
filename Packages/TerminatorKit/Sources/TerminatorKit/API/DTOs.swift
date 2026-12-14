@@ -129,6 +129,19 @@ public struct DeviceDTO: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// `GET /version`: the version the server was built from.
+public struct ServerVersion: Codable, Sendable, Equatable {
+    public var version: String
+
+    public init(version: String) {
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+    }
+}
+
 public struct JobAccepted: Codable, Sendable, Equatable {
     public var jobID: String
     public var status: String

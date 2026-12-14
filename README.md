@@ -45,6 +45,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 - **Push notifications:** new runs, workouts and yoga from the server. Rename a run straight
   from its notification, or tap to open it. There's a test notification in Settings.
 - **Developer settings:** feature switches, refreshing the login tokens, resetting local data.
+- **About and Report a bug** (Settings): the app's version, build and commit, and the server's
+  version. A bug report is what you write, plus the versions, sync state, settings and recent
+  logs, shown in full and shared as a text file through the share sheet.
 
 ## Installation
 
@@ -155,6 +158,7 @@ App/                    The app target: SwiftUI views, AppModel, HealthKit, push
   Views/                Login, Activities, Health, Settings (with Developer)
   Health/               HealthSyncService: anchored queries, daily totals, background delivery
   Push/                 Notification permission, categories and the APNs token
+  Diagnostics/          About's facts, bug reports, and the logs kept for them
 Packages/TerminatorKit/ Everything that doesn't need UIKit or HealthKit, tested on the Mac
   API/                  APIClient, endpoints, the server's JSON (DTOs)
   Auth/                 The keychain login

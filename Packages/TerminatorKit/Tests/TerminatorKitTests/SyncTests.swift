@@ -117,6 +117,7 @@ struct SyncTests {
         let report = await engine.sync(pull: false)
         #expect(report.pending == 0)
         #expect(try fetch(SyncIssue.self).count == 1)
+        #expect(try await engine.store.issueMessages().first?.hasPrefix("Couldn't rename") == true)
         server.withState { $0.forcedStatus = nil }
         await engine.sync()
         let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })
@@ -241,6 +242,20 @@ struct SyncTests {
         }
         let pulls = server.requests.filter { $0 == "GET users/me" }.count
         #expect(pulls == 2)
+    }
+
+    @Test func describesTheChangesWaitingWithoutWhatTheyChange() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        server.withState { $0.forcedStatus = 503 }
+        try await engine.store.renameActivity(activity.id, to: "A secret name", onStrava: false)
+        await engine.sync(pull: false)
+        let lines = try await engine.store.outboxDiagnostics()
+        #expect(lines.count == 1)
+        #expect(lines.first?.hasPrefix("rename an activity, queued ") == true)
+        #expect(lines.first?.contains("1 failed tries, last error: ") == true)
+        #expect(lines.first?.contains("A secret name") == false)
     }
 
     @Test func syncsNeverOverlap() async throws {

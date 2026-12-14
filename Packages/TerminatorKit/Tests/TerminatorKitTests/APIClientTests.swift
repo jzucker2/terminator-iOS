@@ -25,6 +25,17 @@ struct APIClientTests {
         #expect(credentials.load() == nil)
     }
 
+    @Test func readsTheServersVersionOutsideTheAPI() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let version = try await api.send(API.serverVersion())
+        #expect(version.version == "0.41.0")
+        #expect(server.requests.last == "GET /version")
+        let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
+        #expect(request.url?.absoluteString == "http://localhost:8847/version")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
     @Test func refreshesAnExpiredAccessTokenOnceAndRetries() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
