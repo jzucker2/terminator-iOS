@@ -20,7 +20,13 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     func didReceive(_ notification: UNNotification) {
         // Without a payload this app understands, the category's own actions stay.
         guard let payload = PushPayload.from(userInfo: notification.request.content.userInfo) else { return }
-        extensionContext?.notificationActions = payload.choices.map(Self.action)
+        Task {
+            // The "Notification actions" switch is off: the app would ignore the taps, so keep
+            // the category's own actions (none, then).
+            let categories = await UNUserNotificationCenter.current().notificationCategories()
+            guard !categories.contains(where: { $0.identifier == PushCategory.actionsOff }) else { return }
+            extensionContext?.notificationActions = payload.choices.map(Self.action)
+        }
     }
 
     private static func action(for choice: NotificationChoice) -> UNNotificationAction {

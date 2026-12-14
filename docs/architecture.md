@@ -115,6 +115,11 @@ exception: each changes only some fields (sport type, gear, description, commute
 so a new one is merged into the one queued (`ActivityEdit.merged(with:)`), and changing the
 sport and then the gear offline sends both in one `PATCH`.
 
+The operation being sent is never replaced or merged into (`SyncStore.beginSending` marks it):
+a change made meanwhile is queued beside it, so its answer, or its refusal, still finds it, and
+a refusal doesn't take the newer change with it. An operation replaced after the engine read
+the queue but before its turn is skipped.
+
 ### Deletes
 
 - **Deleted here, on something the server has:** the row is marked `pendingDelete` (hidden
@@ -130,7 +135,10 @@ sport and then the gear offline sends both in one `PATCH`.
 
 A pull fetches the profile, the newest activities (pages of 200, up to 600), measurements
 (500) and daily totals (366 days), and applies each with `SyncStore.apply…`. A row with a
-change queued keeps it: the pull doesn't overwrite it until the change is sent.
+change queued keeps it until the change is sent. Activities do it by taking the server's values
+and then showing every change still queued for them on top (`SyncStore.show`): so when one of
+two queued changes is refused, the next pull puts the server's value back for it while the
+other stays on show.
 
 ### When the server refuses a change
 
@@ -183,7 +191,9 @@ The buttons differ for each notification (a run's shoes, a workout's name preset
 categories) builds them from the payload (`PushPayload.choices`) and sets them on
 `extensionContext.notificationActions`. The identifiers are the server's: `shoes:<id>`,
 `preset:<index>` and `rename` (a text action). The registered categories keep a Rename action
-for when the extension doesn't run.
+for when the extension doesn't run. While the "Notification actions" switch is off, the app
+also registers a `terminator.actions-off` category, which the server never sends: the extension
+can't read the app's settings, so it looks for that category and then adds no buttons.
 
 The extension only shows buttons. A tap wakes the app in the background (no `.foreground`
 option), and `AppModel.handleNotification` reads it (`PushAction`): shoes become an edit

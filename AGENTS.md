@@ -91,7 +91,10 @@ warnings.
    `SyncStore.complete` and `SyncStore.fail` (undo the change and store a `SyncIssue`).
 4. Tests in `SyncTests` for: offline, then sent; refused (undone); and deletes both ways.
 
-Pulls must never overwrite a row whose `syncState` isn't `synced`. A delete hides the row
+Pulls must never lose a change still queued: a row whose `syncState` isn't `synced` keeps its
+change. (Activities take the server's values and then show what's still queued on top, so a
+refused change goes back while the rest stay; `SyncStore.show`.) Never replace or merge into the
+operation being sent (`SyncStore.beginSending`): queue the new change beside it. A delete hides the row
 (`pendingDelete`) until the server confirms it, and the views filter with the models'
 `visible` predicates. Actions that can only work online (preferences, devices, account) call
 `APIClient` directly and show the error.

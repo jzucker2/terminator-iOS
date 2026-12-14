@@ -59,6 +59,10 @@ public enum PushCategory {
     public static let workout = "terminator.workout"
     public static let yoga = "terminator.yoga"
     public static let test = "terminator.test"
+    /// Never sent by the server. The app registers it while the "Notification actions" switch
+    /// is off, so the content extension, which can't read the app's settings, knows not to add
+    /// buttons the app would ignore.
+    public static let actionsOff = "terminator.actions-off"
 
     public static let renameAction = "rename"
     /// `shoes:<gear id>`: put these shoes on the activity.

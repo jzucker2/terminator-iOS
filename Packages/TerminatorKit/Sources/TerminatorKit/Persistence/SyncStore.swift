@@ -15,6 +15,9 @@ public actor SyncStore {
     }
 
     private var calendar: Calendar { .current }
+    /// The operation ``SyncEngine`` is sending now. A later change never replaces or merges into
+    /// it: it's queued beside it, so the answer (or a refusal) still finds the one it's for.
+    private var sending: UUID?
 
     // MARK: Pulled from the server
 
@@ -42,9 +45,10 @@ public actor SyncStore {
         let queued = try queuedActivityChanges()
         for dto in dtos {
             if let row = byID.removeValue(forKey: dto.id) {
-                if row.syncState == .synced {
-                    row.update(from: dto)
-                }
+                // The server's values, with what's still queued shown on top. So a refused change
+                // goes back to the server's at once, while one still waiting stays on show.
+                row.update(from: dto)
+                Self.show(queued[dto.id] ?? [], on: row)
             } else {
                 // Changed (from a notification) before it was ever pulled: show the change.
                 let row = CachedActivity(dto: dto)
@@ -136,7 +140,8 @@ public actor SyncStore {
         guard !edit.isEmpty else { return }
         let key = OutboxOperation.editKey(activityID: id)
         var merged = edit
-        for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key })) {
+        for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key }))
+        where row.id != sending {
             if case let .editActivity(_, earlier) = row.operation {
                 merged = earlier.merged(with: edit)
             }
@@ -221,7 +226,7 @@ public actor SyncStore {
         let matching = try modelContext.fetch(
             FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key })
         )
-        for operation in matching {
+        for operation in matching where operation.id != sending {
             modelContext.delete(operation)
         }
     }
@@ -251,6 +256,21 @@ public actor SyncStore {
             if let error = row.lastError { line += ", last error: \(Redaction.hideDetails(error))" }
             return line
         }
+    }
+
+    /// Marks it as being sent, or returns false if it was replaced since it was read (a newer
+    /// change to the same thing): the engine skips it, and sends the newer one.
+    public func beginSending(_ operationID: UUID) throws -> Bool {
+        let target = operationID
+        guard try modelContext.fetchCount(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })) > 0
+        else { return false }
+        sending = operationID
+        return true
+    }
+
+    /// Done sending it, however it went.
+    public func endSending() {
+        sending = nil
     }
 
     public func pendingCount() throws -> Int {

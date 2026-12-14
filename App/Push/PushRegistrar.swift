@@ -50,13 +50,17 @@ enum PushRegistrar {
             identifier: PushCategory.renameAction, title: "Rename", options: [],
             textInputButtonTitle: "Rename", textInputPlaceholder: "New name"
         )
-        let renaming = FeatureFlag.notificationActions.isEnabled() ? [rename] : []
-        let categories: Set<UNNotificationCategory> = [
+        let actionsOn = FeatureFlag.notificationActions.isEnabled()
+        let renaming = actionsOn ? [rename] : []
+        var categories: Set<UNNotificationCategory> = [
             UNNotificationCategory(identifier: PushCategory.run, actions: renaming, intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.yoga, actions: renaming, intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.workout, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.test, actions: [], intentIdentifiers: [])
         ]
+        if !actionsOn {
+            categories.insert(UNNotificationCategory(identifier: PushCategory.actionsOff, actions: [], intentIdentifiers: []))
+        }
         UNUserNotificationCenter.current().setNotificationCategories(categories)
     }
 }

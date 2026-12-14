@@ -20,8 +20,17 @@ struct TerminatorApp: App {
             switch phase {
             case .active:
                 Task { await appDelegate.model.refresh() }
-            case .background:
+                // Asked for here too, so there's one waiting even if the app is suspended before
+                // the request below is taken.
                 Task { await scheduleRefresh() }
+            case .background:
+                // submitTaskRequest is async: ask iOS for time to finish it before suspending.
+                let time = BackgroundTask()
+                time.begin(named: "Schedule refresh")
+                Task {
+                    await scheduleRefresh()
+                    time.end()
+                }
                 LogArchive.saveInBackground()  // for the next bug report
             default:
                 break
