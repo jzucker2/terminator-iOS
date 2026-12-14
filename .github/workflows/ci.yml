@@ -34,6 +34,16 @@ jobs:
           BASE_REF: origin/master
         run: scripts/prepare-release.sh --check
 
+  secrets:
+    name: Secrets (make secrets-check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # every commit: a secret removed later is still in the history
+      # gitleaks, from its image (Docker is on the runner), with .gitleaks.toml and .gitleaksignore.
+      - run: make secrets-check
+
   lint:
     name: SwiftLint
     runs-on: macos-latest

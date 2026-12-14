@@ -1,0 +1,2 @@
+# Findings gitleaks reports that were checked and aren't secrets, by fingerprint
+# (commit:file:rule:line, from its report). Add one only after checking it, with why.

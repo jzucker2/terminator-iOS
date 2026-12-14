@@ -16,5 +16,11 @@ Packages/**/Package.resolved
 
 # Your own settings: team id, bundle id prefix, servers
 Config/Local.xcconfig
+.claude/settings.local.json
+
+# Never committed: APNs keys, signing files
+*.p8
+*.p12
+*.mobileprovision
 
 .DS_Store

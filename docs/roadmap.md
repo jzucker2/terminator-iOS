@@ -1,0 +1,124 @@
+# Roadmap
+
+What's planned, then what's done. **Planned** is grouped by area, each roughly in order of
+priority; **Done** is newest release first, each with the release it shipped in.
+
+## Planned
+
+### Notifications
+
+- [ ] **Notification Content Extension** to pick a run's shoes, or a workout's preset, from the
+  notification. The choices differ per notification, so the extension builds the actions from
+  the payload (`shoes`, `presets`); it needs an app group to share the keychain login with the
+  app. Renaming works today.
+- [ ] **Show refused notification actions** on the next launch more prominently than
+  Settings › Sync.
+
+### Activities
+
+- [ ] **Edit gear, sport type, description, commute and trainer** (`PATCH /activities/{id}`),
+  through the outbox like renames.
+- [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
+  (`/activities/totals`) with Swift Charts.
+- [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
+- [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
+- [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
+  scroll.
+
+### Apple Health
+
+- [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
+  renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
+  `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
+  so one sent again after a lost answer isn't stored twice.
+- [ ] **Charts** of each measurement over time, and of daily totals with the step goal.
+- [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
+  both places.
+- [ ] **Workouts from Health** once the server keeps them (on its roadmap).
+- [ ] **Choose what to send**, per kind, rather than all or nothing.
+
+### Offline and sync
+
+- [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
+  rather than needing the network.
+- [ ] **Incremental pulls** once the server can list what changed since a time (and what was
+  deleted), rather than pulling the newest N each time.
+- [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
+  up on after five tries; waiting longer between them would spare a struggling server.
+
+### Settings and accounts
+
+- [ ] **Server-driven feature switches**: today they're on the phone (Settings › Developer).
+  The server could send defaults (a `GET /client-config`), so a feature can be turned off for
+  everyone without a release.
+- [ ] **Log in with a QR code**: scan the code on the server's Settings page instead of typing
+  a password (`POST /auth/device-pair`, the server's 0.40.0).
+- [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
+  one).
+- [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
+- [ ] **Injuries and check-ins**, and the **workout rotation**.
+
+### Metrics and logs
+
+- [ ] **MetricKit**: Apple's daily reports of crashes, hangs, launch time, battery and disk
+  use, from real phones, at no cost to the app. Collect them and send them with the rest.
+- [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
+  (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
+  sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
+  [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/), which passes logs to
+  **Loki**, metrics to **Prometheus** (or Mimir) and traces to **Tempo**, beside the server's
+  own metrics. On the phone they're buffered on disk and sent in batches when the app goes to
+  the background or in a background refresh, so they cost little battery. No health values,
+  names, tokens or locations go in them.
+- [ ] **Where to send them**: through the server (a `POST /client-telemetry` that checks the
+  login, rate-limits and forwards to the collector), or straight to a collector behind an
+  authenticating proxy. Not with a secret built into the app: anything in an app can be pulled
+  out of it.
+
+**Can an iOS app push to Loki itself?** Yes, but it shouldn't. Loki's push API is plain HTTP
+(`POST /loki/api/v1/push`: JSON of streams, each with labels and timestamped lines), so a small
+uploader could batch OSLog lines and post them. There's no maintained iOS Loki client, though,
+and the app would have to carry credentials for Loki: anyone with the app could pull them out
+and write to (or flood) it. Sending through the Collector or the server, as above, keeps the
+credentials there, lets them rate-limit and strip sensitive fields, and Loki 3 takes OTLP
+logs directly from the Collector.
+
+### Project
+
+- [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
+  App Store Connect API key, signed with the team's certificate in the repo's secrets).
+- [ ] **Snapshot tests** of the main screens in light, dark and large text.
+- [ ] **Localization**: the strings are in English only.
+- [ ] **A widget** with today's steps and the week's activities.
+
+### Smaller follow-ups
+
+- [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
+  simulator can run it without Health permission: the upload stopped by a log out, running
+  steps from workouts, and an upload that fails halfway keeping its anchors.
+- [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
+  its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
+  catching the exact moment needs a hook in `SyncEngine`.
+- [ ] **Remove what adding by hand left behind** if it isn't brought back: `SyncState.pendingCreate`,
+  `MeasurementCreate` and `API.addMeasurement`.
+
+## Done
+
+- [x] **Releases and repo safety** (0.1.0): a GitHub release with notes from every merge to
+  `master` (`make bump`), secret scanning (gitleaks, before each commit and in CI), and git
+  hooks that refuse commits and pushes to `master`.
+- [x] **Logs** (0.1.0): OSLog by area (`app`, `sync`, `health`, `push`), with verbose logging
+  switchable in Settings › Developer. Read it in Console.app or with
+  `log stream --predicate 'subsystem == "terminator"'`.
+- [x] **Developer settings** (0.1.0): feature switches, refreshing the login tokens, resetting
+  local data, switching server.
+- [x] **Push notifications** (0.1.0): new runs, workouts and yoga from the server; rename one
+  from its notification, or tap to open it; a test notification in Settings.
+- [x] **Apple Health** (0.1.0): weight, body measurements and daily totals (with running steps
+  from workouts), only what's new or deleted each time, in the background as Health gets them.
+- [x] **Offline mode** (0.1.0): a SwiftData cache, with renames and deletes queued in an
+  outbox and sent in order; deletes both ways; refused changes undone and reported.
+- [x] **Activities** (0.1.0): search, stats, renaming (here or on Strava too); a split view on
+  iPad.
+- [x] **Logging in and out** (0.1.0) as a phone device: tokens refreshed on their own and kept
+  in the keychain, log out everywhere, delete the account, any server.
