@@ -72,11 +72,17 @@ network the app opens and shows what it had. Each cached row has a `syncState`: 
 `pendingCreate`, `pendingUpdate` or `pendingDelete`. Rows that aren't `synced` show a small
 "not sent yet" mark, and a banner under the list counts the changes waiting.
 
+The schema is versioned (`Persistence/Schema.swift`). The cache could be rebuilt from the
+server, but its queued changes couldn't, so a change to a stored property gets a new schema
+and a migration stage rather than a wipe. A model that changed keeps its old shape, frozen,
+in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
+and trainer); the rest are shared. `SyncTests` migrates a V1 store on disk.
+
 ### The outbox
 
 A change made in the app is two writes in one save, on `SyncStore`:
 
-1. the cached row changes at once (renamed, or marked `pendingDelete`), and
+1. the cached row changes at once (renamed, edited, or marked `pendingDelete`), and
 2. a `PendingOperation` is queued, holding the request to make (`OutboxOperation`, as JSON).
 
 `SyncEngine` sends queued operations **oldest first**, and stops at the first one that fails
@@ -96,14 +102,18 @@ and ten callers at once (each Health observer firing, say) cost two syncs, not t
 - in a background refresh (`BGAppRefreshTask`, about hourly as iOS allows),
 - after a Health upload, and from a notification's Rename action.
 
-A rename is queued even for an activity that isn't cached yet: a notification's Rename action
-usually arrives before the app has pulled the new activity. The pull that brings it shows the
-queued name. And when a rename's answer arrives after a newer rename was queued, the newer
-name stays on show until it's sent too.
+A rename or edit is queued even for an activity that isn't cached yet: a notification's
+Rename action usually arrives before the app has pulled the new activity. The pull that
+brings it shows the queued changes. And when an activity's answer arrives (a rename's or an
+edit's), whatever is still queued for it (a newer rename, an edit) is shown again on top of
+it, and the row stays `pendingUpdate` until that's sent too.
 
 Operations on the same thing are merged: each has an `entityKey`
-(`activity:<id>:rename`, `measurement:<id>`), and a new one replaces any queued for that key,
-so two renames made offline send only the last.
+(`activity:<id>:rename`, `activity:<id>:edit`, `measurement:<id>`), and a new one replaces
+any queued for that key, so two renames made offline send only the last. Edits are the
+exception: each changes only some fields (sport type, gear, description, commute, trainer),
+so a new one is merged into the one queued (`ActivityEdit.merged(with:)`), and changing the
+sport and then the gear offline sends both in one `PATCH`.
 
 ### Deletes
 
@@ -125,8 +135,9 @@ change queued keeps it: the pull doesn't overwrite it until the change is sent.
 ### When the server refuses a change
 
 A `4xx` other than `401`, `408` or `429` won't work on a retry (a `422`, or a `403` for a rename
-on Strava without write permission). The operation is dropped, its change is undone here (the
-rename is reverted by the next pull, a deleted measurement comes back), and a
+or edit on Strava without write permission, or for removing gear while the server doesn't allow
+it). The operation is dropped, its change is undone here (a rename or edit is reverted by the
+next pull, a deleted measurement comes back), and a
 `SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
 time the app is opened, not as a notification.
 

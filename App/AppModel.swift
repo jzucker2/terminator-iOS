@@ -276,6 +276,10 @@ final class AppModel {
         try await engine?.renameActivity(id, to: name, onStrava: onStrava)
     }
 
+    func edit(activity id: UUID, _ edit: ActivityEdit) async throws {
+        try await engine?.editActivity(id, edit)
+    }
+
     func deleteMeasurement(localID: UUID) async throws {
         try await engine?.deleteMeasurement(localID: localID)
     }
@@ -303,6 +307,11 @@ final class AppModel {
             }
         }
         try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
+    }
+
+    /// The user's shoes and bikes, to pick from when editing an activity.
+    func gear() async throws -> [GearDTO] {
+        try await api.send(API.gear())
     }
 
     func sendTestPush() async throws -> JobAccepted {

@@ -111,4 +111,22 @@ final class TerminatorUITests: XCTestCase {
         expectation(for: gone, evaluatedWith: weight)
         waitForExpectations(timeout: 10)
     }
+
+    func testEditAnActivity() throws {
+        logIn()
+        let run = app.staticTexts["Morning Run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        run.tap()
+        app.buttons["activity.edit"].firstMatch.tap()
+
+        let commute = app.switches["edit.commute"]
+        XCTAssertTrue(commute.waitForExistence(timeout: 5))
+        // The switch itself, not the row: tapping a row's middle doesn't always flip it.
+        commute.switches.firstMatch.tap()
+        app.buttons["edit.save"].tap()
+
+        let tags = app.staticTexts["activity.tags"]
+        XCTAssertTrue(tags.waitForExistence(timeout: 10))
+        XCTAssertEqual(tags.label, "Commute")
+    }
 }

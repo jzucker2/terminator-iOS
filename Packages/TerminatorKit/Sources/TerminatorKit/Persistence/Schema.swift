@@ -1,11 +1,59 @@
 import Foundation
 import SwiftData
 
-/// The first version of the cache's schema. When a model changes, add `SchemaV2` with the new
+/// The first version of the cache's schema. When a model changes, add a schema with the new
 /// models and a stage in ``TerminatorMigrationPlan``. The cache can always be rebuilt from the
 /// server, but not its queued changes, so prefer a migration to wiping it.
+///
+/// A model that changed later keeps its old shape here, frozen (``SchemaV1/CachedActivity``);
+/// the others are shared with the later schemas.
 public enum SchemaV1: VersionedSchema {
     public static let versionIdentifier = Schema.Version(1, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            SchemaV1.CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            PendingOperation.self, SyncIssue.self
+        ]
+    }
+
+    /// An activity before 0.3.0: no description, commute or trainer. Don't change it: the
+    /// migration reads stores of this shape.
+    @Model
+    public final class CachedActivity {
+        #Index<CachedActivity>([\.startDate])
+
+        @Attribute(.unique) public var remoteID: UUID
+        public var stravaID: Int64
+        public var displayName: String
+        public var sportType: String?
+        public var startDate: Date?
+        public var distanceMeters: Double?
+        public var movingTimeSeconds: Int?
+        public var elapsedTimeSeconds: Int?
+        public var elevationGainMeters: Double?
+        public var averageHeartrate: Double?
+        public var gearID: String?
+        public var presetName: String?
+        public var attribution: String?
+        public var isGenericName: Bool
+        public var syncStateRaw: String
+
+        init(remoteID: UUID, stravaID: Int64, displayName: String, startDate: Date?, gearID: String?) {
+            self.remoteID = remoteID
+            self.stravaID = stravaID
+            self.displayName = displayName
+            self.startDate = startDate
+            self.gearID = gearID
+            isGenericName = false
+            syncStateRaw = SyncState.synced.rawValue
+        }
+    }
+}
+
+/// 0.3.0: activities keep their description, commute and trainer, so they can be edited.
+public enum SchemaV2: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(2, 0, 0)
 
     public static var models: [any PersistentModel.Type] {
         [
@@ -16,17 +64,32 @@ public enum SchemaV1: VersionedSchema {
 }
 
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    public static var stages: [MigrationStage] { [] }
+    public static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+
+    public static var stages: [MigrationStage] {
+        // Only optional properties were added, which a lightweight migration fills with nil;
+        // the next pull fills them in.
+        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+    }
 }
 
 public enum TerminatorStore {
+    /// The schema the app uses now.
+    public typealias CurrentSchema = SchemaV2
+
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: SchemaV1.self)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
         let configuration = ModelConfiguration(
             "Terminator", schema: schema, isStoredInMemoryOnly: inMemory, allowsSave: true
         )
+        return try ModelContainer(for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration])
+    }
+
+    /// A container for the store at `url`, migrated to the current schema (for testing migrations).
+    static func makeContainer(url: URL) throws -> ModelContainer {
+        let schema = Schema(versionedSchema: CurrentSchema.self)
+        let configuration = ModelConfiguration(schema: schema, url: url, allowsSave: true)
         return try ModelContainer(
             for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration]
         )

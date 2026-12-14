@@ -110,6 +110,14 @@ public enum API {
         Endpoint(.post, "activities/\(id.uuidString.lowercased())/rename", json: rename)
     }
 
+    public static func editActivity(_ id: UUID, _ edit: ActivityEdit) -> Endpoint<ActivityDTO> {
+        Endpoint(.patch, "activities/\(id.uuidString.lowercased())", json: edit)
+    }
+
+    public static func gear() -> Endpoint<[GearDTO]> {
+        Endpoint(.get, "gear")
+    }
+
     public static func measurements(limit: Int) -> Endpoint<[MeasurementDTO]> {
         Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))])
     }

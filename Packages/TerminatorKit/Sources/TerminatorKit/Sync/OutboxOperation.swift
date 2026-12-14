@@ -4,6 +4,9 @@ import Foundation
 /// and sent by ``SyncEngine`` when the server can be reached.
 public enum OutboxOperation: Codable, Sendable, Equatable {
     case renameActivity(activityID: UUID, name: String, onStrava: Bool)
+    /// Sport type, gear, description, commute or trainer, changed on Strava. Two edits queued
+    /// for one activity are merged into one (``ActivityEdit/merged(with:)``), not replaced.
+    case editActivity(activityID: UUID, edit: ActivityEdit)
     case deleteMeasurement(localID: UUID, remoteID: UUID)
     case deleteDay(day: DayKey)
 
@@ -12,6 +15,8 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         switch self {
         case let .renameActivity(id, _, _):
             Self.renameKey(activityID: id)
+        case let .editActivity(id, _):
+            Self.editKey(activityID: id)
         case let .deleteMeasurement(localID, _):
             Self.measurementKey(localID: localID)
         case let .deleteDay(day):
@@ -20,6 +25,7 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     }
 
     static func renameKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):rename" }
+    static func editKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):edit" }
     static func measurementKey(localID: UUID) -> String { "measurement:\(localID.uuidString)" }
 }
 
@@ -33,6 +39,7 @@ public struct QueuedOperation: Sendable, Equatable {
 /// What the server said to a queued operation that worked.
 public enum OperationOutcome: Sendable {
     case renamed(ActivityDTO)
+    case edited(ActivityDTO)
     case deletedMeasurement(localID: UUID)
     case deletedDay(DayKey)
 }

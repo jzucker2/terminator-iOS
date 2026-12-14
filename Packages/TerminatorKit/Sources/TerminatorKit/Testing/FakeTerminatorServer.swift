@@ -12,6 +12,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var measurements: [MeasurementDTO]
         public var days: [DayDTO]
         public var devices: [DeviceDTO] = []
+        public var gear: [GearDTO] = []
+        /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
+        public var allowsGearRemoval = false
         public var validAccessToken: String?
         public var validRefreshToken: String?
         public var isOffline = false
@@ -198,6 +201,31 @@ public final class FakeTerminatorServer: HTTPTransport {
             }
             state.activities[index].genericName = false
             return (200, try encoder.encode(state.activities[index]))
+        case ("PATCH", _) where parts.count == 2 && parts[0] == "activities":
+            let id = parts[1]
+            guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
+                return (404, try encoder.encode(["detail": "Activity not found"]))
+            }
+            let sent = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
+            if sent.keys.contains("gear_id"), sent["gear_id"] is NSNull || sent["remove_gear"] as? Bool == true {
+                return (422, try encoder.encode(["detail": "To remove the gear send remove_gear: true (without gear_id)."]))
+            }
+            let edit = try decoder.decode(ActivityEdit.self, from: body ?? Data())
+            if let problem = Self.problem(with: edit, state: state) {
+                return problem.status == 403 ? (403, try encoder.encode(["detail": problem.detail]))
+                    : (422, try encoder.encode(["detail": problem.detail]))
+            }
+            var activity = state.activities[index]
+            if let sport = edit.sportType { activity.sportType = sport }
+            if let gear = edit.gearID { activity.gearID = gear }
+            if edit.removeGear { activity.gearID = nil }
+            if let text = edit.description { activity.description = text }
+            if let commute = edit.commute { activity.commute = commute }
+            if let trainer = edit.trainer { activity.trainer = trainer }
+            state.activities[index] = activity
+            return (200, try encoder.encode(activity))
+        case ("GET", "gear"):
+            return (200, try encoder.encode(state.gear))
         case ("GET", "apple-health/measurements"):
             return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
         case ("POST", "apple-health/measurements"):
@@ -234,6 +262,21 @@ public final class FakeTerminatorServer: HTTPTransport {
         default:
             return (404, try encoder.encode(["detail": "Not Found"]))
         }
+    }
+
+    /// Why the server would refuse an edit, with its status, as `check_changes` says it.
+    private static func problem(with edit: ActivityEdit, state: State) -> (status: Int, detail: String)? {
+        if edit.isEmpty { return (422, "Nothing to change.") }
+        if edit.removeGear, !state.allowsGearRemoval {
+            return (403, "Removing gear is turned off. Allow it in Settings, under Strava edits, first.")
+        }
+        if let sport = edit.sportType, !SportType.all.contains(sport) {
+            return (422, "That isn't one of Strava's sport types.")
+        }
+        if let gear = edit.gearID, !state.gear.contains(where: { $0.id == gear }) {
+            return (422, "That isn't one of your shoes or bikes.")
+        }
+        return nil
     }
 
     private func issueTokens(_ state: inout State) -> (access: String, refresh: String) {
@@ -290,7 +333,15 @@ public extension FakeTerminatorServer {
             id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
             timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
         )
-        return State(user: user, activities: activities, measurements: measurements, days: days)
+        let gear = [
+            GearDTO(id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true),
+            GearDTO(id: "g1002", kind: "shoe", name: "Race flats"),
+            GearDTO(id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster")
+        ]
+        var state = State(user: user, activities: activities, measurements: measurements, days: days)
+        state.gear = gear
+        state.activities[0].gearID = "g1001"
+        return state
     }
 }
 
@@ -302,7 +353,8 @@ extension ActivityDTO {
             id: UUID(), stravaID: Int64.random(in: 1_000_000...9_999_999), name: name, localName: nil,
             presetName: nil, sportType: sport, startDate: start, distanceMeters: meters,
             movingTimeSeconds: seconds, elapsedTimeSeconds: seconds + 60, elevationGainMeters: meters / 100,
-            averageHeartrate: 148, gearID: nil, attribution: nil, genericName: generic
+            averageHeartrate: 148, gearID: nil, description: nil, commute: false, trainer: false, attribution: nil,
+            genericName: generic
         )
     }
 }

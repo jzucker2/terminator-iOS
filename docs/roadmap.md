@@ -16,8 +16,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Activities
 
-- [ ] **Edit gear, sport type, description, commute and trainer** (`PATCH /activities/{id}`),
-  through the outbox like renames.
 - [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
   (`/activities/totals`) with Swift Charts.
 - [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
@@ -103,11 +101,16 @@ logs directly from the Collector.
 - [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
   its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
   catching the exact moment needs a hook in `SyncEngine`.
+- [ ] **Gear names on an activity**: its page could say which shoes it was, once gear is
+  cached (see Gear above). Today the gear list loads only in the Edit sheet, and only online.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `SyncState.pendingCreate`,
   `MeasurementCreate` and `API.addMeasurement`.
 
 ## Done
 
+- [x] **Edit an activity** (0.3.0): its sport type, gear, description, commute and trainer, on
+  Strava (`PATCH /activities/{id}`), through the outbox like renames. Edits made offline merge,
+  so each change is sent. The cache's schema moved to V2, migrating V1 stores.
 - [x] **About and Report a bug** (0.2.0): Settings › About shows the app's version, build and
   git commit, the server's version (`GET /version`), and links to the release notes, roadmap and
   code. Report a bug (in Settings, and on the login screen) collects what you write, the

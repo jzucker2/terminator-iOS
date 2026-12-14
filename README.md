@@ -32,10 +32,10 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
   in the keychain. Logging out stops this phone's notifications. Also: log out everywhere,
   delete your account, and point the app at any server (a picker plus any address you type).
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava
-  too). On iPad they're a list beside the selected activity.
+  too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  deletes) show at once, are queued, and are sent in order when the server can be
+  edits, deletes) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. See [Architecture](docs/architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
@@ -141,7 +141,8 @@ pull requests can't merge the same version.
 
 - **`Packages/TerminatorKit/Tests`** (Swift Testing, run on the Mac): decoding the server's
   JSON, the API client (token refresh shared between requests, logging out offline), and the
-  offline cache and outbox: renames made offline, deletes both ways, queued changes merging,
+  offline cache and outbox: renames and edits made offline, deletes both ways, queued changes merging, migrating the
+  cache's schema,
   refused changes undone, an expired login.
 - **`AppTests`** (Swift Testing, in the simulator): the app model's flows, such as logging in,
   syncing, logging out, resetting local data, an expired login, and notification actions.

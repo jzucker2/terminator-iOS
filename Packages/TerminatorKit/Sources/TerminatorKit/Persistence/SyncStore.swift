@@ -39,20 +39,16 @@ public actor SyncStore {
     public func applyActivities(_ dtos: [ActivityDTO], complete: Bool) throws {
         let existing = try modelContext.fetch(FetchDescriptor<CachedActivity>())
         var byID = Dictionary(existing.map { ($0.remoteID, $0) }, uniquingKeysWith: { first, _ in first })
-        let queuedNames = try queuedRenames()
+        let queued = try queuedActivityChanges()
         for dto in dtos {
             if let row = byID.removeValue(forKey: dto.id) {
                 if row.syncState == .synced {
                     row.update(from: dto)
                 }
             } else {
+                // Changed (from a notification) before it was ever pulled: show the change.
                 let row = CachedActivity(dto: dto)
-                if let name = queuedNames[dto.id] {
-                    // Renamed (from a notification) before it was ever pulled: show the new name.
-                    row.displayName = name
-                    row.isGenericName = false
-                    row.syncState = .pendingUpdate
-                }
+                Self.show(queued[dto.id] ?? [], on: row)
                 modelContext.insert(row)
             }
         }
@@ -133,15 +129,64 @@ public actor SyncStore {
         try modelContext.save()
     }
 
-    /// The names of renames still queued, by activity.
-    private func queuedRenames() throws -> [UUID: String] {
-        var names: [UUID: String] = [:]
-        for row in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
-            if case let .renameActivity(id, name, _) = row.operation {
-                names[id] = name
+    /// Changes it on Strava: here at once, and queued for the server. An edit already queued
+    /// for it is merged with this one, so both are sent. Like renaming, it works for an activity
+    /// that isn't cached yet.
+    public func editActivity(_ id: UUID, _ edit: ActivityEdit) throws {
+        guard !edit.isEmpty else { return }
+        let key = OutboxOperation.editKey(activityID: id)
+        var merged = edit
+        for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key })) {
+            if case let .editActivity(_, earlier) = row.operation {
+                merged = earlier.merged(with: edit)
             }
         }
-        return names
+        let target = id
+        if let row = try modelContext.fetch(
+            FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
+        ).first {
+            row.apply(edit)
+            row.syncState = .pendingUpdate
+        }
+        try enqueue(.editActivity(activityID: id, edit: merged))
+        try modelContext.save()
+    }
+
+    /// Renames and edits still queued, by activity, oldest first.
+    private func queuedActivityChanges() throws -> [UUID: [OutboxOperation]] {
+        let descriptor = FetchDescriptor<PendingOperation>(sortBy: [SortDescriptor(\.createdAt)])
+        var changes: [UUID: [OutboxOperation]] = [:]
+        for operation in try modelContext.fetch(descriptor).compactMap(\.operation) {
+            switch operation {
+            case let .renameActivity(id, _, _), let .editActivity(id, _):
+                changes[id, default: []].append(operation)
+            default:
+                break
+            }
+        }
+        return changes
+    }
+
+    /// Shows queued changes on a row that has the server's values, and marks it as waiting
+    /// for them. With none it's in step with the server.
+    private static func show(_ operations: [OutboxOperation], on row: CachedActivity) {
+        row.syncState = operations.isEmpty ? .synced : .pendingUpdate
+        for operation in operations {
+            switch operation {
+            case let .renameActivity(_, name, _):
+                row.displayName = name
+                row.isGenericName = false
+            case let .editActivity(_, edit):
+                row.apply(edit)
+            default:
+                break
+            }
+        }
+    }
+
+    private func activity(_ id: UUID) throws -> CachedActivity? {
+        let target = id
+        return try modelContext.fetch(FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })).first
     }
 
     /// Hides it at once, and queues the delete.
@@ -197,6 +242,7 @@ public actor SyncStore {
         return try modelContext.fetch(descriptor).map { row in
             let kind = switch row.operation {
             case .renameActivity: "rename an activity"
+            case .editActivity: "change an activity"
             case .deleteMeasurement: "delete a measurement"
             case .deleteDay: "delete a day's totals"
             case nil: "unreadable"
@@ -215,23 +261,12 @@ public actor SyncStore {
     public func complete(_ operationID: UUID, outcome: OperationOutcome) throws {
         try deleteOperation(operationID)
         switch outcome {
-        case let .renamed(dto):
-            let target = dto.id
-            if let row = try modelContext.fetch(
-                FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
-            ).first {
-                // A newer rename may have been queued while this one was being sent: keep its
-                // name on show until it's sent too.
-                let newer = hasOperation(forKey: OutboxOperation.renameKey(activityID: dto.id))
-                let shown = row.displayName
+        case let .renamed(dto), let .edited(dto):
+            if let row = try activity(dto.id) {
+                // Store the server's answer, then show again what's still queued for it: a
+                // newer rename or edit made while this one was being sent, or the other kind.
                 row.update(from: dto)
-                if newer {
-                    row.displayName = shown
-                    row.isGenericName = false
-                    row.syncState = .pendingUpdate
-                } else {
-                    row.syncState = .synced
-                }
+                Self.show(try queuedActivityChanges()[dto.id] ?? [], on: row)
             }
         case let .deletedMeasurement(localID):
             if let row = try measurement(localID: localID) {
@@ -256,12 +291,11 @@ public actor SyncStore {
         modelContext.delete(row)
         switch operation {
         case let .renameActivity(activityID, name, _):
-            if let activity = try modelContext.fetch(
-                FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == activityID })
-            ).first {
-                activity.syncState = .synced  // the next pull puts the server's name back
-            }
+            try settle(activityID)
             modelContext.insert(SyncIssue(message: "Couldn't rename to “\(name)”: \(message)"))
+        case let .editActivity(activityID, _):
+            try settle(activityID)
+            modelContext.insert(SyncIssue(message: "Couldn't change an activity: \(message)"))
         case let .deleteMeasurement(localID, _):
             if let measurement = try measurement(localID: localID) {
                 measurement.syncState = .synced
@@ -277,6 +311,14 @@ public actor SyncStore {
             modelContext.insert(SyncIssue(message: message))
         }
         try modelContext.save()
+    }
+
+    /// After a refused change: the row waits only for what's still queued for it. Once nothing
+    /// is, the next pull puts the server's values back.
+    private func settle(_ activityID: UUID) throws {
+        guard let row = try activity(activityID) else { return }
+        let queued = try queuedActivityChanges()[activityID] ?? []
+        row.syncState = queued.isEmpty ? .synced : .pendingUpdate
     }
 
     /// It failed but may work later: count the attempt and keep it.
@@ -305,7 +347,7 @@ public actor SyncStore {
 
     /// Forgets everything: on log out, so the next user starts empty.
     public func wipe() throws {
-        for model in SchemaV1.models {
+        for model in TerminatorStore.CurrentSchema.models {
             try deleteAll(model)
         }
         try modelContext.save()
@@ -320,13 +362,6 @@ public actor SyncStore {
         for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })) {
             modelContext.delete(row)
         }
-    }
-
-    private func hasOperation(forKey key: String) -> Bool {
-        let count = try? modelContext.fetchCount(
-            FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key })
-        )
-        return (count ?? 0) > 0
     }
 
     private func measurement(localID: UUID) throws -> CachedMeasurement? {

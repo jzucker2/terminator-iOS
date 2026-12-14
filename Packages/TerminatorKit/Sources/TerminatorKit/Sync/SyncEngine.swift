@@ -59,6 +59,11 @@ public actor SyncEngine {
         kick()
     }
 
+    public func editActivity(_ id: UUID, _ edit: ActivityEdit) async throws {
+        try await store.editActivity(id, edit)
+        kick()
+    }
+
     public func deleteMeasurement(localID: UUID) async throws {
         try await store.deleteMeasurement(localID: localID)
         kick()
@@ -203,6 +208,8 @@ public actor SyncEngine {
         case let .renameActivity(id, name, onStrava):
             let dto = try await api.send(API.renameActivity(id, ActivityRename(name: name, strava: onStrava)))
             return .renamed(dto)
+        case let .editActivity(id, edit):
+            return .edited(try await api.send(API.editActivity(id, edit)))
         case let .deleteMeasurement(localID, remoteID):
             do {
                 _ = try await api.send(API.deleteMeasurement(remoteID))
