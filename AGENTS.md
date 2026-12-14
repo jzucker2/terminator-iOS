@@ -54,6 +54,16 @@ generated files: the next `make project` overwrites them. For the same reason, d
 Xcode's "Update to recommended settings": put the settings in `project.yml` and raise its
 `xcodeVersion` to the Xcode in use.
 
+**Signing.** A team picked in Xcode's Signing & Capabilities tab is written into the generated
+project, so it's wiped whenever the project is generated again. That's not only `make project`:
+`make open`, `make build`, `make test`, `make test-unit`, `make test-ui` and `make check` all
+run it first, so an agent running the tests wipes it too. The team belongs in
+`Config/Local.xcconfig` (`DEVELOPMENT_TEAM`, from `Local.xcconfig.example`), which every target
+reads, extensions included, and which generating the project never touches. Leave signing
+alone: never set `DEVELOPMENT_TEAM` in `project.yml` or `Base.xcconfig` (the repo is public, and
+CI builds unsigned), and never edit or commit `Local.xcconfig`. When a build fails for want of a
+team, tell the user to set it there.
+
 ## Layout
 
 - `App/`: the app target. `AppModel` (`@MainActor @Observable`) is the state and the actions

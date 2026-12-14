@@ -23,6 +23,12 @@ Set `DEVELOPMENT_TEAM` (Xcode › Settings › Accounts, or developer.apple.com 
 `Config/Local.xcconfig` is git-ignored. Then `make open`, pick your phone and Run: Xcode's
 automatic signing registers the app id and makes the profile.
 
+Set the team there, not in Xcode's Signing & Capabilities tab: that writes it into the
+generated project, and generating it again wipes it. Every `make` target that builds or tests
+generates it first (`make open`, `make build`, `make test`, `make check`), not only
+`make project`. `Local.xcconfig` is read by every target, the Notification Content Extension
+included, so the team set there signs them all and survives.
+
 ## 2. Capabilities
 
 Automatic signing turns on what `App/Terminator.entitlements` lists (it's generated from
