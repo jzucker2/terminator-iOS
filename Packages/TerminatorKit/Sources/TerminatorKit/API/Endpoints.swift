@@ -1,0 +1,124 @@
+import Foundation
+
+public enum HTTPMethod: String, Sendable {
+    case get = "GET", post = "POST", patch = "PATCH", put = "PUT", delete = "DELETE"
+}
+
+/// A `204 No Content` answer.
+public struct EmptyResponse: Codable, Sendable, Equatable {
+    public init() {}
+}
+
+/// One API call: where it goes, what it sends, and what it answers with.
+public struct Endpoint<Response: Decodable & Sendable>: Sendable {
+    public var method: HTTPMethod
+    /// Relative to `<server>/api/v1/`.
+    public var path: String
+    public var query: [URLQueryItem]
+    public var body: Data?
+    public var requiresAuth: Bool
+
+    public init(
+        _ method: HTTPMethod, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
+        requiresAuth: Bool = true
+    ) {
+        self.method = method
+        self.path = path
+        self.query = query
+        self.body = body
+        self.requiresAuth = requiresAuth
+    }
+
+    init(_ method: HTTPMethod, _ path: String, json: some Encodable, requiresAuth: Bool = true) {
+        // The DTOs are plain structs, so encoding them can't fail in practice.
+        let body = try? JSONCoding.makeEncoder().encode(json)
+        self.init(method, path, body: body, requiresAuth: requiresAuth)
+    }
+}
+
+/// Every endpoint the app calls. See the backend's `docs/api.md`.
+public enum API {
+    static func deviceLogin(email: String, password: String, device: DeviceInfo) -> Endpoint<DeviceTokens> {
+        Endpoint(
+            .post, "auth/device-login",
+            json: DeviceLoginRequest(email: email, password: password, device: device),
+            requiresAuth: false
+        )
+    }
+
+    static func refresh(_ refreshToken: String) -> Endpoint<TokenPair> {
+        Endpoint(.post, "auth/refresh", json: RefreshRequest(refreshToken: refreshToken), requiresAuth: false)
+    }
+
+    public static func logoutEverywhere() -> Endpoint<EmptyResponse> {
+        Endpoint(.post, "auth/logout-all")
+    }
+
+    /// Deletes the account and everything of the user's, for good. Asks for the password again.
+    public static func deleteAccount(password: String) -> Endpoint<EmptyResponse> {
+        Endpoint(.delete, "users/me", json: ["password": password])
+    }
+
+    public static func me() -> Endpoint<UserDTO> {
+        Endpoint(.get, "users/me")
+    }
+
+    public static func updatePreferences(_ update: PreferencesUpdate) -> Endpoint<UserDTO> {
+        Endpoint(.patch, "users/me/preferences", json: update)
+    }
+
+    public static func devices() -> Endpoint<[DeviceDTO]> {
+        Endpoint(.get, "devices")
+    }
+
+    public static func updateCurrentDevice(_ update: DeviceUpdate) -> Endpoint<DeviceDTO> {
+        Endpoint(.patch, "devices/current", json: update)
+    }
+
+    public static func logOutCurrentDevice() -> Endpoint<EmptyResponse> {
+        Endpoint(.delete, "devices/current")
+    }
+
+    public static func removeDevice(_ id: UUID) -> Endpoint<EmptyResponse> {
+        Endpoint(.delete, "devices/\(id.uuidString.lowercased())")
+    }
+
+    public static func testPush() -> Endpoint<JobAccepted> {
+        Endpoint(.post, "devices/current/test-push")
+    }
+
+    public static func activities(limit: Int, offset: Int) -> Endpoint<ActivityPage> {
+        Endpoint(.get, "activities", query: [
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "offset", value: String(offset))
+        ])
+    }
+
+    public static func renameActivity(_ id: UUID, _ rename: ActivityRename) -> Endpoint<ActivityDTO> {
+        Endpoint(.post, "activities/\(id.uuidString.lowercased())/rename", json: rename)
+    }
+
+    public static func measurements(limit: Int) -> Endpoint<[MeasurementDTO]> {
+        Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))])
+    }
+
+    public static func addMeasurement(_ body: MeasurementCreate) -> Endpoint<MeasurementDTO> {
+        Endpoint(.post, "apple-health/measurements", json: body)
+    }
+
+    public static func deleteMeasurement(_ id: UUID) -> Endpoint<EmptyResponse> {
+        Endpoint(.delete, "apple-health/measurements/\(id.uuidString.lowercased())")
+    }
+
+    public static func days(limit: Int) -> Endpoint<[DayDTO]> {
+        Endpoint(.get, "apple-health/daily", query: [URLQueryItem(name: "limit", value: String(limit))])
+    }
+
+    public static func deleteDay(_ day: DayKey) -> Endpoint<EmptyResponse> {
+        Endpoint(.delete, "apple-health/daily/\(day.rawValue)")
+    }
+
+    public static func uploadHealth(_ upload: HealthUpload) -> Endpoint<HealthUploadResult> {
+        Endpoint(.post, "apple-health/samples", json: upload)
+    }
+}

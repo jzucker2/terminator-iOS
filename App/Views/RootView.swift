@@ -1,0 +1,77 @@
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Group {
+            switch model.phase {
+            case .launching:
+                ProgressView()
+                    .controlSize(.large)
+            case .loggedOut:
+                LoginView()
+                    .transition(.opacity)
+            case .loggedIn:
+                MainTabView()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.default, value: model.phase)
+    }
+}
+
+struct MainTabView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        // Tabs on iPhone; a sidebar on iPad and Mac, which the user can switch to tabs.
+        TabView(selection: $model.selectedTab) {
+            Tab("Activities", systemImage: "figure.run", value: AppTab.activities) {
+                ActivitiesView()
+            }
+            Tab("Health", systemImage: "heart.text.square", value: AppTab.health) {
+                HealthView()
+            }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                SettingsView()
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+    }
+}
+
+/// A strip under the content saying the app is offline, or has changes waiting to be sent.
+struct SyncStatusBanner: View {
+    @Environment(AppModel.self) private var model
+    let pendingCount: Int
+
+    var body: some View {
+        if model.isOffline || pendingCount > 0 {
+            HStack(spacing: 8) {
+                Image(systemName: model.isOffline ? "wifi.slash" : "arrow.triangle.2.circlepath")
+                Text(message)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                if model.isSyncing {
+                    ProgressView()
+                }
+            }
+            .font(.footnote)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.thinMaterial)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("sync.banner")
+        }
+    }
+
+    private var message: String {
+        let changes = pendingCount == 1 ? "1 change" : "\(pendingCount) changes"
+        if model.isOffline {
+            return pendingCount > 0 ? "Offline. \(changes) will be sent when you're back online." : "Offline. Showing saved data."
+        }
+        return "Sending \(changes)…"
+    }
+}

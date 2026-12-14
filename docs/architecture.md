@@ -1,0 +1,176 @@
+# Architecture
+
+How the app is put together, and how offline mode works. For the server's side see the
+[backend's docs](https://jzucker2.github.io/terminator/).
+
+## Contents
+
+- [Layers](#layers)
+- [Threads and actors](#threads-and-actors)
+- [Offline mode](#offline-mode)
+  - [The cache](#the-cache)
+  - [The outbox](#the-outbox)
+  - [Deletes](#deletes)
+  - [Pulling](#pulling)
+  - [When the server refuses a change](#when-the-server-refuses-a-change)
+- [Logging in](#logging-in)
+- [Apple Health](#apple-health)
+- [Push notifications](#push-notifications)
+- [Testing without a server](#testing-without-a-server)
+
+## Layers
+
+```text
+ SwiftUI views ──@Query──▶ main ModelContext ◀── merges ──┐
+      │                                                   │
+      ▼ actions                                           │ saves
+  AppModel (@MainActor, @Observable)                      │
+      │                                                   │
+      ▼                                                   │
+  SyncEngine (actor) ──▶ APIClient (actor) ──▶ HTTPTransport (URLSession)
+      │
+      ▼
+  SyncStore (@ModelActor: its own background ModelContext) ┘
+```
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `APIClient` | `TerminatorKit/API` | Every request to the server. Adds the bearer token, refreshes it on a `401` (one refresh shared by every request that needs it), and reports a dead login on `sessionExpired` |
+| `KeychainCredentialStore` | `TerminatorKit/Auth` | The login (server, tokens, device id), in the keychain, readable after first unlock so background work can use it |
+| SwiftData models | `TerminatorKit/Persistence/Models.swift` | `CachedActivity`, `CachedMeasurement`, `CachedDay`, `CachedProfile`, `PendingOperation` (the outbox), `SyncIssue` |
+| `SyncStore` | `TerminatorKit/Persistence` | Every write to the cache, on a background `ModelContext` |
+| `SyncEngine` | `TerminatorKit/Sync` | Sends the outbox, then pulls; one sync at a time |
+| `AppModel` | `App/AppModel.swift` | The app's state (logged in or not, syncing, offline) and the actions views call |
+| `HealthSyncService` | `App/Health` | Reads HealthKit and uploads it |
+| `FakeTerminatorServer` | `TerminatorKit/Testing` | An in-memory server for tests, previews and UI tests |
+
+Everything that doesn't need UIKit or HealthKit lives in the `TerminatorKit` package, so its
+tests run on the Mac in a couple of seconds (`make test-kit`), without a simulator.
+
+## Threads and actors
+
+The app is built with Swift 6's strict concurrency checking, so the compiler catches data
+races. The main thread only draws:
+
+- **Network calls** run on the `APIClient` actor (and `URLSession`'s own threads).
+- **Cache writes** run on the `SyncStore` actor, a `@ModelActor` with its own `ModelContext`.
+  It's made with `Task.detached` so its context isn't tied to the main thread. When it saves,
+  SwiftData merges the changes into the main context, and `@Query` views update.
+- **Only `Sendable` values cross between actors:** DTOs, ids, reports. Model objects never
+  leave the context that fetched them.
+- **Views read** through `@Query` on the main context, and **write** by calling `AppModel`,
+  which hands the work to `SyncEngine` and returns at once. A rename, say, is saved on the
+  background context, shows in the list a moment later through the merge, and is sent to the
+  server after that.
+
+## Offline mode
+
+### The cache
+
+Everything the app shows comes from SwiftData, never straight from a response. With no
+network the app opens and shows what it had. Each cached row has a `syncState`: `synced`,
+`pendingCreate`, `pendingUpdate` or `pendingDelete`. Rows that aren't `synced` show a small
+"not sent yet" mark, and a banner under the list counts the changes waiting.
+
+### The outbox
+
+A change made in the app is two writes in one save, on `SyncStore`:
+
+1. the cached row changes at once (renamed, added, or marked `pendingDelete`), and
+2. a `PendingOperation` is queued, holding the request to make (`OutboxOperation`, as JSON).
+
+`SyncEngine` sends queued operations **oldest first**, and stops at the first one that fails
+in a way that may pass (offline, a timeout, a `5xx`, a `429`), so changes reach the server in
+the order they were made. The next sync starts there again. Syncs run:
+
+- right after each change (without the caller waiting),
+- when the app comes to the foreground, and on pull to refresh,
+- when the network comes back (`NetworkMonitor`),
+- in a background refresh (`BGAppRefreshTask`, about hourly as iOS allows),
+- after a Health upload, and from a notification's Rename action.
+
+Operations on the same thing are merged: each has an `entityKey`
+(`activity:<id>:rename`, `measurement:<id>`), and a new one replaces any queued for that key,
+so two renames made offline send only the last.
+
+### Deletes
+
+- **Deleted here, on something the server has:** the row is marked `pendingDelete` (hidden
+  by the views' `visible` predicates) and a delete is queued. When the server confirms (a `404`
+  counts: it's gone either way), the row is removed.
+- **Deleted here, on something the server never saw** (added offline): the queued create is
+  dropped with the row, and nothing is sent.
+- **Deleted while its create was on the way:** if the server answers the create after the row
+  was deleted, the store queues a delete for the new server id, so it doesn't come back.
+- **Deleted on the server** (or in another app): pulls reconcile. Each pull is the server's
+  newest N rows. Any cached row in the range the pull covers that the server didn't send, and
+  that has no change queued, is deleted. When the pull was the whole list, every such row is.
+- **Deleted in Apple Health:** the anchored query reports it and the upload sends its id in
+  `deleted`; the next pull removes it here.
+
+### Pulling
+
+A pull fetches the profile, the newest activities (pages of 200, up to 600), measurements
+(500) and daily totals (366 days), and applies each with `SyncStore.apply…`. A row with a
+change queued keeps it: the pull doesn't overwrite it until the change is sent.
+
+### When the server refuses a change
+
+A `4xx` other than `401`, `408` or `429` won't work on a retry (a `422`, or a `403` for a rename
+on Strava without write permission). The operation is dropped, its change is undone here (the
+rename is reverted by the next pull, a measurement added offline is removed), and a
+`SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
+time the app is opened, not as a notification.
+
+## Logging in
+
+The app logs in with `POST /auth/device-login`, which makes a **device** on the server for this
+phone and returns tokens tied to it, plus its push token if it has one. Access tokens last 30
+minutes and refresh tokens 14 days; `APIClient` refreshes as needed. If the refresh is refused
+(the device was removed, "log out everywhere", a password change), the login is cleared and the
+app returns to the login screen saying why.
+
+Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
+keychain, wipes the cache, and forgets the Health anchors. It works offline too: the login is
+forgotten either way.
+
+## Apple Health
+
+`HealthSyncService` sends what the backend's [Apple Health page](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md)
+asks for:
+
+- **Measurements** (weight, waist, body fat, lean body mass, BMI, height), with an
+  `HKAnchoredObjectQuery` per type: each upload has only what's new, plus the ids of samples
+  deleted in Health. Values go in the kind's stored unit, with `source_name`.
+- **Daily totals** (steps, walking and running distance, flights, active energy) for the last
+  seven days, from `HKStatisticsCollectionQuery` with `.cumulativeSum`, plus running steps (the
+  steps inside each running workout), `0` on days without a run.
+
+Uploads are split into batches of 1000. The anchors are saved only after every batch is
+taken, so an upload that fails offline is simply made again next time: Health is the queue.
+Observer queries with background delivery (hourly) wake the app when Health gets new data.
+
+## Push notifications
+
+At launch the app registers its categories (`terminator.run`, `.workout`, `.yoga`, `.test`)
+and, if notifications are allowed, registers with APNs. The token goes to the server with the
+login, and again with `PATCH /devices/current` whenever iOS hands one out, with
+`push_sandbox: true` in Debug builds.
+
+Runs and yoga get a **Rename** text action. It renames through the outbox and syncs at once,
+without opening the app. Tapping a notification opens its activity. Picking shoes or a
+preset needs a Notification Content Extension (see the roadmap in the README).
+
+To try a notification in the simulator without a server:
+
+```bash
+xcrun simctl push booted docs/samples/run.apns
+```
+
+## Testing without a server
+
+`FakeTerminatorServer` implements the endpoints the app uses, in memory, with the server's
+status codes. It's an `HTTPTransport`, so `APIClient` runs unchanged against it. It can go
+offline (`isOffline`), expire tokens, or answer every request with a status
+(`forcedStatus`). The package tests use it with an in-memory SwiftData store. The UI tests
+launch the app with `-ui-testing`, which uses it too (any email, password `password`).

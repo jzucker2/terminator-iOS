@@ -1,0 +1,26 @@
+{
+  "Simulator Target Bundle": "com.jzucker2.terminator",
+  "aps": {
+    "alert": {
+      "title": "Morning Run",
+      "subtitle": "Garmin Forerunner 265",
+      "body": "Pick the shoes or rename it."
+    },
+    "category": "terminator.run",
+    "sound": "default",
+    "thread-id": "terminator.activities"
+  },
+  "terminator": {
+    "v": 1,
+    "event": "activity.created",
+    "activity_id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f",
+    "sport_type": "Run",
+    "missing": ["shoes", "name"],
+    "rename_on_strava": true,
+    "shoes": [
+      {"id": "g12345", "name": "Pegasus 41", "current": true},
+      {"id": "g67890", "name": "Vaporfly 3", "current": false}
+    ],
+    "rename": true
+  }
+}

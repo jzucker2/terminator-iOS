@@ -1,0 +1,173 @@
+import Foundation
+
+/// Talks to the terminator server. An actor, so requests run off the main thread and the token
+/// refresh is shared: when several requests get a `401` at once, one refresh runs and they all
+/// wait for it.
+public actor APIClient {
+    public static let apiPrefix = "api/v1"
+
+    private let transport: any HTTPTransport
+    private let credentials: any CredentialStore
+    private let decoder = JSONCoding.makeDecoder()
+    private var refreshTask: Task<Credentials, any Error>?
+    private let expiredContinuation: AsyncStream<Void>.Continuation
+
+    /// Yields when the login stops working (the refresh token is refused): the app logs out.
+    nonisolated public let sessionExpired: AsyncStream<Void>
+
+    public init(transport: any HTTPTransport, credentials: any CredentialStore) {
+        self.transport = transport
+        self.credentials = credentials
+        (sessionExpired, expiredContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+    }
+
+    public var currentCredentials: Credentials? {
+        credentials.load()
+    }
+
+    // MARK: Logging in and out
+
+    /// Logs in as this phone (`POST /auth/device-login`) and keeps the login.
+    @discardableResult
+    public func logIn(server: URL, email: String, password: String, device: DeviceInfo) async throws -> Credentials {
+        let tokens = try await perform(
+            API.deviceLogin(email: email, password: password, device: device), server: server, token: nil
+        )
+        let login = Credentials(
+            serverURL: server, email: email, accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken, deviceID: tokens.deviceID
+        )
+        try credentials.save(login)
+        return login
+    }
+
+    /// Logs this phone out: tells the server (so its tokens stop working and it gets no more
+    /// notifications), then forgets the login. Works offline too: the login is forgotten either
+    /// way, and the tokens expire on their own.
+    public func logOut() async {
+        if credentials.load() != nil {
+            _ = try? await send(API.logOutCurrentDevice())
+        }
+        credentials.clear()
+    }
+
+    /// Swaps the tokens for new ones now (`POST /auth/refresh`), as requests do on their own when
+    /// the access token expires. Settings › Developer uses it to check the login still works.
+    public func refreshLogin() async throws {
+        guard let login = credentials.load() else { throw APIError.notLoggedIn }
+        _ = try await refreshedCredentials(replacing: login)
+    }
+
+    /// Ends every login the user has (other phones, browsers, API tokens), this one included.
+    public func logOutEverywhere() async throws {
+        _ = try await send(API.logoutEverywhere())
+        credentials.clear()
+    }
+
+    /// Deletes the account on the server, then forgets the login. The server answers `403` for
+    /// a wrong password (counted against the login limits) and `502` when it can't reach
+    /// Strava, in which case nothing was deleted.
+    public func deleteAccount(password: String) async throws {
+        _ = try await send(API.deleteAccount(password: password))
+        credentials.clear()
+    }
+
+    // MARK: Requests
+
+    public func send<Response>(_ endpoint: Endpoint<Response>) async throws -> Response {
+        guard let login = credentials.load() else { throw APIError.notLoggedIn }
+        guard endpoint.requiresAuth else {
+            return try await perform(endpoint, server: login.serverURL, token: nil)
+        }
+        do {
+            return try await perform(endpoint, server: login.serverURL, token: login.accessToken)
+        } catch APIError.unauthorized {
+            let refreshed = try await refreshedCredentials(replacing: login)
+            do {
+                return try await perform(endpoint, server: refreshed.serverURL, token: refreshed.accessToken)
+            } catch APIError.unauthorized {
+                expire()
+                throw APIError.unauthorized
+            }
+        }
+    }
+
+    /// New tokens for a login whose access token was refused. Shared by every request that
+    /// needs one at the same time.
+    private func refreshedCredentials(replacing stale: Credentials) async throws -> Credentials {
+        if let refreshTask {
+            return try await refreshTask.value
+        }
+        if let current = credentials.load(), current.accessToken != stale.accessToken {
+            return current  // another request refreshed it already
+        }
+        let task = Task<Credentials, any Error> {
+            let tokens: TokenPair
+            do {
+                tokens = try await perform(API.refresh(stale.refreshToken), server: stale.serverURL, token: nil)
+            } catch APIError.unauthorized {
+                expire()
+                throw APIError.unauthorized
+            }
+            var updated = stale
+            updated.accessToken = tokens.accessToken
+            updated.refreshToken = tokens.refreshToken
+            try credentials.save(updated)
+            return updated
+        }
+        refreshTask = task
+        defer { refreshTask = nil }
+        return try await task.value
+    }
+
+    private func expire() {
+        credentials.clear()
+        expiredContinuation.yield()
+    }
+
+    private func perform<Response>(
+        _ endpoint: Endpoint<Response>, server: URL, token: String?
+    ) async throws -> Response {
+        let request = try Self.makeRequest(endpoint, server: server, token: token)
+        let (data, response) = try await transport.send(request)
+        switch response.statusCode {
+        case 200..<300:
+            if Response.self == EmptyResponse.self, let empty = EmptyResponse() as? Response {
+                return empty
+            }
+            do {
+                return try decoder.decode(Response.self, from: data)
+            } catch {
+                throw APIError.decoding(String(describing: error))
+            }
+        case 401:
+            throw APIError.unauthorized
+        default:
+            let detail = (try? decoder.decode(ServerErrorBody.self, from: data))?.message
+            throw APIError.http(status: response.statusCode, detail: detail)
+        }
+    }
+
+    static func makeRequest<Response>(_ endpoint: Endpoint<Response>, server: URL, token: String?) throws -> URLRequest {
+        let url = server.appending(path: apiPrefix).appending(path: endpoint.path)
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            throw APIError.transport("Bad server address: \(server)")
+        }
+        if !endpoint.query.isEmpty {
+            components.queryItems = endpoint.query
+        }
+        guard let finalURL = components.url else { throw APIError.transport("Bad address: \(url)") }
+        var request = URLRequest(url: finalURL)
+        request.httpMethod = endpoint.method.rawValue
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body = endpoint.body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        if let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+}

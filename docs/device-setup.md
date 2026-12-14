@@ -1,0 +1,81 @@
+# Running on a phone: signing, push and HealthKit
+
+The simulator needs none of this: `make open` and Run. A phone needs an Apple developer team,
+because push notifications and HealthKit are entitlements, and entitlements need a
+provisioning profile.
+
+## Contents
+
+- [1. Your team and bundle id](#1-your-team-and-bundle-id)
+- [2. Capabilities](#2-capabilities)
+- [3. Reaching your server from the phone](#3-reaching-your-server-from-the-phone)
+- [4. Push notifications from your server](#4-push-notifications-from-your-server)
+- [Entitlements reference](#entitlements-reference)
+
+## 1. Your team and bundle id
+
+```bash
+cp Config/Local.xcconfig.example Config/Local.xcconfig
+```
+
+Set `DEVELOPMENT_TEAM` (Xcode › Settings › Accounts, or developer.apple.com › Membership) and
+`BUNDLE_ID_PREFIX` to one your team can register (the app's id is `<prefix>.terminator`).
+`Config/Local.xcconfig` is git-ignored. Then `make open`, pick your phone and Run: Xcode's
+automatic signing registers the app id and makes the profile.
+
+## 2. Capabilities
+
+Automatic signing turns on what `App/Terminator.entitlements` lists (it's generated from
+`project.yml`):
+
+- **Push Notifications**, `aps-environment`: `development` in Debug, `production` in Release
+  (from `APS_ENVIRONMENT` in `Config/*.xcconfig`).
+- **HealthKit**, with **Background Delivery**.
+- **Background Modes**: background fetch and remote notifications (in `Info.plist`).
+
+If Xcode says a capability isn't on for the app id, turn it on under Certificates,
+Identifiers & Profiles › Identifiers.
+
+## 3. Reaching your server from the phone
+
+A phone can't reach your Mac as `localhost`. Run the backend with `make up`, and on the login
+screen enter the Mac's address on your network, such as `http://192.168.1.20:8847` (System
+Settings › Wi-Fi › Details shows it). The first time, iOS asks to allow local network access.
+
+Plain `http` is allowed only to local addresses (`NSAllowsLocalNetworking`); a server on the
+internet must use `https`. To put servers in the login screen's picker, list them in
+`TERMINATOR_SERVERS` in `Config/Local.xcconfig` (the example shows the format).
+
+## 4. Push notifications from your server
+
+The backend sends through APNs once it has a key. Follow its
+[Push notifications](https://github.com/jzucker2/terminator/blob/master/docs/push-notifications.md)
+page, with:
+
+- `APNS_TOPIC` set to this app's bundle id (`<BUNDLE_ID_PREFIX>.terminator`).
+- Debug builds from Xcode get **sandbox** tokens. The app sends `push_sandbox: true` with them,
+  and the server sends those to APNs' sandbox. `make apns-check sandbox=1` in the backend checks
+  the key against it.
+
+Then in the app: Settings › Notifications › New activities (iOS asks to allow them), and
+**Send a test notification**.
+
+In the simulator, try the payload without a server: `xcrun simctl push booted docs/samples/run.apns`.
+
+## Entitlements reference
+
+| Entitlement | Value | Why |
+| --- | --- | --- |
+| `aps-environment` | `development` / `production` | Push notifications |
+| `com.apple.developer.healthkit` | `true` | Reading Apple Health |
+| `com.apple.developer.healthkit.access` | `[]` | No clinical records |
+| `com.apple.developer.healthkit.background-delivery` | `true` | Woken when Health gets new samples |
+
+| Info.plist key | Why |
+| --- | --- |
+| `NSHealthShareUsageDescription` | Shown when asking to read Health |
+| `NSLocalNetworkUsageDescription` | Shown when connecting to a server on your network |
+| `UIBackgroundModes`: `fetch`, `remote-notification` | Background refresh; notifications that wake the app |
+| `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh` |
+| `NSAppTransportSecurity.NSAllowsLocalNetworking` | `http` to local servers only |
+| `TerminatorServers` | Servers for the login screen's picker, from `TERMINATOR_SERVERS` |

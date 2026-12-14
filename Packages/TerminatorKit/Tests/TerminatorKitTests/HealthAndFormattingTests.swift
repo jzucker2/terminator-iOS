@@ -1,0 +1,99 @@
+import Foundation
+import Testing
+@testable import TerminatorKit
+
+@Suite("Health kinds, uploads, push payloads and formatting")
+struct HealthAndFormattingTests {
+    @Test func kindsMatchTheirHealthKitTypes() {
+        #expect(HealthMeasurementKind.forHealthKit("HKQuantityTypeIdentifierBodyMass") == .weight)
+        #expect(HealthMeasurementKind.forHealthKit("HKQuantityTypeIdentifierBodyFatPercentage") == .bodyFat)
+        #expect(HealthMeasurementKind.forHealthKit("nope") == nil)
+        #expect(DailyTotalKind.runningSteps.healthKitIdentifier == nil)
+    }
+
+    @Test func convertsToAndFromStoredUnits() {
+        #expect(abs(HealthMeasurementKind.weight.toStoredUnit(value: 165, from: "lb") - 74.8427) < 0.001)
+        #expect(HealthMeasurementKind.bodyFat.toStoredUnit(value: 18, from: "%") == 0.18)
+        #expect(abs(HealthMeasurementKind.waist.fromStoredUnit(value: 0.8128, to: "in") - 32) < 0.001)
+    }
+
+    @Test func formatsInTheUsersUnits() {
+        #expect(HealthMeasurementKind.weight.formatted(storedValue: 74.8, system: .metric) == "74.8 kg")
+        #expect(HealthMeasurementKind.weight.formatted(storedValue: 74.8427, system: .imperial) == "165 lb")
+        #expect(HealthMeasurementKind.bmi.formatted(storedValue: 22.4, system: .imperial) == "22.4")
+    }
+
+    @Test func splitsLargeUploads() {
+        let day = DayKey(rawValue: "2026-12-11")!
+        let sample = HealthSampleUpload(id: nil, type: "weight", value: 1, unit: nil, date: .now, sourceName: nil)
+        let upload = HealthUpload(
+            samples: Array(repeating: sample, count: 2500),
+            deleted: Array(repeating: "x", count: 10),
+            daily: [DailyTotalUpload(type: "steps", date: day, value: 1, unit: nil)]
+        )
+        let batches = HealthUploadBatcher.batches(upload)
+        #expect(batches.map(\.samples.count) == [1000, 1000, 500])
+        #expect(batches.map(\.deleted.count) == [10, 0, 0])
+        #expect(batches.map(\.daily.count) == [1, 0, 0])
+        #expect(HealthUploadBatcher.batches(HealthUpload()).isEmpty)
+    }
+
+    @Test func readsTheRunPushPayload() throws {
+        let userInfo: [AnyHashable: Any] = [
+            "aps": ["category": "terminator.run"],
+            "terminator": [
+                "v": 1, "event": "activity.created", "activity_id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f",
+                "sport_type": "Run", "missing": ["shoes", "name"], "rename_on_strava": true,
+                "shoes": [["id": "g1", "name": "Pegasus 41", "current": true]], "rename": true, "future_key": 3
+            ]
+        ]
+        let payload = try #require(PushPayload.from(userInfo: userInfo))
+        #expect(payload.activityID?.uuidString.lowercased() == "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f")
+        #expect(payload.shoes.first?.name == "Pegasus 41")
+        #expect(payload.renameOnStrava)
+        #expect(payload.presets.isEmpty)
+    }
+
+    @Test func ignoresPayloadsFromANewerVersion() {
+        #expect(PushPayload.from(userInfo: ["terminator": ["v": 2]]) == nil)
+        #expect(PushPayload.from(userInfo: [:]) == nil)
+    }
+
+    @Test func formatsPushTokensAsHex() {
+        #expect(PushToken.hex(Data([0x00, 0xAB, 0x10])) == "00ab10")
+    }
+
+    @Test func formatsDurationsAndPace() {
+        #expect(DisplayFormat.duration(seconds: 2530) == "42:10")
+        #expect(DisplayFormat.duration(seconds: 3723) == "1:02:03")
+        #expect(DisplayFormat.pace(meters: 10000, seconds: 3000, system: .metric) == "5:00 /km")
+        #expect(DisplayFormat.pace(meters: 0, seconds: 100, system: .metric) == nil)
+        #expect(DisplayFormat.elevation(meters: 100, system: .imperial) == "328 ft")
+    }
+}
+
+@Suite("Servers and feature switches")
+struct AppSettingsTests {
+    @Test("Addresses as typed", arguments: [
+        ("localhost:8847", "https://localhost:8847"),
+        ("http://192.168.1.20:8847/", "http://192.168.1.20:8847"),
+        ("https://terminator.example.com/api/v1", "https://terminator.example.com"),
+        ("https://example.com/terminator/", "https://example.com/terminator")
+    ])
+    func normalizesServerAddresses(typed: String, expected: String) {
+        #expect(ServerPreset.normalizedURL(typed)?.absoluteString == expected)
+    }
+
+    @Test func refusesNonHTTPAddresses() {
+        #expect(ServerPreset.normalizedURL("ftp://example.com") == nil)
+        #expect(ServerPreset.normalizedURL("   ") == nil)
+    }
+
+    @Test func flagsDefaultUntilSet() throws {
+        let defaults = try #require(UserDefaults(suiteName: "flags-\(UUID().uuidString)"))
+        #expect(FeatureFlag.healthSync.isEnabled(in: defaults))
+        #expect(!FeatureFlag.verboseLogging.isEnabled(in: defaults))
+        FeatureFlag.healthSync.set(false, in: defaults)
+        #expect(!FeatureFlag.healthSync.isEnabled(in: defaults))
+    }
+}

@@ -1,0 +1,262 @@
+import SwiftData
+import SwiftUI
+import TerminatorKit
+
+struct ActivitiesView: View {
+    @Environment(AppModel.self) private var model
+    @Query(sort: \CachedActivity.startDate, order: .reverse) private var activities: [CachedActivity]
+    @Query private var profiles: [CachedProfile]
+    @Query private var pending: [PendingOperation]
+    @State private var search = ""
+    @State private var renaming: CachedActivity?
+
+    private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
+
+    private var filtered: [CachedActivity] {
+        guard !search.isEmpty else { return activities }
+        return activities.filter {
+            $0.displayName.localizedCaseInsensitiveContains(search)
+                || ($0.sportType ?? "").localizedCaseInsensitiveContains(search)
+        }
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        // A list beside the selected activity on iPad; a stack on iPhone.
+        NavigationSplitView {
+            List(selection: $model.selectedActivityID) {
+                ForEach(filtered) { activity in
+                    NavigationLink(value: activity.remoteID) {
+                        ActivityRow(activity: activity, units: units)
+                    }
+                    .tag(activity.remoteID)
+                    .swipeActions {
+                        Button("Rename", systemImage: "pencil") { renaming = activity }
+                            .tint(.accentColor)
+                    }
+                    .contextMenu {
+                        Button("Rename", systemImage: "pencil") { renaming = activity }
+                    }
+                }
+            }
+            .accessibilityIdentifier("activities.list")
+            .overlay {
+                if activities.isEmpty {
+                    ContentUnavailableView(
+                        "No activities yet", systemImage: "figure.run",
+                        description: Text("Link Strava on the server's Integrations page, then pull to refresh.")
+                    )
+                } else if filtered.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                }
+            }
+            .searchable(text: $search, prompt: "Name or sport")
+            .refreshable { await model.refresh() }
+            .navigationTitle("Activities")
+            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+        } detail: {
+            if let id = model.selectedActivityID, let activity = activities.first(where: { $0.remoteID == id }) {
+                ActivityDetailView(activity: activity, units: units) { renaming = activity }
+            } else {
+                ContentUnavailableView("Pick an activity", systemImage: "figure.run")
+            }
+        }
+        .sheet(item: $renaming) { activity in
+            RenameActivitySheet(activity: activity)
+        }
+    }
+}
+
+struct ActivityRow: View {
+    let activity: CachedActivity
+    let units: UnitSystem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: DisplayFormat.symbol(forSport: activity.sportType))
+                .font(.title3)
+                .foregroundStyle(.tint)
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(activity.displayName)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if activity.syncState != .synced {
+                        Image(systemName: "icloud.and.arrow.up")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Not sent yet")
+                    }
+                }
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        if let date = activity.startDate {
+            parts.append(date.formatted(.dateTime.weekday(.abbreviated).month().day()))
+        }
+        if let meters = activity.distanceMeters, meters > 0 {
+            parts.append(DisplayFormat.distance(meters: meters, system: units))
+        }
+        if let seconds = activity.movingTimeSeconds {
+            parts.append(DisplayFormat.duration(seconds: seconds))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct ActivityDetailView: View {
+    let activity: CachedActivity
+    let units: UnitSystem
+    let onRename: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(activity.sportType ?? "Activity", systemImage: DisplayFormat.symbol(forSport: activity.sportType))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(activity.displayName)
+                        .font(.largeTitle.bold())
+                    if let date = activity.startDate {
+                        Text(date.formatted(date: .complete, time: .shortened))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                // As many columns as fit: two on a phone, more on an iPad.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    ForEach(stats, id: \.title) { stat in
+                        StatTile(title: stat.title, value: stat.value)
+                    }
+                }
+
+                if activity.syncState == .pendingUpdate {
+                    Label("Renamed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let attribution = activity.attribution {
+                    // Garmin asks for this wherever its data is shown.
+                    Text(attribution)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding()
+            .frame(maxWidth: 800, alignment: .leading)
+        }
+        .navigationTitle(activity.displayName)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button("Rename", systemImage: "pencil", action: onRename)
+        }
+    }
+
+    private var stats: [(title: String, value: String)] {
+        var rows: [(String, String)] = []
+        if let meters = activity.distanceMeters, meters > 0 {
+            rows.append(("Distance", DisplayFormat.distance(meters: meters, system: units)))
+        }
+        if let seconds = activity.movingTimeSeconds {
+            rows.append(("Moving time", DisplayFormat.duration(seconds: seconds)))
+            if let meters = activity.distanceMeters, let pace = DisplayFormat.pace(meters: meters, seconds: seconds, system: units) {
+                rows.append(("Pace", pace))
+            }
+        }
+        if let seconds = activity.elapsedTimeSeconds {
+            rows.append(("Elapsed", DisplayFormat.duration(seconds: seconds)))
+        }
+        if let gain = activity.elevationGainMeters, gain > 0 {
+            rows.append(("Elevation gain", DisplayFormat.elevation(meters: gain, system: units)))
+        }
+        if let heartrate = activity.averageHeartrate {
+            rows.append(("Avg heart rate", "\(Int(heartrate.rounded())) bpm"))
+        }
+        return rows
+    }
+}
+
+struct StatTile: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title2.weight(.semibold).monospacedDigit())
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.background.secondary, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct RenameActivitySheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let activity: CachedActivity
+    @State private var name = ""
+    @State private var onStrava = true
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                    .accessibilityIdentifier("rename.name")
+                Section {
+                    Toggle("Rename on Strava too", isOn: $onStrava)
+                } footer: {
+                    Text("Renaming on Strava needs write permission for Strava on the server. "
+                        + "Offline, the new name is sent when you're back online.")
+                }
+                if let error {
+                    Text(error).foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Rename")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task { await save() }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("rename.save")
+                }
+            }
+            .onAppear { name = activity.displayName }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() async {
+        do {
+            try await model.rename(
+                activity: activity.remoteID, to: name.trimmingCharacters(in: .whitespaces), onStrava: onStrava
+            )
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

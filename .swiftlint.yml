@@ -1,0 +1,67 @@
+# SwiftLint: `make lint` (CI runs it with --strict, so warnings fail the build too).
+included:
+  - App
+  - AppTests
+  - AppUITests
+  - Packages/TerminatorKit/Sources
+  - Packages/TerminatorKit/Tests
+  - Packages/TerminatorKit/Package.swift
+excluded:
+  - Packages/TerminatorKit/.build
+  - DerivedData
+  - build
+
+opt_in_rules:
+  - closure_spacing
+  - collection_alignment
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - discouraged_optional_boolean
+  - empty_count
+  - empty_string
+  - explicit_init
+  - first_where
+  - flatmap_over_map_reduce
+  - implicitly_unwrapped_optional
+  - last_where
+  - modifier_order
+  - operator_usage_whitespace
+  - overridden_super_call
+  - prefer_self_type_over_type_of_self
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - vertical_parameter_alignment_on_call
+  - yoda_condition
+
+disabled_rules:
+  # PATCH bodies use nil for "leave it as it is".
+  - discouraged_optional_boolean
+  - todo
+  - trailing_comma
+
+line_length:
+  warning: 140
+  error: 180
+  ignores_urls: true
+  ignores_comments: true
+
+type_body_length:
+  warning: 400
+  error: 600
+
+file_length:
+  warning: 500
+  error: 800
+
+function_body_length:
+  warning: 60
+  error: 100
+
+identifier_name:
+  min_length: 2
+  excluded: [id, db, ok, to]
+
+nesting:
+  type_level: 2
