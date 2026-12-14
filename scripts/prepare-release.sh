@@ -5,7 +5,7 @@
 # CURRENT_PROJECT_VERSION. Run from the repo root with full history and tags.
 #
 #   scripts/prepare-release.sh          for the Release workflow: writes version, build, tag,
-#                                       tag_exists, previous and latest to $GITHUB_OUTPUT, and
+#                                       tag_exists and previous to $GITHUB_OUTPUT, and
 #                                       the notes to release-notes.md
 #   scripts/prepare-release.sh --check  for a pull request: also fails if the version is
 #                                       already released, since merging it must release it
@@ -62,14 +62,22 @@ fi
 if $check; then
   base_ref="${BASE_REF:-origin/master}"
   base_version="$(git show "$base_ref:$config" 2>/dev/null | setting MARKETING_VERSION || true)"
+  base_build="$(git show "$base_ref:$config" 2>/dev/null | setting CURRENT_PROJECT_VERSION || true)"
+  # The same version and build as master's are fine only before the first release: master's
+  # then were never released, and this merge releases them. Afterwards master's are released
+  # (or about to be), so this one must be above both.
+  released_before=false
+  [[ -n "$(git tag --list 'v*')" ]] && released_before=true
   if [[ -n "$base_version" ]]; then
     highest="$(printf '%s\n%s\n' "$base_version" "$version" | sort -V | tail -n1)"
-    # The same version as master's is fine only before the first release: master's version
-    # then was never released, and this merge releases it.
-    same_taken=false
-    [[ "$base_version" == "$version" && -n "$(git tag --list 'v*')" ]] && same_taken=true
-    if [[ "$highest" != "$version" ]] || $same_taken; then
+    if [[ "$highest" != "$version" ]] || { [[ "$base_version" == "$version" ]] && $released_before; }; then
       echo "::error file=$config::$version isn't above $base_ref's version $base_version, which merged after this branch bumped. Update the branch and run make bump again."
+      exit 1
+    fi
+  fi
+  if [[ "$base_build" =~ ^[0-9]+$ ]]; then
+    if (( build < base_build )) || { (( build == base_build )) && $released_before; }; then
+      echo "::error file=$config::build $build isn't above $base_ref's build $base_build, which merged after this branch bumped. Update the branch and run make bump again."
       exit 1
     fi
   fi
@@ -107,9 +115,6 @@ if [[ -n "$previous" ]]; then
   fi
 fi
 
-# A newer release already exists (this run is late, or a rerun): don't mark this one latest.
-latest=true
-[[ -n "$newest" && "$newest" != "$previous" ]] && latest=false
 
 if $check; then
   echo "$tag (build $build) isn't released yet: merging this releases it."
@@ -145,5 +150,4 @@ count="$(git rev-list --count --no-merges "$range")"
   echo "tag=$tag"
   echo "tag_exists=$tag_exists"
   echo "previous=$previous"
-  echo "latest=$latest"
 } >> "$out"

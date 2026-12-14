@@ -9,7 +9,7 @@ name: Release
 #
 # A push whose version is already released does nothing. Runs don't cancel each other: if
 # merges land close together, each still releases its own version, in whatever order the runs
-# finish. Running this by hand (Actions >
+# finish. Then the Latest job marks the highest version latest. Running this by hand (Actions >
 # Release > Run workflow) on master creates the release for the current version if it's
 # missing.
 
@@ -23,8 +23,8 @@ permissions:
 
 # One group per commit, never shared: a single shared group keeps only one pending run, so a
 # later merge would cancel an earlier merge's pending run and that version would never be
-# tagged. Each run releases its own commit's version, so runs don't need to wait for each other;
-# one that finishes late (or a rerun) releases its version without marking it latest.
+# tagged. Each run releases its own commit's version, so runs don't need to wait for each other.
+# Which release is latest is decided after, one run at a time (the Latest job).
 concurrency:
   group: release-${{ github.sha }}
   cancel-in-progress: false
@@ -76,12 +76,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.prep.outputs.tag }}
           PREVIOUS: ${{ steps.prep.outputs.previous }}
-          LATEST: ${{ steps.prep.outputs.latest }}
         run: |
           # The tag exists by now (just pushed, or from an earlier run): release it as it is.
           args=(--title "$TAG" --notes-file release-notes.md --generate-notes --verify-tag)
           [[ -n "$PREVIOUS" ]] && args+=(--notes-start-tag "$PREVIOUS")
-          args+=("--latest=$LATEST")
+          # Never latest here: this run's view of the releases may be out of date (see Latest).
+          args+=(--latest=false)
           gh release create "$TAG" "${args[@]}"
 
       - name: Job summary
@@ -94,3 +94,30 @@ jobs:
             echo
             cat release-notes.md
           } >> "$GITHUB_STEP_SUMMARY"
+
+  latest:
+    name: Latest
+    # Marks the release with the highest version latest, from GitHub's list as it is now. One run
+    # at a time: a newer run waiting replaces an older one waiting (shown as cancelled, which is
+    # expected), and whichever runs last sees every release, so the result doesn't depend on the
+    # order the releases finished in.
+    needs: release
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write # mark a release latest
+    steps:
+      - name: Mark the highest version latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          top="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
+          if [[ -z "$top" ]]; then
+            echo "No releases yet."
+            exit 0
+          fi
+          gh release edit "$top" --repo "$GITHUB_REPOSITORY" --latest
+          echo "$top is the latest release." >> "$GITHUB_STEP_SUMMARY"
