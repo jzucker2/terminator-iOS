@@ -4,6 +4,10 @@ name: Terminator
 
 options:
   bundleIdPrefix: com.jzucker2
+  # The Xcode the project was last checked against (its LastUpgradeCheck). Behind the Xcode in
+  # use, Xcode offers "Update to recommended settings"; those changes would land in the generated
+  # project and be lost. Raise this with each new Xcode, and put any settings it recommends below.
+  xcodeVersion: "27.3"
   deploymentTarget:
     iOS: "27.0"
   createIntermediateGroups: true
@@ -19,6 +23,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: true
+    # Xcode 27's recommended settings.
+    STRING_CATALOG_GENERATE_SYMBOLS: true
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1,2"
 

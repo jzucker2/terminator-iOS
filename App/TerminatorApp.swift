@@ -45,6 +45,10 @@ struct TerminatorApp: App {
     /// Asks iOS for a background refresh in about an hour (it decides when).
     private func scheduleRefresh() async {
         guard FeatureFlag.backgroundRefresh.isEnabled() else { return }
+        #if targetEnvironment(simulator)
+        // The simulator has no background tasks: asking always fails there.
+        Log.app.debug("Background refresh isn't available in the simulator.")
+        #else
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
         do {
@@ -53,5 +57,6 @@ struct TerminatorApp: App {
             // Background refresh off in Settings, or too many requests: the app still syncs when opened.
             Log.app.error("Couldn't schedule a background refresh: \(error.localizedDescription, privacy: .public)")
         }
+        #endif
     }
 }
