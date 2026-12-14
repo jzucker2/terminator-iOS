@@ -1,0 +1,121 @@
+name: Release
+
+# On every merge to master, tag v<MARKETING_VERSION> and publish a GitHub release. Its notes
+# are a summary and the commits since the last release, followed by GitHub's list of the pull
+# requests merged.
+#
+# Every pull request bumps the version (CI's Version check fails until it does): run
+# `make bump part=patch|minor|major`, commit, merge.
+#
+# A push whose version is already released does nothing. Runs don't cancel each other: if
+# merges land close together, each still releases its own version, in whatever order the runs
+# finish. Then the Latest job marks the highest version latest. Running this by hand (Actions >
+# Release > Run workflow) on master creates the release for the current version if it's
+# missing.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One group per commit, never shared: a single shared group keeps only one pending run, so a
+# later merge would cancel an earlier merge's pending run and that version would never be
+# tagged. Each run releases its own commit's version, so runs don't need to wait for each other.
+# Which release is latest is decided after, one run at a time (the Latest job).
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    # Only master releases: a manual run on another branch would tag that branch's commit, and
+    # master's later merge of the same version would then count as released.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and release
+    outputs:
+      tag: ${{ steps.prep.outputs.tag }} # for the Latest job
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, for the notes
+
+      - id: prep
+        name: Check the version and write notes
+        run: scripts/prepare-release.sh
+
+      - id: existing
+        name: Look for an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prep.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$TAG is already released: nothing to do. Bump the version (make bump) to release again."
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag this commit
+        # Pushed with git rather than made by `gh release create --target`, which can be refused
+        # for a commit that is no longer master's head (master moved while this ran).
+        if: steps.existing.outputs.release != 'true' && steps.prep.outputs.tag_exists != 'true'
+        env:
+          TAG: ${{ steps.prep.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Create release
+        if: steps.existing.outputs.release != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prep.outputs.tag }}
+          PREVIOUS: ${{ steps.prep.outputs.previous }}
+        run: |
+          # The tag exists by now (just pushed, or from an earlier run): release it as it is.
+          args=(--title "$TAG" --notes-file release-notes.md --generate-notes --verify-tag)
+          [[ -n "$PREVIOUS" ]] && args+=(--notes-start-tag "$PREVIOUS")
+          # Never latest here: this run's view of the releases may be out of date (see Latest).
+          args+=(--latest=false)
+          gh release create "$TAG" "${args[@]}"
+
+      - name: Job summary
+        if: steps.existing.outputs.release != 'true'
+        env:
+          TAG: ${{ steps.prep.outputs.tag }}
+        run: |
+          {
+            echo "# Released $TAG"
+            echo
+            cat release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  latest:
+    name: Latest
+    # Marks the release with the highest version latest (scripts/mark-latest.sh): it goes down
+    # the version tags, highest first, looking each release up by its tag (GitHub's list can
+    # briefly leave out a new one), and waits for a release still being made. One run at a
+    # time: a newer run waiting replaces an older one waiting (shown as cancelled, which is
+    # expected), and the one that runs waits for every higher release, so the result doesn't
+    # depend on the order the releases finished in.
+    needs: release
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write # mark a release latest
+    steps:
+      - uses: actions/checkout@v4 # for the script
+      - name: Mark the highest version latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }} # released (or found released) by this run
+        run: scripts/mark-latest.sh

@@ -21,6 +21,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 - [Development](#development)
   - [Commands](#commands)
   - [Tests](#tests)
+  - [Releases](#releases)
   - [Project layout](#project-layout)
 - [Documentation](#documentation)
 - [Roadmap](#roadmap)
@@ -59,7 +60,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 ```bash
 git clone https://github.com/jzucker2/terminator-iOS.git
 cd terminator-iOS
-make bootstrap     # brew install xcodegen swiftlint, then generate Terminator.xcodeproj
+make bootstrap     # install XcodeGen, SwiftLint and gitleaks, turn on the git hooks, generate the project
 make open          # open it in Xcode, pick an iPhone simulator, and Run (⌘R)
 ```
 
@@ -102,15 +103,35 @@ Run `make help` for the list.
 | Open in Xcode | `make open` |
 | Build for the simulator | `make build` |
 | Lint (warnings fail, as in CI) | `make lint`; `make lint-fix` fixes what it can |
+| Scan every commit for secrets (needs Docker) | `make secrets-check` |
 | Package tests (fast, on the Mac) | `make test-kit` |
 | App unit tests / UI tests | `make test-unit` / `make test-ui` |
 | Everything CI runs | `make check` |
+| Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 
 The simulator is picked by `scripts/simulator-destination.sh`: set `SIMULATOR_NAME="iPhone 17 Pro"`
 for a particular one, or `DESTINATION=...` for anything else.
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, the package
-tests, and the app's build with its unit and UI tests on every push and pull request.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, a secret scan, the
+package tests, and the app's build with its unit and UI tests on every push and pull request,
+and checks a pull request's version (see [Releases](#releases)).
+
+### Releases
+
+Every merge to `master` is a release. [`release.yml`](.github/workflows/release.yml) tags
+`v<version>` and publishes a GitHub release whose notes list the commits since the last one,
+then the pull requests merged.
+
+The version is `MARKETING_VERSION` in [`Config/Base.xcconfig`](Config/Base.xcconfig), with the
+build number `CURRENT_PROJECT_VERSION`. So each pull request bumps them with
+`make bump part=patch` (`minor` for new features, `major` for breaking changes), and CI's
+Version check fails until it does: the version and build must be above both the last release's
+and master's. `make release-notes` shows what the next release's notes will say.
+
+Merges close together each get their release, whatever order their runs finish in; the
+workflow's Latest job then marks the highest version latest. In the repo's settings, master's
+branch protection should have "Require branches to be up to date before merging" on, so two
+pull requests can't merge the same version.
 
 ### Tests
 
@@ -154,6 +175,9 @@ project.yml             The Xcode project, for XcodeGen
   works (the cache, the outbox, deletes, refused changes).
 - [Running on a phone](docs/device-setup.md): signing, entitlements, push notifications and
   HealthKit.
+- [Roadmap](docs/roadmap.md): what's planned and what's done.
+- [`docs/samples/run.apns`](docs/samples/run.apns): a sample notification, for
+  `xcrun simctl push booted docs/samples/run.apns`.
 - The backend's docs: <https://jzucker2.github.io/terminator/>, especially
   [the API](https://github.com/jzucker2/terminator/blob/master/docs/api.md),
   [Apple Health](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md) and
@@ -161,93 +185,6 @@ project.yml             The Xcode project, for XcodeGen
 
 ## Roadmap
 
-Roughly in order of priority within each area.
-
-### Notifications
-
-- [ ] **Notification Content Extension** to pick a run's shoes, or a workout's preset, from the
-  notification. The choices differ per notification, so the extension builds the actions from
-  the payload (`shoes`, `presets`); it needs an app group to share the keychain login with the
-  app. Renaming works today.
-- [ ] **Show refused notification actions** on the next launch more prominently than
-  Settings › Sync.
-
-### Activities
-
-- [ ] **Edit gear, sport type, description, commute and trainer** (`PATCH /activities/{id}`),
-  through the outbox like renames.
-- [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
-  (`/activities/totals`) with Swift Charts.
-- [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
-- [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
-- [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
-  scroll.
-
-### Apple Health
-
-- [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
-  renames. The server takes them (`POST /apple-health/measurements`), but a retry after a lost
-  answer would store a second copy: first it needs a client id the server de-duplicates on
-  ([terminator#48](https://github.com/jzucker2/terminator/issues/48)).
-- [ ] **Charts** of each measurement over time, and of daily totals with the step goal.
-- [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
-  both places.
-- [ ] **Workouts from Health** once the server keeps them (on its roadmap).
-- [ ] **Choose what to send**, per kind, rather than all or nothing.
-
-### Offline and sync
-
-- [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
-  rather than needing the network.
-- [ ] **Incremental pulls** once the server can list what changed since a time (and what was
-  deleted), rather than pulling the newest N each time.
-- [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
-  up on after five tries; waiting longer between them would spare a struggling server.
-
-### Settings and accounts
-
-- [ ] **Server-driven feature switches**: today they're on the phone (Settings › Developer).
-  The server could send defaults (a `GET /client-config`), so a feature can be turned off for
-  everyone without a release.
-- [ ] **Log in with a QR code**: scan the code on the server's Settings page instead of typing
-  a password (`POST /auth/device-pair`, coming in the server's 0.40.0).
-- [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
-  one).
-- [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
-- [ ] **Injuries and check-ins**, and the **workout rotation**.
-
-### Metrics and logs
-
-- [x] **OSLog** by area (`app`, `sync`, `health`, `push`), with verbose logging switchable in
-  Settings › Developer. Read it in Console.app or with
-  `log stream --predicate 'subsystem == "terminator"'`.
-- [ ] **MetricKit**: Apple's daily reports of crashes, hangs, launch time, battery and disk
-  use, from real phones, at no cost to the app. Collect them and send them with the rest.
-- [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
-  (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
-  sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
-  [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/), which passes logs to
-  **Loki**, metrics to **Prometheus** (or Mimir) and traces to **Tempo**, beside the server's
-  own metrics. On the phone they're buffered on disk and sent in batches when the app goes to
-  the background or in a background refresh, so they cost little battery. No health values,
-  names, tokens or locations go in them.
-- [ ] **Where to send them**: through the server (a `POST /client-telemetry` that checks the
-  login, rate-limits and forwards to the collector), or straight to a collector behind an
-  authenticating proxy. Not with a secret built into the app: anything in an app can be pulled
-  out of it.
-
-**Can an iOS app push to Loki itself?** Yes, but it shouldn't. Loki's push API is plain HTTP
-(`POST /loki/api/v1/push`: JSON of streams, each with labels and timestamped lines), so a small
-uploader could batch OSLog lines and post them. There's no maintained iOS Loki client, though,
-and the app would have to carry credentials for Loki: anyone with the app could pull them out
-and write to (or flood) it. Sending through the Collector or the server, as above, keeps the
-credentials there, lets them rate-limit and strip sensitive fields, and Loki 3 takes OTLP
-logs directly from the Collector.
-
-### Project
-
-- [ ] **Releases**: TestFlight builds from CI (fastlane or `xcodebuild archive` with an App
-  Store Connect API key), with versions from git tags.
-- [ ] **Snapshot tests** of the main screens in light, dark and large text.
-- [ ] **Localization**: the strings are in English only.
-- [ ] **A widget** with today's steps and the week's activities.
+[The roadmap](docs/roadmap.md) has what's planned, by area, and what's done, by release.
+Coming next: picking shoes from a notification, editing more of an activity, adding
+measurements by hand, charts, and metrics with OpenTelemetry (and why not straight to Loki).

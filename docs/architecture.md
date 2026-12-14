@@ -169,7 +169,7 @@ login, and again with `PATCH /devices/current` whenever iOS hands one out, with
 
 Runs and yoga get a **Rename** text action. It renames through the outbox and syncs at once,
 without opening the app. Tapping a notification opens its activity. Picking shoes or a
-preset needs a Notification Content Extension (see the roadmap in the README).
+preset needs a Notification Content Extension (see [the roadmap](roadmap.md)).
 
 To try a notification in the simulator without a server:
 

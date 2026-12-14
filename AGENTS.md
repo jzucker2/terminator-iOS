@@ -22,7 +22,9 @@ Use the Makefile (`make help` lists everything).
 | Lint | `make lint` (SwiftLint `--strict`: warnings fail) |
 | Package tests (fast, macOS) | `make test-kit` |
 | App unit + UI tests (simulator) | `make test` (runs the package tests first) |
-| Everything CI runs | `make check` |
+| Lint and every test | `make check` |
+| Scan every commit for secrets (Docker) | `make secrets-check` |
+| Bump the version | `make bump part=patch` (or `minor`, `major`) |
 
 Before you finish a change, run `make lint` and the tests that cover it (`make test-kit` for
 package changes; `make test` for app changes), and make sure they pass. Judge "passed" from the
@@ -46,7 +48,8 @@ generated files: the next `make project` overwrites them.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
-- `docs/`: `architecture.md` (read it before changing sync), `device-setup.md`.
+- `docs/`: `architecture.md` (read it before changing sync), `device-setup.md`, `roadmap.md`,
+  and `samples/run.apns` (a notification for the simulator).
 
 ## Conventions
 
@@ -103,10 +106,50 @@ default, check it where the feature starts, and it appears in Settings › Devel
 
 ## Sensitive information
 
-Never commit `Config/Local.xcconfig`, team ids, APNs keys (`.p8`), tokens, or real health
-data. Logs (`Log` in `App/Log.swift`) never include tokens, passwords or health values; mark
-interpolated values `privacy: .public` only when they're safe to show.
+This repo is public. Treat everything committed as published: git keeps a secret in the history
+even after a later commit removes it.
+
+- Never commit secrets or personal data: `Config/Local.xcconfig` (team id, servers), APNs keys
+  (`.p8`), signing certificates and profiles (`.p12`, `.mobileprovision`), tokens, API keys
+  (`tk_...`), passwords, or anything real from Health or a real server (names, emails,
+  activities, locations, measurements). The files are git-ignored; keep new local-only files
+  ignored before they exist.
+- Examples, samples and tests are obviously fake: `example.com` addresses and hosts,
+  documentation IPs (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`) or private ones, made-up
+  names and values (`FakeTerminatorServer`'s sample data), never pasted from a real account.
+- No machine-specific paths (a home folder) or private hostnames in code, docs or comments.
+- Logs (`Log` in `App/Log.swift`) never include tokens, passwords or health values; mark
+  interpolated values `privacy: .public` only when they're safe to show.
+- Secret scanning (gitleaks, `.gitleaks.toml`): the pre-commit hook scans staged changes, and
+  CI scans every commit (`make secrets-check`). A finding that isn't a secret goes in
+  `.gitleaksignore` by fingerprint, with a comment saying why, only after checking it. Never
+  weaken the rules to get a commit through. When the app gets a new kind of secret, add a rule
+  for it.
+- If a real secret is committed or pushed: stop, tell the user, and rotate it (revoke the APNs
+  key or token, change the password). Removing it from the history comes after, and isn't
+  enough on its own.
+
+## Docs
+
+- **The roadmap** (`docs/roadmap.md`) has two sections. **Planned** holds what's still to do,
+  as `- [ ]` items under a `###` heading for their area, roughly in order of priority; loose
+  ends of finished work go under "Smaller follow-ups". **Done** holds what shipped, as `- [x]`
+  items naming the release they shipped in (`(0.2.0)`), newest first. When a change finishes a
+  planned item, move it to the top of Done with its release (the version `make bump` set), in
+  the same change. New ideas go into Planned under their area.
+- Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
+  threads and storage, `docs/device-setup.md` for signing, entitlements and push, and the
+  README for features, installation and commands.
 
 ## Git
 
-Work on a branch and open a pull request; don't commit to `master` directly. CI must pass.
+Work on a branch and open a pull request; don't commit or push to `master`. The git hooks in
+`.githooks` refuse both, and scan staged changes for secrets. `make bootstrap` turns them on,
+and so does Claude Code's SessionStart hook (`.claude/hooks/protect-master.sh`). CI must pass.
+
+Every merge to `master` publishes a release (`.github/workflows/release.yml`), so every pull
+request bumps the version with `make bump`: `patch` for fixes, `minor` for features, `major`
+for breaking changes. CI's Version check fails until it does. Commit subjects become the
+release notes, so write them for someone reading what changed. Master's branch protection
+should have "Require branches to be up to date before merging" on, so two pull requests can't
+both merge the same version.
