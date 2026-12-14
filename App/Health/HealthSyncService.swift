@@ -76,8 +76,13 @@ actor HealthSyncService {
         defaults.set(true, forKey: Self.connectedKey)
     }
 
-    /// Forgets the anchors (on log out), so the next login sends everything again.
-    func reset() {
+    /// Forgets the anchors (on log out), so the next login sends everything again. An upload
+    /// under way is stopped first: finishing later, it would save its anchors after this.
+    func reset() async {
+        if let uploading {
+            uploading.cancel()
+            _ = try? await uploading.value
+        }
         for (kind, _) in Self.measurementTypes {
             defaults.removeObject(forKey: Self.anchorPrefix + kind.rawValue)
         }
@@ -149,6 +154,7 @@ actor HealthSyncService {
             summary.days += result.daily.stored + result.daily.updated + result.daily.unchanged
             summary.refused += result.refused.count + result.daily.refused.count
         }
+        try Task.checkCancellation()  // stopped by a log out: keep no anchors
         for (key, anchor) in anchors {
             saveAnchor(anchor, for: key)
         }

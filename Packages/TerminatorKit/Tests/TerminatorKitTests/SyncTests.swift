@@ -241,6 +241,21 @@ struct SyncTests {
         #expect(pulls == 2)
     }
 
+    @Test func syncsNeverOverlap() async throws {
+        let engine = try await makeEngine()
+        // Callers keep arriving across many syncs. (The moment between one sync ending and its
+        // follow-up starting is too short to hit on purpose; this checks the rule as a whole.)
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0..<400 {
+                group.addTask {
+                    try? await Task.sleep(for: .microseconds(index * 250))
+                    await engine.sync(pull: index.isMultiple(of: 3))
+                }
+            }
+        }
+        #expect(server.withState { $0.maxInFlight } == 1)
+    }
+
     @Test func cancellingASyncStopsItWritingAfterAWipe() async throws {
         let engine = try await makeEngine()
         server.withState { $0.responseDelay = .milliseconds(100) }

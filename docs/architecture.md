@@ -140,8 +140,9 @@ app returns to the login screen saying why.
 
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
-account's data back), wipes the cache, and forgets the Health anchors. It works offline too: the login is
-forgotten either way.
+account's data back), wipes the cache, and forgets the Health anchors (after stopping an upload
+under way, which would save its own). It works offline too: the login is forgotten either way.
+Settings › Developer › Reset local data does the same, but stays logged in and pulls again.
 
 ## Apple Health
 

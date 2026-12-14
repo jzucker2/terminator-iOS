@@ -261,6 +261,7 @@ struct DeveloperSettingsView: View {
     @Query private var pending: [PendingOperation]
     @State private var flags: [FeatureFlag: Bool] = [:]
     @State private var confirmingReset = false
+    @State private var confirmingSwitch = false
     @State private var message: String?
 
     var body: some View {
@@ -293,9 +294,7 @@ struct DeveloperSettingsView: View {
                         }
                     }
                 }
-                Button("Switch server…") {
-                    Task { await model.logOut() }
-                }
+                Button("Switch server…") { confirmingSwitch = true }
             }
 
             Section {
@@ -322,6 +321,13 @@ struct DeveloperSettingsView: View {
             Text(pending.isEmpty
                 ? "Everything is downloaded again from the server."
                 : "\(pending.count) change(s) haven't been sent yet and will be lost.")
+        }
+        .confirmationDialog("Switch server?", isPresented: $confirmingSwitch, titleVisibility: .visible) {
+            Button("Log out", role: .destructive) { Task { await model.logOut() } }
+        } message: {
+            Text(pending.isEmpty
+                ? "You'll be logged out, then you can log in to another server."
+                : "You'll be logged out. \(pending.count) change(s) haven't been sent yet and will be lost.")
         }
     }
 }

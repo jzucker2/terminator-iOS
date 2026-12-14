@@ -23,6 +23,10 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var responseDelay: Duration?
         public var tokenCounter = 0
         public var requests: [String] = []
+        /// Requests being answered now, and the most there have been at once. One sync sends
+        /// one request at a time, so more than one at once means two syncs ran together.
+        public var inFlight = 0
+        public var maxInFlight = 0
         public var uploads: [HealthUpload] = []
     }
 
@@ -58,7 +62,13 @@ public final class FakeTerminatorServer: HTTPTransport {
         let method = request.httpMethod ?? "GET"
         let path = url.path().components(separatedBy: "/\(APIClient.apiPrefix)/").last ?? url.path()
         let token = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
-        if let delay = withState({ $0.responseDelay }) {
+        let delay = withState { state -> Duration? in
+            state.inFlight += 1
+            state.maxInFlight = max(state.maxInFlight, state.inFlight)
+            return state.responseDelay
+        }
+        defer { withState { $0.inFlight -= 1 } }
+        if let delay {
             try await Task.sleep(for: delay)
         }
         let (status, body): (Int, Data?) = try state.withLock { state in

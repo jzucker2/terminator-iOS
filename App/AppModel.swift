@@ -183,6 +183,7 @@ final class AppModel {
     /// Forgets everything cached on this phone, queued changes included, and pulls it all again.
     /// Stays logged in. For when the cache looks wrong.
     func resetLocalData() async {
+        await engine?.cancelSyncs()  // a pull under way would otherwise write into the wiped cache
         try? await engine?.store.wipe()
         await health?.reset()
         lastReport = nil
@@ -244,6 +245,8 @@ final class AppModel {
             if summary.samples + summary.deleted + summary.days > 0 {
                 await refresh()  // pull what was stored, so the Health tab shows it
             }
+        } catch is CancellationError {
+            // Stopped by a log out or reset: nothing to report.
         } catch {
             Log.health.error("Upload failed: \(error.localizedDescription, privacy: .public)")
             lastHealthUpload = HealthUploadSummary(error: error.localizedDescription)

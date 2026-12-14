@@ -84,13 +84,16 @@ public actor SyncEngine {
     /// (each Health observer, say) cost two syncs, not ten.
     @discardableResult
     public func sync(pull: Bool = true) async -> SyncReport {
+        // Joining the follow-up comes first: between the running sync ending and its follow-up
+        // starting, `running` is nil, and starting another sync then would run two at once.
+        if let followUp {
+            followUpPulls = followUpPulls || pull
+            return await followUp.value
+        }
         guard let previous = running else {
             return await run(pull: pull)
         }
         followUpPulls = followUpPulls || pull
-        if let followUp {
-            return await followUp.value
-        }
         let task = Task(priority: .utility) { () -> SyncReport in
             _ = await previous.value
             followUp = nil

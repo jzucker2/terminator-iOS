@@ -204,12 +204,13 @@ Roughly in order of priority within each area.
 - [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
   up on after five tries; waiting longer between them would spare a struggling server.
 
-
 ### Settings and accounts
 
 - [ ] **Server-driven feature switches**: today they're on the phone (Settings › Developer).
   The server could send defaults (a `GET /client-config`), so a feature can be turned off for
   everyone without a release.
+- [ ] **Log in with a QR code**: scan the code on the server's Settings page instead of typing
+  a password (`POST /auth/device-pair`, coming in the server's 0.40.0).
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
