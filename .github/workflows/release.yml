@@ -7,7 +7,9 @@ name: Release
 # Every pull request bumps the version (CI's Version check fails until it does): run
 # `make bump part=patch|minor|major`, commit, merge.
 #
-# A push whose version is already released does nothing. Running this by hand (Actions >
+# A push whose version is already released does nothing. Runs don't cancel each other: if
+# merges land close together, each still releases its own version, in whatever order the runs
+# finish. Running this by hand (Actions >
 # Release > Run workflow) on master creates the release for the current version if it's
 # missing.
 
@@ -19,13 +21,20 @@ on:
 permissions:
   contents: read
 
+# One group per commit, never shared: a single shared group keeps only one pending run, so a
+# later merge would cancel an earlier merge's pending run and that version would never be
+# tagged. Each run releases its own commit's version, so runs don't need to wait for each other;
+# one that finishes late (or a rerun) releases its version without marking it latest.
 concurrency:
-  group: release
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
   release:
     name: Release
+    # Only master releases: a manual run on another branch would tag that branch's commit, and
+    # master's later merge of the same version would then count as released.
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the tag and release
@@ -51,18 +60,28 @@ jobs:
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Tag this commit
+        # Pushed with git rather than made by `gh release create --target`, which can be refused
+        # for a commit that is no longer master's head (master moved while this ran).
+        if: steps.existing.outputs.release != 'true' && steps.prep.outputs.tag_exists != 'true'
+        env:
+          TAG: ${{ steps.prep.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
       - name: Create release
         if: steps.existing.outputs.release != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.prep.outputs.tag }}
-          TAG_EXISTS: ${{ steps.prep.outputs.tag_exists }}
           PREVIOUS: ${{ steps.prep.outputs.previous }}
+          LATEST: ${{ steps.prep.outputs.latest }}
         run: |
-          args=(--title "$TAG" --notes-file release-notes.md --generate-notes)
-          # A new tag points at this commit; an existing one stays where it is.
-          [[ "$TAG_EXISTS" != "true" ]] && args+=(--target "$GITHUB_SHA")
+          # The tag exists by now (just pushed, or from an earlier run): release it as it is.
+          args=(--title "$TAG" --notes-file release-notes.md --generate-notes --verify-tag)
           [[ -n "$PREVIOUS" ]] && args+=(--notes-start-tag "$PREVIOUS")
+          args+=("--latest=$LATEST")
           gh release create "$TAG" "${args[@]}"
 
       - name: Job summary

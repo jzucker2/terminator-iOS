@@ -5,13 +5,16 @@
 # CURRENT_PROJECT_VERSION. Run from the repo root with full history and tags.
 #
 #   scripts/prepare-release.sh          for the Release workflow: writes version, build, tag,
-#                                       tag_exists and previous to $GITHUB_OUTPUT, and the
-#                                       notes to release-notes.md
+#                                       tag_exists, previous and latest to $GITHUB_OUTPUT, and
+#                                       the notes to release-notes.md
 #   scripts/prepare-release.sh --check  for a pull request: also fails if the version is
 #                                       already released, since merging it must release it
 #
-# Fails if the version isn't MAJOR.MINOR.PATCH, or it or the build number isn't above the
-# latest release's. Locally: scripts/prepare-release.sh --check
+# Fails if the version isn't MAJOR.MINOR.PATCH, or the build number isn't above the build of
+# the release below it. With --check, also if the version isn't above every release and above
+# the version on $BASE_REF (default origin/master), which a merge may have bumped before its
+# release exists. In the workflow, also if the version is already released from another
+# commit: a merge that reused a version. Locally: scripts/prepare-release.sh --check
 set -euo pipefail
 
 check=false
@@ -46,22 +49,67 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     echo "::error file=$config::$version is already released. Run make bump part=patch (or minor, major) and commit it: merging releases the new version."
     exit 1
   fi
-fi
-
-# The newest release other than this one: this version and build must be above it.
-previous="$(git tag --list 'v*' --sort=-v:refname | grep -vxF "$tag" | head -n1 || true)"
-if [[ -n "$previous" ]]; then
-  highest="$(printf '%s\n%s\n' "${previous#v}" "$version" | sort -V | tail -n1)"
-  if [[ "$highest" != "$version" ]]; then
-    echo "::error file=$config::$version is lower than the release $previous"
+  # On a push to master, every merge bumps the version, so a tag on another commit means this
+  # merge reused a released version (two pull requests bumped to the same one) or didn't bump.
+  # Fail loudly rather than skip it: the changes need a new version to be released.
+  tagged="$(git rev-list -n1 "$tag")"
+  if [[ "${GITHUB_EVENT_NAME:-}" == "push" && "$tagged" != "$(git rev-parse HEAD)" ]]; then
+    echo "::error file=$config::$version was already released from ${tagged:0:7}, and this push has it again. Run make bump on master and merge it to release these changes."
     exit 1
   fi
+fi
+
+if $check; then
+  base_ref="${BASE_REF:-origin/master}"
+  base_version="$(git show "$base_ref:$config" 2>/dev/null | setting MARKETING_VERSION || true)"
+  if [[ -n "$base_version" ]]; then
+    highest="$(printf '%s\n%s\n' "$base_version" "$version" | sort -V | tail -n1)"
+    # The same version as master's is fine only before the first release: master's version
+    # then was never released, and this merge releases it.
+    same_taken=false
+    [[ "$base_version" == "$version" && -n "$(git tag --list 'v*')" ]] && same_taken=true
+    if [[ "$highest" != "$version" ]] || $same_taken; then
+      echo "::error file=$config::$version isn't above $base_ref's version $base_version, which merged after this branch bumped. Update the branch and run make bump again."
+      exit 1
+    fi
+  fi
+fi
+
+# Releases are made per merge, and their runs can finish out of order (or be rerun later), so
+# the release workflow may release a version below the newest tag: that merge's own version.
+# A pull request (--check) must be above every release, since merging it releases it.
+newest="$(git tag --list 'v*' --sort=-v:refname | grep -vxF "$tag" | head -n1 || true)"
+if $check && [[ -n "$newest" ]]; then
+  highest="$(printf '%s\n%s\n' "${newest#v}" "$version" | sort -V | tail -n1)"
+  if [[ "$highest" != "$version" ]]; then
+    echo "::error file=$config::$version is lower than the release $newest. Run make bump to go above it."
+    exit 1
+  fi
+fi
+
+# The release just below this version: the notes start there, and the build number must be
+# above its build.
+previous=""
+while read -r candidate; do
+  [[ -z "$candidate" || "$candidate" == "$tag" ]] && continue
+  lower="$(printf '%s\n%s\n' "${candidate#v}" "$version" | sort -V | head -n1)"
+  if [[ "$lower" == "${candidate#v}" ]]; then
+    previous="$candidate"
+    break
+  fi
+done < <(git tag --list 'v*' --sort=-v:refname)
+
+if [[ -n "$previous" ]]; then
   previous_build="$(git show "$previous:$config" 2>/dev/null | setting CURRENT_PROJECT_VERSION || true)"
   if [[ -n "$previous_build" && "$build" -le "$previous_build" ]]; then
     echo "::error file=$config::build $build isn't above $previous's build $previous_build. make bump raises it."
     exit 1
   fi
 fi
+
+# A newer release already exists (this run is late, or a rerun): don't mark this one latest.
+latest=true
+[[ -n "$newest" && "$newest" != "$previous" ]] && latest=false
 
 if $check; then
   echo "$tag (build $build) isn't released yet: merging this releases it."
@@ -97,4 +145,5 @@ count="$(git rev-list --count --no-merges "$range")"
   echo "tag=$tag"
   echo "tag_exists=$tag_exists"
   echo "previous=$previous"
+  echo "latest=$latest"
 } >> "$out"

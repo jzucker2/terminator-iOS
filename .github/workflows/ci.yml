@@ -16,14 +16,22 @@ permissions:
 jobs:
   version:
     name: Version
-    # Merging to master releases the version, so a pull request must bump it (make bump).
-    if: github.event_name == 'pull_request'
+    # Merging to master releases the version, so a pull request into master must bump it
+    # (make bump). Pull requests into other branches don't release anything.
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the tags, to compare with the last release
+      - name: Fetch master as it is now
+        run: git fetch --no-tags origin master
       - name: Check the version isn't released yet
+        # Compared with every release and with master's own version, which another merged pull
+        # request may have bumped before its release exists. With "Require branches to be up to
+        # date before merging" on, two pull requests can't both merge the same version.
+        env:
+          BASE_REF: origin/master
         run: scripts/prepare-release.sh --check
 
   lint:
