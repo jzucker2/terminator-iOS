@@ -46,13 +46,30 @@ generated files: the next `make project` overwrites them.
   models, schema, `SyncStore`), `Sync/` (`SyncEngine`, outbox operations, network monitor),
   `Health/` (kinds and units, upload batching), `Support/` (formatting, push payloads,
   server presets, feature switches), `Testing/` (`FakeTerminatorServer`).
+- `NotificationContent/`: the Notification Content Extension. It builds a notification's
+  buttons from its payload (`PushPayload.choices`); the app handles the taps.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
 - `docs/`: `architecture.md` (read it before changing sync), `device-setup.md`, `roadmap.md`,
-  and `samples/run.apns` (a notification for the simulator).
+  and `samples/` (`run.apns`, `workout.apns`: notifications for the simulator).
 
 ## Conventions
+
+**Platforms and deprecated APIs.** The app supports **iOS 27 and later** only
+(`deploymentTarget` in `project.yml`, and `platforms` in `Package.swift`, whose macOS version
+is just what the package tests need on a Mac). Build with the newest Xcode and SDK.
+
+- Use the current API, not one Apple has deprecated or replaced: the async forms of
+  callback APIs, `@Observable` rather than `ObservableObject`, SwiftUI's current modifiers.
+  Check a framework's documentation before using an API you haven't used recently.
+- Keep the build free of deprecation warnings, like concurrency warnings. When a new SDK
+  deprecates something the app uses, move off it soon, in its own change, rather than
+  silencing the warning. If there's no replacement yet, say so in a comment where it's used.
+- No `#available` checks or fallbacks for iOS versions older than the minimum. When the
+  minimum goes up (to a new major release, once it ships), raise it in both files, delete
+  checks and fallbacks the new minimum makes dead, and move off what that release deprecated.
+- Prefer Apple's frameworks to third-party packages for what they cover.
 
 **Concurrency (Swift 6, strict).** The build has complete concurrency checking; keep it free of
 warnings.

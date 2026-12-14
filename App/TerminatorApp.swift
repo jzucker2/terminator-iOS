@@ -21,7 +21,7 @@ struct TerminatorApp: App {
             case .active:
                 Task { await appDelegate.model.refresh() }
             case .background:
-                scheduleRefresh()
+                Task { await scheduleRefresh() }
                 LogArchive.saveInBackground()  // for the next bug report
             default:
                 break
@@ -34,10 +34,15 @@ struct TerminatorApp: App {
     }
 
     /// Asks iOS for a background refresh in about an hour (it decides when).
-    private func scheduleRefresh() {
+    private func scheduleRefresh() async {
         guard FeatureFlag.backgroundRefresh.isEnabled() else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
-        try? BGTaskScheduler.shared.submit(request)
+        do {
+            try await BGTaskScheduler.shared.submitTaskRequest(request)
+        } catch {
+            // Background refresh off in Settings, or too many requests: the app still syncs when opened.
+            Log.app.error("Couldn't schedule a background refresh: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

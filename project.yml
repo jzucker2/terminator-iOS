@@ -5,7 +5,7 @@ name: Terminator
 options:
   bundleIdPrefix: com.jzucker2
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "27.0"
   createIntermediateGroups: true
   groupSortPosition: top
   generateEmptyDirectories: true

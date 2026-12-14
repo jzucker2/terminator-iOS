@@ -8,7 +8,7 @@ data, works offline, sends Apple Health data to your server in the background, a
 server's push notifications for new activities.
 
 **Stack:** Swift 6 (strict concurrency), SwiftUI, SwiftData, HealthKit, APNs, Swift Testing
-and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
+and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 
 ## Contents
 
@@ -55,7 +55,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 
 ### Requirements
 
-- macOS with **Xcode 16 or later** (iOS 18 SDK; built and tested with Xcode 27).
+- macOS 26 or later with **Xcode 27 or later** (the iOS 27 SDK).
 - [Homebrew](https://brew.sh), for [XcodeGen](https://github.com/yonaskolb/XcodeGen) and
   [SwiftLint](https://github.com/realm/SwiftLint).
 - A terminator server: [run one locally](#run-the-backend-locally), or use one you've deployed.
