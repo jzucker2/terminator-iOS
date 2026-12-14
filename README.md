@@ -42,8 +42,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 - **Apple Health sync:** weight, waist, body fat, lean mass, BMI, height and daily totals
   (steps, running steps, distance, flights, active energy), with only new and deleted samples
   sent each time, in the background as Health gets them.
-- **Push notifications:** new runs, workouts and yoga from the server. Rename a run straight
-  from its notification, or tap to open it. There's a test notification in Settings.
+- **Push notifications:** new runs, workouts and yoga from the server. Pick a run's shoes or a
+  workout's name preset, or rename it, straight from its notification (a Notification Content
+  Extension builds the buttons), or tap to open it. There's a test notification in Settings.
 - **Developer settings:** feature switches, refreshing the login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, and the
   server's version. Report a bug (in Settings, and on the login screen) is what you write, plus

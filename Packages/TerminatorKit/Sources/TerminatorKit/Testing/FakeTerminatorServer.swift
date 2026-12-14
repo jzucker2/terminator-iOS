@@ -13,6 +13,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var days: [DayDTO]
         public var devices: [DeviceDTO] = []
         public var gear: [GearDTO] = []
+        /// The user's name presets: a rename with `preset: true` must be one of them.
+        public var presets: [String] = ["Leg day", "Upper body", "Full body"]
         /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
         public var allowsGearRemoval = false
         public var validAccessToken: String?
@@ -193,6 +195,10 @@ public final class FakeTerminatorServer: HTTPTransport {
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
                 return (404, try encoder.encode(["detail": "Activity not found"]))
             }
+            if rename.preset, !state.presets.contains(rename.name) {
+                return (422, try encoder.encode(["detail": "That isn't one of your name presets."]))
+            }
+            state.activities[index].presetName = rename.preset ? rename.name : nil
             if rename.strava {
                 state.activities[index].name = rename.name
                 state.activities[index].localName = nil

@@ -422,4 +422,24 @@ struct SyncTests {
         let queued = try migrated.fetch(FetchDescriptor<PendingOperation>())
         #expect(queued.first?.operation == .renameActivity(activityID: id, name: "Mine", onStrava: false))
     }
+
+    @Test func aRenameQueuedBeforePresetsExistedStillDecodes() throws {
+        let id = UUID()
+        let old = Data("""
+        {"renameActivity": {"activityID": "\(id.uuidString)", "name": "Mine", "onStrava": false}}
+        """.utf8)
+        let operation = try JSONCoding.makeDecoder().decode(OutboxOperation.self, from: old)
+        #expect(operation == .renameActivity(activityID: id, name: "Mine", onStrava: false, preset: nil))
+    }
+
+    @Test func aPresetRenameIsSentAsAPreset() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        try await engine.renameActivity(activity.id, to: "Leg day", onStrava: false, preset: true)
+        await engine.sync(pull: false)
+        let renamed = try #require(server.withState { $0.activities.first })
+        #expect(renamed.localName == "Leg day")
+        #expect(renamed.presetName == "Leg day")
+    }
 }

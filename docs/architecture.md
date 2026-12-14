@@ -178,9 +178,19 @@ and, if notifications are allowed, registers with APNs. The token goes to the se
 login, and again with `PATCH /devices/current` whenever iOS hands one out, with
 `push_sandbox: true` in Debug builds.
 
-Runs and yoga get a **Rename** text action. It renames through the outbox and syncs at once,
-without opening the app. Tapping a notification opens its activity. Picking shoes or a
-preset needs a Notification Content Extension (see [the roadmap](roadmap.md)).
+The buttons differ for each notification (a run's shoes, a workout's name presets), so the
+**Notification Content Extension** (`NotificationContent/`, for the run, workout and yoga
+categories) builds them from the payload (`PushPayload.choices`) and sets them on
+`extensionContext.notificationActions`. The identifiers are the server's: `shoes:<id>`,
+`preset:<index>` and `rename` (a text action). The registered categories keep a Rename action
+for when the extension doesn't run.
+
+The extension only shows buttons. A tap wakes the app in the background (no `.foreground`
+option), and `AppModel.handleNotification` reads it (`PushAction`): shoes become an edit
+(`gear_id`), a preset a rename with `preset: true`, typed text a rename. Each goes through the
+outbox and syncs at once, without opening the app; a refused one shows in Settings › Sync on
+the next launch. So the extension never calls the server and needs no login: no app group and
+no shared keychain. Tapping the notification itself opens its activity.
 
 To try a notification in the simulator without a server:
 

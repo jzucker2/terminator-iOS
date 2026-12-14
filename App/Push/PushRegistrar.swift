@@ -42,8 +42,9 @@ enum PushRegistrar {
     }
 
     /// The server's categories. Runs and yoga can be renamed from the notification by typing a
-    /// name. Picking shoes or a preset needs a Notification Content Extension (on the roadmap),
-    /// since those choices differ per notification.
+    /// name. The Notification Content Extension replaces these actions with the payload's own
+    /// (shoes, presets, renaming), since those differ per notification; these are what shows
+    /// if it doesn't run.
     static func registerCategories() {
         let rename = UNTextInputNotificationAction(
             identifier: PushCategory.renameAction, title: "Rename", options: [],

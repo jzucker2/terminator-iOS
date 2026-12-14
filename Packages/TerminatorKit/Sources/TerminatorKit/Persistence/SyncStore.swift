@@ -116,7 +116,7 @@ public actor SyncStore {
     /// Renames it here at once, and queues the rename for the server. An activity that isn't
     /// cached yet (a notification for one just made on the server) is renamed all the same: the
     /// rename is queued, and a pull that brings the activity shows the new name.
-    public func renameActivity(_ id: UUID, to name: String, onStrava: Bool) throws {
+    public func renameActivity(_ id: UUID, to name: String, onStrava: Bool, preset: Bool = false) throws {
         let target = id
         if let row = try modelContext.fetch(
             FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
@@ -125,7 +125,7 @@ public actor SyncStore {
             row.isGenericName = false
             row.syncState = .pendingUpdate
         }
-        try enqueue(.renameActivity(activityID: id, name: name, onStrava: onStrava))
+        try enqueue(.renameActivity(activityID: id, name: name, onStrava: onStrava, preset: preset ? true : nil))
         try modelContext.save()
     }
 
@@ -158,7 +158,7 @@ public actor SyncStore {
         var changes: [UUID: [OutboxOperation]] = [:]
         for operation in try modelContext.fetch(descriptor).compactMap(\.operation) {
             switch operation {
-            case let .renameActivity(id, _, _), let .editActivity(id, _):
+            case let .renameActivity(id, _, _, _), let .editActivity(id, _):
                 changes[id, default: []].append(operation)
             default:
                 break
@@ -173,7 +173,7 @@ public actor SyncStore {
         row.syncState = operations.isEmpty ? .synced : .pendingUpdate
         for operation in operations {
             switch operation {
-            case let .renameActivity(_, name, _):
+            case let .renameActivity(_, name, _, _):
                 row.displayName = name
                 row.isGenericName = false
             case let .editActivity(_, edit):
@@ -290,7 +290,7 @@ public actor SyncStore {
         let operation = row.operation
         modelContext.delete(row)
         switch operation {
-        case let .renameActivity(activityID, name, _):
+        case let .renameActivity(activityID, name, _, _):
             try settle(activityID)
             modelContext.insert(SyncIssue(message: "Couldn't rename to “\(name)”: \(message)"))
         case let .editActivity(activityID, _):

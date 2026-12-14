@@ -61,6 +61,67 @@ public enum PushCategory {
     public static let test = "terminator.test"
 
     public static let renameAction = "rename"
+    /// `shoes:<gear id>`: put these shoes on the activity.
+    public static let shoesActionPrefix = "shoes:"
+    /// `preset:<index>`: rename it to the payload's preset at that index.
+    public static let presetActionPrefix = "preset:"
+}
+
+/// A button on an expanded notification, as the Notification Content Extension shows it. Built
+/// from the payload: the shoes, presets and renaming differ for each notification, so fixed
+/// categories can't list them. Tapping one wakes the app, which reads it with ``PushAction``.
+public struct NotificationChoice: Sendable, Equatable {
+    public var identifier: String
+    public var title: String
+    /// Rename: the button asks for text.
+    public var takesText: Bool
+}
+
+public extension PushPayload {
+    /// The buttons to show, in the server's order: shoes (the default first), presets, then
+    /// renaming. Runs get shoes and renaming, workouts presets, yoga renaming.
+    var choices: [NotificationChoice] {
+        var choices = shoes.map { shoe in
+            NotificationChoice(
+                identifier: PushCategory.shoesActionPrefix + shoe.id,
+                title: shoe.current ? "\(shoe.name) ✓" : shoe.name, takesText: false
+            )
+        }
+        choices += presets.enumerated().map { index, preset in
+            NotificationChoice(identifier: PushCategory.presetActionPrefix + String(index), title: preset, takesText: false)
+        }
+        if rename {
+            choices.append(NotificationChoice(identifier: PushCategory.renameAction, title: "Rename", takesText: true))
+        }
+        return choices
+    }
+}
+
+/// What a tapped notification button asks for.
+public enum PushAction: Equatable, Sendable {
+    case rename(String)
+    case shoes(gearID: String)
+    /// Rename to one of the user's name presets.
+    case preset(String)
+    /// The notification itself, or anything else: open the activity.
+    case open
+
+    /// `text` is what was typed into a text button; `payload` names the presets.
+    public init(identifier: String, text: String?, payload: PushPayload) {
+        if identifier == PushCategory.renameAction {
+            // Empty when nothing was typed: the app ignores it.
+            self = .rename(text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        } else if identifier.hasPrefix(PushCategory.shoesActionPrefix) {
+            let gear = String(identifier.dropFirst(PushCategory.shoesActionPrefix.count))
+            self = gear.isEmpty ? .open : .shoes(gearID: gear)
+        } else if identifier.hasPrefix(PushCategory.presetActionPrefix),
+                  let index = Int(identifier.dropFirst(PushCategory.presetActionPrefix.count)),
+                  payload.presets.indices.contains(index) {
+            self = .preset(payload.presets[index])
+        } else {
+            self = .open
+        }
+    }
 }
 
 public enum PushToken {

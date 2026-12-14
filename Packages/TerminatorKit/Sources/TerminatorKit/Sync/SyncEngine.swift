@@ -54,8 +54,8 @@ public actor SyncEngine {
 
     // MARK: Changes from the app (cache first, then the server)
 
-    public func renameActivity(_ id: UUID, to name: String, onStrava: Bool) async throws {
-        try await store.renameActivity(id, to: name, onStrava: onStrava)
+    public func renameActivity(_ id: UUID, to name: String, onStrava: Bool, preset: Bool = false) async throws {
+        try await store.renameActivity(id, to: name, onStrava: onStrava, preset: preset)
         kick()
     }
 
@@ -205,8 +205,9 @@ public actor SyncEngine {
 
     private func send(_ operation: OutboxOperation) async throws -> OperationOutcome {
         switch operation {
-        case let .renameActivity(id, name, onStrava):
-            let dto = try await api.send(API.renameActivity(id, ActivityRename(name: name, strava: onStrava)))
+        case let .renameActivity(id, name, onStrava, preset):
+            let rename = ActivityRename(name: name, strava: onStrava, preset: preset ?? false)
+            let dto = try await api.send(API.renameActivity(id, rename))
             return .renamed(dto)
         case let .editActivity(id, edit):
             return .edited(try await api.send(API.editActivity(id, edit)))

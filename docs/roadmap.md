@@ -7,10 +7,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
-- [ ] **Notification Content Extension** to pick a run's shoes, or a workout's preset, from the
-  notification. The choices differ per notification, so the extension builds the actions from
-  the payload (`shoes`, `presets`); it needs an app group to share the keychain login with the
-  app. Renaming works today.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -108,6 +104,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Pick shoes or a preset from a notification** (0.3.0): a Notification Content Extension
+  builds a notification's buttons from its payload (a run's shoes, a workout's name presets,
+  renaming). The app handles the taps through the outbox, so the extension needs no login or
+  app group.
 - [x] **Edit an activity** (0.3.0): its sport type, gear, description, commute and trainer, on
   Strava (`PATCH /activities/{id}`), through the outbox like renames. Edits made offline merge,
   so each change is sent. The cache's schema moved to V2, migrating V1 stores.

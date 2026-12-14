@@ -60,7 +60,13 @@ page, with:
 Then in the app: Settings › Notifications › New activities (iOS asks to allow them), and
 **Send a test notification**.
 
-In the simulator, try the payload without a server: `xcrun simctl push booted docs/samples/run.apns`.
+In the simulator, try the payload without a server: `xcrun simctl push booted docs/samples/run.apns`
+(or `workout.apns`). Long-press the notification for its buttons.
+
+The buttons come from a Notification Content Extension embedded in the app
+(`<BUNDLE_ID_PREFIX>.terminator.notification-content`). Automatic signing registers its id with
+your team; it has no entitlements or capabilities of its own, and `APNS_TOPIC` stays the app's
+id.
 
 ## Entitlements reference
 

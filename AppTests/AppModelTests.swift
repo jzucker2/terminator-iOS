@@ -130,6 +130,31 @@ struct AppModelTests {
         #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
     }
 
+    @Test func shoesPickedFromANotificationAreSent() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 1, "activity_id": activity.id.uuidString,
+            "shoes": [["id": "g1001", "name": "Daily trainers", "current": true], ["id": "g1002", "name": "Race flats", "current": false]]
+        ]]))
+        await model.handleNotification(payload, action: "shoes:g1002", text: nil)
+        #expect(server.withState { $0.activities.first?.gearID } == "g1002")
+    }
+
+    @Test func aPresetPickedFromANotificationRenamesWithIt() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 1, "activity_id": activity.id.uuidString, "rename_on_strava": false, "presets": ["Leg day", "Upper body"]
+        ]]))
+        await model.handleNotification(payload, action: "preset:1", text: nil)
+        let renamed = try #require(server.withState { $0.activities.first })
+        #expect(renamed.localName == "Upper body")
+        #expect(renamed.presetName == "Upper body")
+    }
+
     @Test func tappingANotificationOpensTheActivity() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

@@ -96,4 +96,40 @@ struct AppSettingsTests {
         FeatureFlag.healthSync.set(false, in: defaults)
         #expect(!FeatureFlag.healthSync.isEnabled(in: defaults))
     }
+
+    // MARK: Notification buttons
+
+    private func payload(_ fields: [String: Any]) throws -> PushPayload {
+        try #require(PushPayload.from(userInfo: ["terminator": ["v": 1, "activity_id": UUID().uuidString].merging(fields) { $1 }]))
+    }
+
+    @Test func aRunOffersItsShoesThenRenaming() throws {
+        let run = try payload([
+            "shoes": [["id": "g1", "name": "Daily trainers", "current": true], ["id": "g2", "name": "Race flats", "current": false]],
+            "rename": true
+        ])
+        #expect(run.choices == [
+            NotificationChoice(identifier: "shoes:g1", title: "Daily trainers ✓", takesText: false),
+            NotificationChoice(identifier: "shoes:g2", title: "Race flats", takesText: false),
+            NotificationChoice(identifier: "rename", title: "Rename", takesText: true)
+        ])
+    }
+
+    @Test func aWorkoutOffersItsPresets() throws {
+        let workout = try payload(["presets": ["Leg day", "Upper body"]])
+        #expect(workout.choices.map(\.identifier) == ["preset:0", "preset:1"])
+        #expect(workout.choices.map(\.title) == ["Leg day", "Upper body"])
+        #expect(try payload([:]).choices.isEmpty)
+    }
+
+    @Test func readsTheButtonTapped() throws {
+        let workout = try payload(["presets": ["Leg day"]])
+        #expect(PushAction(identifier: "shoes:g2", text: nil, payload: workout) == .shoes(gearID: "g2"))
+        #expect(PushAction(identifier: "preset:0", text: nil, payload: workout) == .preset("Leg day"))
+        #expect(PushAction(identifier: "rename", text: "  Hills ", payload: workout) == .rename("Hills"))
+        // A preset the payload doesn't have, or the notification itself: just open the activity.
+        #expect(PushAction(identifier: "preset:3", text: nil, payload: workout) == .open)
+        let tapped = "com.apple.UNNotificationDefaultActionIdentifier"
+        #expect(PushAction(identifier: tapped, text: nil, payload: workout) == .open)
+    }
 }

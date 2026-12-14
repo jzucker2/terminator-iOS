@@ -272,8 +272,8 @@ final class AppModel {
 
     // MARK: Changes (cache first; the engine sends them when it can)
 
-    func rename(activity id: UUID, to name: String, onStrava: Bool) async throws {
-        try await engine?.renameActivity(id, to: name, onStrava: onStrava)
+    func rename(activity id: UUID, to name: String, onStrava: Bool, preset: Bool = false) async throws {
+        try await engine?.renameActivity(id, to: name, onStrava: onStrava, preset: preset)
     }
 
     func edit(activity id: UUID, _ edit: ActivityEdit) async throws {
@@ -329,22 +329,29 @@ final class AppModel {
         )))
     }
 
-    /// A notification's action: rename from the text typed into it, or open the activity.
+    /// A notification's button: rename from the text typed into it, put on the shoes picked,
+    /// rename to the preset picked, or (the notification itself) open the activity.
     func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
         guard let activityID = payload.activityID else { return }
         await start()  // may be launching right now: wait for it
-        switch action {
-        case PushCategory.renameAction:
-            guard FeatureFlag.notificationActions.isEnabled() else { return }
-            guard let name = text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
+        switch PushAction(identifier: action, text: text, payload: payload) {
+        case let .rename(name):
+            guard FeatureFlag.notificationActions.isEnabled(), !name.isEmpty else { return }
             try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
-            // Send it now, within the time iOS gives a notification action. If that fails it
-            // stays queued, and a refused rename shows in Settings on the next launch.
-            _ = await engine?.sync(pull: false)
-        default:
+        case let .shoes(gearID):
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            try? await edit(activity: activityID, ActivityEdit(gearID: gearID))
+        case let .preset(name):
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava, preset: true)
+        case .open:
             selectedTab = .activities
             selectedActivityID = activityID
+            return
         }
+        // Send it now, within the time iOS gives a notification action. If that fails it stays
+        // queued, and a refused change shows in Settings on the next launch.
+        _ = await engine?.sync(pull: false)
     }
 }
 
