@@ -14,6 +14,18 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    name: Version
+    # Merging to master releases the version, so a pull request must bump it (make bump).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags, to compare with the last release
+      - name: Check the version isn't released yet
+        run: scripts/prepare-release.sh --check
+
   lint:
     name: SwiftLint
     runs-on: macos-latest

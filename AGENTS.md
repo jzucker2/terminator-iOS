@@ -23,6 +23,7 @@ Use the Makefile (`make help` lists everything).
 | Package tests (fast, macOS) | `make test-kit` |
 | App unit + UI tests (simulator) | `make test` (runs the package tests first) |
 | Everything CI runs | `make check` |
+| Bump the version | `make bump part=patch` (or `minor`, `major`) |
 
 Before you finish a change, run `make lint` and the tests that cover it (`make test-kit` for
 package changes; `make test` for app changes), and make sure they pass. Judge "passed" from the
@@ -110,3 +111,8 @@ interpolated values `privacy: .public` only when they're safe to show.
 ## Git
 
 Work on a branch and open a pull request; don't commit to `master` directly. CI must pass.
+
+Every merge to `master` publishes a release (`.github/workflows/release.yml`), so every pull
+request bumps the version with `make bump`: `patch` for fixes, `minor` for features, `major`
+for breaking changes. CI's Version check fails until it does. Commit subjects become the
+release notes, so write them for someone reading what changed.

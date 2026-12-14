@@ -21,6 +21,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 - [Development](#development)
   - [Commands](#commands)
   - [Tests](#tests)
+  - [Releases](#releases)
   - [Project layout](#project-layout)
 - [Documentation](#documentation)
 - [Roadmap](#roadmap)
@@ -105,12 +106,25 @@ Run `make help` for the list.
 | Package tests (fast, on the Mac) | `make test-kit` |
 | App unit tests / UI tests | `make test-unit` / `make test-ui` |
 | Everything CI runs | `make check` |
+| Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 
 The simulator is picked by `scripts/simulator-destination.sh`: set `SIMULATOR_NAME="iPhone 17 Pro"`
 for a particular one, or `DESTINATION=...` for anything else.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, the package
 tests, and the app's build with its unit and UI tests on every push and pull request.
+
+### Releases
+
+Every merge to `master` is a release. [`release.yml`](.github/workflows/release.yml) tags
+`v<version>` and publishes a GitHub release whose notes list the commits since the last one,
+then the pull requests merged.
+
+The version is `MARKETING_VERSION` in [`Config/Base.xcconfig`](Config/Base.xcconfig), with the
+build number `CURRENT_PROJECT_VERSION`. So each pull request bumps them with
+`make bump part=patch` (`minor` for new features, `major` for breaking changes), and CI's
+Version check fails until it does. `make release-notes` shows what the next release's notes
+will say.
 
 ### Tests
 
@@ -246,8 +260,9 @@ logs directly from the Collector.
 
 ### Project
 
-- [ ] **Releases**: TestFlight builds from CI (fastlane or `xcodebuild archive` with an App
-  Store Connect API key), with versions from git tags.
+- [x] **Releases** on GitHub from every merge to `master`, with notes ([Releases](#releases)).
+- [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
+  App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
