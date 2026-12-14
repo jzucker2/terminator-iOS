@@ -34,7 +34,9 @@ final class TerminatorUITests: XCTestCase {
         }
         XCTAssertTrue(logOut.waitForExistence(timeout: 5))
         logOut.tap()
-        app.buttons["settings.logout.confirm"].firstMatch.tap()
+        let alert = app.alerts["Log out?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Log out"].firstMatch.tap()
 
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
     }
@@ -128,5 +130,47 @@ final class TerminatorUITests: XCTestCase {
         let tags = app.staticTexts["activity.tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
         XCTAssertEqual(tags.label, "Commute")
+    }
+
+    func testLogOutEverywhereCanBeCancelled() throws {
+        logIn()
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let everywhere = app.buttons["settings.logoutEverywhere"]
+        scrollTo(everywhere)
+        everywhere.tap()
+
+        let alert = app.alerts["Log out everywhere?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.buttons["Log out everywhere"].exists)
+        alert.buttons["Cancel"].firstMatch.tap()
+
+        XCTAssertFalse(alert.exists)
+        XCTAssertTrue(everywhere.exists)  // still logged in
+    }
+
+    func testDeleteAccountAsksOnceMore() throws {
+        logIn()
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let delete = app.buttons["settings.deleteAccount"]
+        scrollTo(delete)
+        delete.tap()
+
+        let password = app.secureTextFields["deleteAccount.password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 5))
+        password.tap()
+        password.typeText("password")
+        app.buttons["deleteAccount.submit"].tap()
+
+        let alert = app.alerts["Delete your account?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(password.exists)  // nothing deleted: still on the sheet
+
+        app.buttons["deleteAccount.submit"].tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Delete account"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
     }
 }
