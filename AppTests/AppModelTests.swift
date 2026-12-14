@@ -57,6 +57,14 @@ struct AppModelTests {
         #expect(report.logs.contains { $0.message == "bug report test marker" && $0.category == "app" })
     }
 
+    @Test func aBugReportCanBeMadeLoggedOut() async {
+        await model.start()
+        let text = await model.collectBugReport().text(includingLogs: false)
+        #expect(text.contains("- Address: not logged in"))
+        #expect(text.contains("- Version: not logged in"))
+        #expect(text.contains("- Changes waiting: 0"))
+    }
+
     @Test func aboutShowsTheServersVersion() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

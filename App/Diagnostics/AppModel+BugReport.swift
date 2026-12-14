@@ -43,7 +43,7 @@ extension AppModel {
                 ]),
                 BugReport.Section("Server", [
                     BugReport.Row("Address", serverURL?.absoluteString ?? "not logged in"),
-                    BugReport.Row("Version", serverVersion ?? "couldn't reach it")
+                    BugReport.Row("Version", serverVersion ?? (serverURL == nil ? "not logged in" : "couldn't reach it"))
                 ]),
                 BugReport.Section("Sync", sync),
                 BugReport.Section("Apple Health", healthRows()),

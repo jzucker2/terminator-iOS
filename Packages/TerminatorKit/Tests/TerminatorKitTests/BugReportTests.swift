@@ -71,7 +71,8 @@ struct BugReportTests {
         #expect(report.factsText.contains("The sync spins forever."))
         #expect(!report.factsText.contains("Logs"))
         #expect(report.text(includingLogs: true).hasPrefix(report.factsText))
-        #expect(report.text(includingLogs: false) == report.factsText + "\n(Logs not included.)\n")
+        #expect(report.text(includingLogs: false) == report.factsText + BugReport.logsLeftOut)
+        #expect(report.text(includingLogs: true) == report.factsText + report.logsText)
     }
 
     @Test func doesntChangeWhatTheUserWrote() {

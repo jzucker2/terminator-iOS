@@ -12,6 +12,10 @@ struct BugReportView: View {
     @State private var summary = ""
     @State private var includeLogs = true
     @State private var report: BugReport?
+    // Worked out once when the report is collected, not on every keystroke: thousands of lines.
+    @State private var logsText = ""
+    @State private var recentLines: [String] = []
+    @State private var earlierLines: [String] = []
 
     var body: some View {
         NavigationStack {
@@ -38,13 +42,12 @@ struct BugReportView: View {
                             .textSelection(.enabled)
                             .accessibilityIdentifier("bugReport.preview")
                         if includeLogs {
-                            NavigationLink("Logs: \(report.recentLogs.count) lines from this launch") {
-                                LogLinesView(title: "This launch", lines: report.recentLogs.map(\.formatted))
+                            NavigationLink("Logs: \(recentLines.count) lines from this launch") {
+                                LogLinesView(title: "This launch", lines: recentLines)
                             }
-                            if let earlier = report.earlierLogs, !earlier.isEmpty {
-                                let lines = earlier.split(separator: "\n").map(String.init)
-                                NavigationLink("Logs: \(lines.count) lines from the launch before") {
-                                    LogLinesView(title: "The launch before", lines: lines)
+                            if !earlierLines.isEmpty {
+                                NavigationLink("Logs: \(earlierLines.count) lines from the launch before") {
+                                    LogLinesView(title: "The launch before", lines: earlierLines)
                                 }
                             }
                         } else {
@@ -75,7 +78,11 @@ struct BugReportView: View {
                 }
             }
             .task {
-                report = await model.collectBugReport()
+                let collected = await model.collectBugReport()
+                logsText = collected.logsText
+                recentLines = collected.recentLogs.map(\.formatted)
+                earlierLines = collected.earlierLogs?.split(separator: "\n").map(String.init) ?? []
+                report = collected
             }
         }
     }
@@ -86,8 +93,9 @@ struct BugReportView: View {
         return report
     }
 
+    /// As `BugReport.text(includingLogs:)`, with the logs worked out once.
     private func shared(_ report: BugReport) -> String {
-        withSummary(report).text(includingLogs: includeLogs)
+        withSummary(report).factsText + (includeLogs ? logsText : BugReport.logsLeftOut)
     }
 
     private func fileName(_ report: BugReport) -> String {

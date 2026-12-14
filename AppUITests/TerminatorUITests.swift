@@ -83,6 +83,14 @@ final class TerminatorUITests: XCTestCase {
         XCTAssertTrue(report.waitForExistence(timeout: 5))
     }
 
+    func testReportABugBeforeLoggingIn() throws {
+        let report = app.buttons["login.reportBug"]
+        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        report.tap()
+        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["bugReport.share"].exists)
+    }
+
     func testAWrongPasswordSaysSo() throws {
         logIn(password: "wrong")
         XCTAssertTrue(app.staticTexts["login.error"].waitForExistence(timeout: 10)

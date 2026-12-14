@@ -110,8 +110,9 @@ logs directly from the Collector.
 
 - [x] **About and Report a bug** (0.2.0): Settings › About shows the app's version, build and
   git commit, the server's version (`GET /version`), and links to the release notes, roadmap and
-  code. Report a bug collects what you write, the versions, the sync state, settings and the
-  logs of this launch and the one before, shows it all, and shares it as a text file.
+  code. Report a bug (in Settings, and on the login screen) collects what you write, the
+  versions, the sync state, settings and the logs of this launch and the one before, shows it
+  all, and shares it as a text file.
 - [x] **Releases and repo safety** (0.1.0): a GitHub release with notes from every merge to
   `master` (`make bump`), secret scanning (gitleaks, before each commit and in CI), and git
   hooks that refuse commits and pushes to `master`.

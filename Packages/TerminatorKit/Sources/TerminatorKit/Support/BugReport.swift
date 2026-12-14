@@ -49,11 +49,18 @@ public struct BugReport: Sendable {
         self.createdAt = createdAt
     }
 
+    /// What stands in for the logs when they're left out.
+    public static let logsLeftOut = "\n(Logs not included.)\n"
+
     /// The report as shared. Without logs when `includingLogs` is off.
     public func text(includingLogs: Bool) -> String {
-        var out = factsText
-        guard includingLogs else { return out + "\n(Logs not included.)\n" }
-        out += "\n## Logs, this launch (\(recentLogs.count) lines, oldest first)\n\n"
+        factsText + (includingLogs ? logsText : Self.logsLeftOut)
+    }
+
+    /// The logs as shared, redacted. The slow part of the report (thousands of lines): a screen
+    /// that shows the report as it's edited works this out once, not on every change.
+    public var logsText: String {
+        var out = "\n## Logs, this launch (\(recentLogs.count) lines, oldest first)\n\n"
         // Redacted in one go rather than line by line: the rules are made for each call.
         out += Redaction.redact(recentLogs.map(\.formatted).joined(separator: "\n")) + "\n"
         if let earlierLogs, !earlierLogs.isEmpty {

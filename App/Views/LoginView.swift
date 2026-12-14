@@ -9,6 +9,7 @@ struct LoginView: View {
     @State private var password = ""
     @State private var isWorking = false
     @State private var error: String?
+    @State private var reportingBug = false
     @FocusState private var focus: Field?
 
     private enum Field { case server, email, password }
@@ -101,10 +102,16 @@ struct LoginView: View {
                 } footer: {
                     Text("Make an account on the server's web page first.")
                 }
+                Section {
+                    // Here too: trouble logging in is one of the likelier things to report.
+                    Button("Report a bug…") { reportingBug = true }
+                        .accessibilityIdentifier("login.reportBug")
+                }
             }
             .frame(maxWidth: 560)  // a readable column on iPad and in landscape
             .frame(maxWidth: .infinity)
             .navigationTitle("Terminator")
+            .sheet(isPresented: $reportingBug) { BugReportView() }
         }
     }
 
