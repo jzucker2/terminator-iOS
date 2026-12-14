@@ -114,6 +114,12 @@ final class TerminatorUITests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
+    /// Whether the element's value becomes `value` (a switch's "0" or "1") within the timeout.
+    private func waitForValue(_ value: String, of element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let predicate = NSPredicate(format: "value == %@", value)
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
+    }
+
     func testEditAnActivity() throws {
         logIn()
         let run = app.staticTexts["Morning Run"]
@@ -123,9 +129,17 @@ final class TerminatorUITests: XCTestCase {
 
         let commute = app.switches["edit.commute"]
         XCTAssertTrue(commute.waitForExistence(timeout: 5))
-        // The switch itself, not the row: tapping a row's middle doesn't always flip it.
-        commute.switches.firstMatch.tap()
-        app.buttons["edit.save"].tap()
+        // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy
+        // machine a tap can still be lost, so check that it flipped, and try once more if not.
+        let toggle = commute.switches.firstMatch
+        toggle.tap()
+        if !waitForValue("1", of: toggle) {
+            toggle.tap()
+        }
+        XCTAssertTrue(waitForValue("1", of: toggle))
+        let save = app.buttons["edit.save"]
+        XCTAssertTrue(save.isEnabled)  // only once something changed
+        save.tap()
 
         let tags = app.staticTexts["activity.tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
