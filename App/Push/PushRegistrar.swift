@@ -1,0 +1,61 @@
+import Foundation
+import OSLog
+import TerminatorKit
+import UIKit
+import UserNotifications
+
+/// Asking for permission, registering with APNs, and the notification categories. The device
+/// token itself arrives in ``AppDelegate``.
+@MainActor
+enum PushRegistrar {
+    private static let tokenKey = "pushToken"
+
+    /// Development builds get their tokens from APNs' sandbox; the server needs to know which.
+    static var isSandbox: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// The last token APNs gave, as hex. Sent at login and whenever it changes.
+    static var lastToken: String? {
+        get { UserDefaults.standard.string(forKey: tokenKey) }
+        set { UserDefaults.standard.set(newValue, forKey: tokenKey) }
+    }
+
+    static func requestAuthorization() async throws -> Bool {
+        let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        if granted {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+        return granted
+    }
+
+    /// On each launch: APNs may hand out a new token, so register again if allowed.
+    static func registerIfAuthorized() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    /// The server's categories. Runs and yoga can be renamed from the notification by typing a
+    /// name. Picking shoes or a preset needs a Notification Content Extension (on the roadmap),
+    /// since those choices differ per notification.
+    static func registerCategories() {
+        let rename = UNTextInputNotificationAction(
+            identifier: PushCategory.renameAction, title: "Rename", options: [],
+            textInputButtonTitle: "Rename", textInputPlaceholder: "New name"
+        )
+        let renaming = FeatureFlag.notificationActions.isEnabled() ? [rename] : []
+        let categories: Set<UNNotificationCategory> = [
+            UNNotificationCategory(identifier: PushCategory.run, actions: renaming, intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.yoga, actions: renaming, intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.workout, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.test, actions: [], intentIdentifiers: [])
+        ]
+        UNUserNotificationCenter.current().setNotificationCategories(categories)
+    }
+}

@@ -1,0 +1,350 @@
+import Foundation
+import Observation
+import OSLog
+import SwiftData
+import TerminatorKit
+import UIKit
+import UserNotifications
+
+enum AppTab: Hashable {
+    case activities, health, settings
+}
+
+/// What the app runs against: the real server, keychain and HealthKit, or (for UI tests and
+/// previews) the fake server and an in-memory store.
+struct AppConfiguration {
+    var transport: any HTTPTransport
+    var credentials: any CredentialStore
+    var inMemoryStore: Bool
+    var usesHealthKit: Bool
+    var usesPush: Bool
+
+    static let uiTestingArgument = "-ui-testing"
+
+    static func current(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppConfiguration {
+        if arguments.contains(uiTestingArgument) {
+            return .fake()
+        }
+        return AppConfiguration(
+            transport: URLSessionTransport(), credentials: KeychainCredentialStore(), inMemoryStore: false,
+            usesHealthKit: HealthSyncService.isAvailable, usesPush: true
+        )
+    }
+
+    static func fake(
+        server: FakeTerminatorServer = FakeTerminatorServer(), credentials: Credentials? = nil
+    ) -> AppConfiguration {
+        AppConfiguration(
+            transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
+            usesHealthKit: false, usesPush: false
+        )
+    }
+}
+
+/// The app's state and the actions the views call. Lives on the main actor; the work behind
+/// each action (network, cache writes) runs on ``SyncEngine``, ``SyncStore`` and ``APIClient``,
+/// off the main thread.
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case launching, loggedOut, loggedIn
+    }
+
+    static let defaultServer = ServerPreset.local.url.absoluteString
+
+    private(set) var phase: Phase = .launching
+    private(set) var isSyncing = false
+    private(set) var lastReport: SyncReport?
+    private(set) var isUploadingHealth = false
+    private(set) var lastHealthUpload: HealthUploadSummary?
+    /// Set when the server ended the login, for the login screen to explain.
+    var loginMessage: String?
+    var selectedTab: AppTab = .activities
+    var selectedActivityID: UUID?
+
+    let container: ModelContainer
+    let api: APIClient
+    let network = NetworkMonitor()
+    let health: HealthSyncService?
+    let usesPush: Bool
+    private(set) var engine: SyncEngine?
+    /// The server of the current login.
+    private(set) var serverURL: URL?
+    @ObservationIgnored private var startTask: Task<Void, Never>?
+
+    init(configuration: AppConfiguration = .current()) {
+        do {
+            container = try TerminatorStore.makeContainer(inMemory: configuration.inMemoryStore)
+        } catch {
+            // The cache can be rebuilt from the server: start empty rather than not at all.
+            // swiftlint:disable:next force_try
+            container = try! TerminatorStore.makeContainer(inMemory: true)
+        }
+        api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
+        health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
+        usesPush = configuration.usesPush
+    }
+
+    /// Whether to show the app as offline: no network, or the server didn't answer last time.
+    var isOffline: Bool {
+        !network.isConnected || lastReport?.outcome == .offline
+    }
+
+    // MARK: Launch
+
+    /// Sets up the engine and reads the saved login. Safe to call from anywhere (a notification
+    /// action or background refresh can arrive during launch): every caller waits for the one
+    /// start to finish.
+    func start() async {
+        if let startTask {
+            return await startTask.value
+        }
+        let task = Task { await performStart() }
+        startTask = task
+        await task.value
+    }
+
+    private func performStart() async {
+        let store = await SyncStore.make(container: container)
+        engine = SyncEngine(api: api, store: store)
+        network.start { [weak self] in
+            Task { await self?.refresh() }
+        }
+        Task { [weak self, api] in
+            for await _ in api.sessionExpired {
+                await self?.endSession(message: "Your login ended. Log in again.")
+            }
+        }
+        if let login = await api.currentCredentials {
+            serverURL = login.serverURL
+            phase = .loggedIn
+            Log.app.info("Launched logged in to \(login.serverURL.host() ?? "?", privacy: .public)")
+            await startHealthObservers()
+            Task { await refresh() }
+            if usesPush { await PushRegistrar.registerIfAuthorized() }
+        } else {
+            phase = .loggedOut
+        }
+    }
+
+    // MARK: Logging in and out
+
+    /// Logs in to `server`: a preset's address or one typed in (`https://` is assumed).
+    func logIn(server: String, email: String, password: String) async throws {
+        guard let url = ServerPreset.normalizedURL(server) else {
+            throw APIError.transport("Enter the server's address, like \(Self.defaultServer).")
+        }
+        try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
+        Log.app.info("Logged in to \(url.host() ?? "?", privacy: .public)")
+        serverURL = url
+        loginMessage = nil
+        phase = .loggedIn
+        await refresh()
+        await startHealthObservers()
+        if usesPush { await PushRegistrar.registerIfAuthorized() }
+    }
+
+    private func startHealthObservers() async {
+        guard FeatureFlag.healthSync.isEnabled() else { return }
+        await health?.startObserving { [weak self] in
+            await self?.uploadHealth()
+        }
+    }
+
+    /// Logs this phone out (the server removes the device) and forgets everything cached.
+    func logOut() async {
+        await api.logOut()
+        await endSession(message: nil)
+    }
+
+    /// Ends every login of this user, this phone's included.
+    func logOutEverywhere() async throws {
+        try await api.logOutEverywhere()
+        await endSession(message: nil)
+    }
+
+    /// Deletes the account and everything of the user's on the server, for good. A wrong
+    /// password is a `403` and changes nothing.
+    func deleteAccount(password: String) async throws {
+        do {
+            try await api.deleteAccount(password: password)
+        } catch APIError.http(status: 403, _) {
+            throw APIError.http(status: 403, detail: "Wrong password.")
+        }
+        await endSession(message: "Your account was deleted.")
+    }
+
+    /// Gets new login tokens now, to check the login still works.
+    func refreshLogin() async throws {
+        try await api.refreshLogin()
+    }
+
+    /// Forgets everything cached on this phone, queued changes included, and pulls it all again.
+    /// Stays logged in. For when the cache looks wrong.
+    func resetLocalData() async {
+        await engine?.cancelSyncs()  // a pull under way would otherwise write into the wiped cache
+        try? await engine?.store.wipe()
+        await health?.reset()
+        lastReport = nil
+        selectedActivityID = nil
+        Log.sync.notice("Local data reset")
+        await refresh()
+    }
+
+    private func endSession(message: String?) async {
+        guard phase != .loggedOut else { return }
+        // Stop any sync first: a pull under way would write the old account's data back.
+        await engine?.cancelSyncs()
+        try? await engine?.store.wipe()
+        await health?.reset()
+        lastReport = nil
+        lastHealthUpload = nil
+        selectedActivityID = nil
+        selectedTab = .activities
+        loginMessage = message
+        serverURL = nil
+        phase = .loggedOut
+        Log.app.info("Logged out")
+    }
+
+    private func deviceInfo() -> DeviceInfo {
+        DeviceInfo(
+            name: UIDevice.current.name, appVersion: Self.appVersion,
+            pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox
+        )
+    }
+
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "0"
+        let build = info?["CFBundleVersion"] as? String ?? "0"
+        return "\(version) (\(build))"
+    }
+
+    // MARK: Syncing
+
+    func refresh() async {
+        guard phase == .loggedIn, let engine else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let report = await engine.sync()
+        lastReport = report
+        if Log.isVerbose {
+            Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
+        }
+    }
+
+    func uploadHealth() async {
+        guard phase == .loggedIn, let health, FeatureFlag.healthSync.isEnabled() else { return }
+        isUploadingHealth = true
+        defer { isUploadingHealth = false }
+        do {
+            let summary = try await health.upload()
+            lastHealthUpload = summary
+            if summary.samples + summary.deleted + summary.days > 0 {
+                await refresh()  // pull what was stored, so the Health tab shows it
+            }
+        } catch is CancellationError {
+            // Stopped by a log out or reset: nothing to report.
+        } catch {
+            Log.health.error("Upload failed: \(error.localizedDescription, privacy: .public)")
+            lastHealthUpload = HealthUploadSummary(error: error.localizedDescription)
+        }
+    }
+
+    func connectHealth() async throws {
+        guard let health else { return }
+        try await health.requestAuthorization()
+        await startHealthObservers()
+        await uploadHealth()
+    }
+
+    /// For a background refresh: sync, and send new Health data.
+    func backgroundRefresh() async {
+        guard FeatureFlag.backgroundRefresh.isEnabled(), await api.currentCredentials != nil else { return }
+        await start()  // may be launching right now: wait for it
+        await refresh()
+        if let health, health.isConnected {
+            await uploadHealth()
+        }
+    }
+
+    // MARK: Changes (cache first; the engine sends them when it can)
+
+    func rename(activity id: UUID, to name: String, onStrava: Bool) async throws {
+        try await engine?.renameActivity(id, to: name, onStrava: onStrava)
+    }
+
+    func deleteMeasurement(localID: UUID) async throws {
+        try await engine?.deleteMeasurement(localID: localID)
+    }
+
+    func deleteDay(_ day: DayKey) async throws {
+        try await engine?.deleteDay(day)
+    }
+
+    func dismissSyncIssues() async {
+        try? await engine?.store.dismissIssues()
+    }
+
+    // MARK: Server settings (need the network)
+
+    func updatePreferences(_ update: PreferencesUpdate) async throws {
+        let user = try await api.send(API.updatePreferences(update))
+        try await engine?.store.applyProfile(user)
+    }
+
+    /// Turns notifications for new activities on (asking iOS first) or off.
+    func setNotifications(enabled: Bool) async throws {
+        if enabled, usesPush {
+            guard try await PushRegistrar.requestAuthorization() else {
+                throw APIError.transport("Notifications are off for this app in iOS Settings.")
+            }
+        }
+        try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
+    }
+
+    func sendTestPush() async throws -> JobAccepted {
+        try await api.send(API.testPush())
+    }
+
+    // MARK: Push
+
+    func didReceivePushToken(_ token: Data) async {
+        let hex = PushToken.hex(token)
+        PushRegistrar.lastToken = hex
+        guard phase == .loggedIn else { return }
+        _ = try? await api.send(API.updateCurrentDevice(DeviceUpdate(
+            appVersion: Self.appVersion, pushToken: hex, pushSandbox: PushRegistrar.isSandbox
+        )))
+    }
+
+    /// A notification's action: rename from the text typed into it, or open the activity.
+    func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
+        guard let activityID = payload.activityID else { return }
+        await start()  // may be launching right now: wait for it
+        switch action {
+        case PushCategory.renameAction:
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            guard let name = text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
+            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
+            // Send it now, within the time iOS gives a notification action. If that fails it
+            // stays queued, and a refused rename shows in Settings on the next launch.
+            _ = await engine?.sync(pull: false)
+        default:
+            selectedTab = .activities
+            selectedActivityID = activityID
+        }
+    }
+}
+
+/// What the last Health upload did, for Settings.
+struct HealthUploadSummary: Equatable {
+    var finishedAt = Date.now
+    var samples = 0
+    var deleted = 0
+    var days = 0
+    var refused = 0
+    var error: String?
+}

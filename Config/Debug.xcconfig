@@ -1,0 +1,6 @@
+#include "Base.xcconfig"
+
+// Development builds get push tokens from APNs' sandbox (the app tells the server so).
+APS_ENVIRONMENT = development
+
+#include? "Local.xcconfig"

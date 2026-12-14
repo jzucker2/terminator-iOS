@@ -1,0 +1,304 @@
+import Foundation
+import Synchronization
+
+/// A small in-memory stand-in for the terminator server, as an ``HTTPTransport``. Unit tests,
+/// SwiftUI previews and UI tests (`-ui-testing`) use it, so none needs a running backend.
+/// It implements just the endpoints the app calls, with the server's status codes.
+public final class FakeTerminatorServer: HTTPTransport {
+    public struct State: Sendable {
+        public var password = "password"
+        public var user: UserDTO
+        public var activities: [ActivityDTO]
+        public var measurements: [MeasurementDTO]
+        public var days: [DayDTO]
+        public var devices: [DeviceDTO] = []
+        public var validAccessToken: String?
+        public var validRefreshToken: String?
+        public var isOffline = false
+        /// Answer every request with this status (for testing server errors).
+        public var forcedStatus: Int?
+        /// Answer requests starting with one of these (`"POST activities"`) with its status.
+        public var failingRoutes: [String: Int] = [:]
+        /// Wait this long before answering each request (for testing work that's under way).
+        public var responseDelay: Duration?
+        public var tokenCounter = 0
+        public var requests: [String] = []
+        /// Requests being answered now, and the most there have been at once. One sync sends
+        /// one request at a time, so more than one at once means two syncs ran together.
+        public var inFlight = 0
+        public var maxInFlight = 0
+        public var uploads: [HealthUpload] = []
+    }
+
+    private let state: Mutex<State>
+    private let encoder = JSONCoding.makeEncoder()
+    private let decoder = JSONCoding.makeDecoder()
+
+    public init(state: State = FakeTerminatorServer.sampleState()) {
+        self.state = Mutex(state)
+    }
+
+    public func withState<T: Sendable>(_ body: (inout State) -> T) -> T {
+        state.withLock { body(&$0) }
+    }
+
+    /// Requests seen, as `METHOD path`.
+    public var requests: [String] { withState { $0.requests } }
+
+    public var isOffline: Bool {
+        get { withState { $0.isOffline } }
+        set { withState { $0.isOffline = newValue } }
+    }
+
+    /// Makes the current access token stop working, as if it expired.
+    public func expireAccessToken() {
+        withState { $0.validAccessToken = nil }
+    }
+
+    // MARK: HTTPTransport
+
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = request.url ?? URL(fileURLWithPath: "/")
+        let method = request.httpMethod ?? "GET"
+        let path = url.path().components(separatedBy: "/\(APIClient.apiPrefix)/").last ?? url.path()
+        let token = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
+        let delay = withState { state -> Duration? in
+            state.inFlight += 1
+            state.maxInFlight = max(state.maxInFlight, state.inFlight)
+            return state.responseDelay
+        }
+        defer { withState { $0.inFlight -= 1 } }
+        if let delay {
+            try await Task.sleep(for: delay)
+        }
+        let (status, body): (Int, Data?) = try state.withLock { state in
+            if state.isOffline {
+                throw APIError.offline("The fake server is offline.")
+            }
+            state.requests.append("\(method) \(path)")
+            if let forced = state.forcedStatus {
+                return (forced, nil)
+            }
+            let line = "\(method) \(path)"
+            if let failing = state.failingRoutes.first(where: { line.hasPrefix($0.key) }) {
+                return (failing.value, nil)
+            }
+            return try route(method: method, path: path, url: url, body: request.httpBody, token: token, state: &state)
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)
+        guard let response else { throw APIError.invalidResponse }
+        return (body ?? Data(), response)
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length function_parameter_count
+    private func route(
+        method: String, path: String, url: URL, body: Data?, token: String?, state: inout State
+    ) throws -> (Int, Data?) {
+        let route = path.split(separator: "/").joined(separator: "/")
+        switch (method, route) {
+        case ("POST", "auth/device-login"):
+            let login = try decoder.decode(LoginBody.self, from: body ?? Data())
+            guard login.password == state.password else {
+                return (401, try encoder.encode(["detail": "Incorrect email or password"]))
+            }
+            let tokens = issueTokens(&state)
+            let device = DeviceDTO(
+                id: UUID(), name: login.device.name, platform: "ios", appVersion: login.device.appVersion,
+                hasPushToken: login.device.pushToken != nil, pushSandbox: login.device.pushSandbox,
+                createdAt: .now, lastSeenAt: .now, current: true
+            )
+            state.devices.append(device)
+            return (201, try encoder.encode(DeviceTokens(
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+            )))
+        case ("POST", "auth/refresh"):
+            let refresh = try decoder.decode([String: String].self, from: body ?? Data())
+            guard let sent = refresh["refresh_token"], sent == state.validRefreshToken else {
+                return (401, nil)
+            }
+            let tokens = issueTokens(&state)
+            return (200, try encoder.encode(["access_token": tokens.access, "refresh_token": tokens.refresh]))
+        default:
+            break
+        }
+
+        guard let token, token == state.validAccessToken else {
+            return (401, try encoder.encode(["detail": "Could not validate credentials"]))
+        }
+
+        let parts = route.split(separator: "/").map(String.init)
+        let last = parts.last ?? ""
+        switch (method, route) {
+        case ("POST", "auth/logout-all"):
+            state.validAccessToken = nil
+            state.validRefreshToken = nil
+            state.devices = []
+            return (204, nil)
+        case ("DELETE", "users/me"):
+            let sent = try decoder.decode([String: String].self, from: body ?? Data())
+            guard sent["password"] == state.password else {
+                return (403, try encoder.encode(["detail": "Wrong password"]))
+            }
+            state.activities = []
+            state.measurements = []
+            state.days = []
+            state.devices = []
+            state.validAccessToken = nil
+            state.validRefreshToken = nil
+            return (204, nil)
+        case ("GET", "users/me"):
+            return (200, try encoder.encode(state.user))
+        case ("PATCH", "users/me/preferences"):
+            let prefs = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
+            if let units = prefs["units"] as? String { state.user.units = units }
+            if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
+            if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
+            return (200, try encoder.encode(state.user))
+        case ("GET", "devices"):
+            return (200, try encoder.encode(state.devices))
+        case ("PATCH", "devices/current"):
+            guard var device = state.devices.last else { return (409, nil) }
+            let update = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
+            if update.keys.contains("push_token") { device.hasPushToken = update["push_token"] is String }
+            state.devices[state.devices.count - 1] = device
+            return (200, try encoder.encode(device))
+        case ("DELETE", "devices/current"):
+            if !state.devices.isEmpty { state.devices.removeLast() }
+            state.validAccessToken = nil
+            state.validRefreshToken = nil
+            return (204, nil)
+        case ("DELETE", _) where parts.count == 2 && parts[0] == "devices":
+            let id = last
+            state.devices.removeAll { $0.id.uuidString.lowercased() == id }
+            return (204, nil)
+        case ("POST", "devices/current/test-push"):
+            return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
+        case ("GET", "activities"):
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let limit = query.first { $0.name == "limit" }?.value.flatMap(Int.init) ?? 50
+            let offset = query.first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
+            let sorted = state.activities.sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
+            let items = Array(sorted.dropFirst(offset).prefix(limit))
+            return (200, try encoder.encode(ActivityPage(items: items, total: sorted.count, limit: limit, offset: offset)))
+        case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "rename":
+            let id = parts[1]
+            let rename = try decoder.decode(ActivityRename.self, from: body ?? Data())
+            guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
+                return (404, try encoder.encode(["detail": "Activity not found"]))
+            }
+            if rename.strava {
+                state.activities[index].name = rename.name
+                state.activities[index].localName = nil
+            } else {
+                state.activities[index].localName = rename.name
+            }
+            state.activities[index].genericName = false
+            return (200, try encoder.encode(state.activities[index]))
+        case ("GET", "apple-health/measurements"):
+            return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
+        case ("POST", "apple-health/measurements"):
+            let create = try decoder.decode(MeasurementCreate.self, from: body ?? Data())
+            guard let kind = HealthMeasurementKind(rawValue: create.kind) else { return (422, nil) }
+            let made = MeasurementDTO(
+                id: UUID(), kind: create.kind,
+                value: kind.toStoredUnit(value: create.value, from: create.unit ?? kind.storedUnit),
+                unit: kind.storedUnit, measuredAt: create.measuredAt ?? .now, source: "manual",
+                sourceName: nil, sampleID: nil
+            )
+            state.measurements.append(made)
+            return (201, try encoder.encode(made))
+        case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/measurements/"):
+            let id = last
+            let before = state.measurements.count
+            state.measurements.removeAll { $0.id.uuidString.lowercased() == id }
+            return (state.measurements.count < before ? 204 : 404, nil)
+        case ("GET", "apple-health/daily"):
+            return (200, try encoder.encode(state.days.sorted { $0.day > $1.day }))
+        case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/daily/"):
+            let day = last
+            let before = state.days.count
+            state.days.removeAll { $0.day.rawValue == day }
+            return (state.days.count < before ? 204 : 404, nil)
+        case ("POST", "apple-health/samples"):
+            let upload = try decoder.decode(HealthUpload.self, from: body ?? Data())
+            state.uploads.append(upload)
+            let result = HealthUploadResult(
+                stored: upload.samples.count, updated: 0, unchanged: 0, deleted: upload.deleted.count, refused: [],
+                daily: .init(stored: upload.daily.count, updated: 0, unchanged: 0, refused: [])
+            )
+            return (200, try encoder.encode(result))
+        default:
+            return (404, try encoder.encode(["detail": "Not Found"]))
+        }
+    }
+
+    private func issueTokens(_ state: inout State) -> (access: String, refresh: String) {
+        state.tokenCounter += 1
+        let tokens = (access: "access-\(state.tokenCounter)", refresh: "refresh-\(state.tokenCounter)")
+        state.validAccessToken = tokens.access
+        state.validRefreshToken = tokens.refresh
+        return tokens
+    }
+
+    private struct LoginBody: Decodable {
+        var email: String
+        var password: String
+        var device: DeviceInfo
+    }
+}
+
+// MARK: - Sample data
+
+public extension FakeTerminatorServer {
+    static let sampleUserID = UUID(uuidString: "11111111-1111-1111-1111-111111111111") ?? UUID()
+
+    /// A user with a few activities, measurements and days, dated relative to `now`.
+    static func sampleState(now: Date = .now) -> State {
+        let day: TimeInterval = 86400
+        let activities = [
+            ActivityDTO.sample(
+                name: "Morning Run", sport: "Run", start: now - day * 0.2, meters: 8042, seconds: 2580, generic: true
+            ),
+            ActivityDTO.sample(name: "Leg Day", sport: "WeightTraining", start: now - day * 1.1, meters: 0, seconds: 3600),
+            ActivityDTO.sample(name: "Tempo Tuesday", sport: "Run", start: now - day * 2.3, meters: 12070, seconds: 3300),
+            ActivityDTO.sample(name: "Evening Yoga", sport: "Yoga", start: now - day * 3.4, meters: 0, seconds: 2700)
+        ]
+        let measurements = [
+            MeasurementDTO(
+                id: UUID(), kind: "weight", value: 74.8, unit: "kg", measuredAt: now - day * 0.3,
+                source: "health", sourceName: "Withings", sampleID: UUID().uuidString
+            ),
+            MeasurementDTO(
+                id: UUID(), kind: "waist", value: 0.815, unit: "m", measuredAt: now - day * 2,
+                source: "manual", sourceName: nil, sampleID: nil
+            )
+        ]
+        let days = (0..<5).map { offset in
+            DayDTO(
+                day: DayKey(date: now - day * Double(offset)), steps: 9000 + offset * 731,
+                runningSteps: offset.isMultiple(of: 2) ? 4100 : 0,
+                walkingSteps: offset.isMultiple(of: 2) ? 4900 + offset * 731 : 9000 + offset * 731,
+                walkingRunningDistanceMeters: 7200 + Double(offset) * 410, flightsClimbed: 4 + offset,
+                activeEnergyKcal: 520 + Double(offset) * 35
+            )
+        }
+        let user = UserDTO(
+            id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
+            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
+        )
+        return State(user: user, activities: activities, measurements: measurements, days: days)
+    }
+}
+
+extension ActivityDTO {
+    static func sample(
+        name: String, sport: String, start: Date, meters: Double, seconds: Int, generic: Bool = false
+    ) -> ActivityDTO {
+        ActivityDTO(
+            id: UUID(), stravaID: Int64.random(in: 1_000_000...9_999_999), name: name, localName: nil,
+            presetName: nil, sportType: sport, startDate: start, distanceMeters: meters,
+            movingTimeSeconds: seconds, elapsedTimeSeconds: seconds + 60, elevationGainMeters: meters / 100,
+            averageHeartrate: 148, gearID: nil, attribution: nil, genericName: generic
+        )
+    }
+}

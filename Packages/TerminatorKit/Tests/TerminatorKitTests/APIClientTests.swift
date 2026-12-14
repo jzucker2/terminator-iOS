@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import TerminatorKit
+
+@Suite("APIClient: logging in, refreshing, logging out")
+struct APIClientTests {
+    let server = FakeTerminatorServer()
+    let credentials = InMemoryCredentialStore()
+    let serverURL = URL(string: "http://localhost:8847")!
+
+    var client: APIClient { APIClient(transport: server, credentials: credentials) }
+    var device: DeviceInfo { DeviceInfo(name: "Test iPhone", appVersion: "1.0", pushSandbox: true) }
+
+    @Test func logsInAsADeviceAndKeepsTheLogin() async throws {
+        let login = try await client.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        #expect(login.deviceID != nil)
+        #expect(credentials.load() == login)
+        #expect(server.requests == ["POST auth/device-login"])
+    }
+
+    @Test func wrongPasswordIsAnHTTPErrorWithTheServersMessage() async throws {
+        await #expect(throws: APIError.unauthorized) {
+            try await client.logIn(server: serverURL, email: "ada@example.com", password: "nope", device: device)
+        }
+        #expect(credentials.load() == nil)
+    }
+
+    @Test func refreshesAnExpiredAccessTokenOnceAndRetries() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.expireAccessToken()
+
+        async let first = api.send(API.me())
+        async let second = api.send(API.measurements(limit: 10))
+        _ = try await (first, second)
+
+        let refreshes = server.requests.filter { $0 == "POST auth/refresh" }
+        #expect(refreshes.count == 1)
+        #expect(credentials.load()?.accessToken == server.withState { $0.validAccessToken })
+    }
+
+    @Test func aRefreshFinishingAfterLogOutDoesntBringTheLoginBack() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.expireAccessToken()
+        server.withState { $0.responseDelay = .milliseconds(100) }
+        let request = Task { try await api.send(API.me()) }
+        try await Task.sleep(for: .milliseconds(150))  // the refresh is out
+        credentials.clear()  // as logging out does, without waiting for the server
+        _ = try? await request.value
+        #expect(credentials.load() == nil)
+    }
+
+    @Test func aRefreshFinishingAfterANewLoginKeepsTheNewOne() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.expireAccessToken()
+        server.withState { $0.responseDelay = .milliseconds(100) }
+        let request = Task { try await api.send(API.me()) }
+        try await Task.sleep(for: .milliseconds(150))
+        let newer = Credentials(
+            serverURL: serverURL, email: "grace@example.com", accessToken: "new-access", refreshToken: "new-refresh", deviceID: nil
+        )
+        try credentials.save(newer)
+        _ = try? await request.value
+        #expect(credentials.load() == newer)
+    }
+
+    @Test func aRefusedRefreshLogsOutAndSaysSo() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.withState {
+            $0.validAccessToken = nil
+            $0.validRefreshToken = nil
+        }
+        await #expect(throws: APIError.unauthorized) { try await api.send(API.me()) }
+        #expect(credentials.load() == nil)
+
+        var iterator = api.sessionExpired.makeAsyncIterator()
+        let expired: Void? = await iterator.next()
+        #expect(expired != nil)
+    }
+
+    @Test func offlineIsReportedAsOfflineAndKeepsTheLogin() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.isOffline = true
+        await #expect(throws: APIError.offline("The fake server is offline.")) { try await api.send(API.me()) }
+        #expect(credentials.load() != nil)
+    }
+
+    @Test func logOutRemovesTheDeviceAndForgetsTheLogin() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        await api.logOut()
+        #expect(credentials.load() == nil)
+        #expect(server.requests.last == "DELETE devices/current")
+    }
+
+    @Test func logOutWorksOffline() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.isOffline = true
+        await api.logOut()
+        #expect(credentials.load() == nil)
+    }
+
+    @Test func buildsRequestsUnderTheAPIPrefix() throws {
+        let request = try APIClient.makeRequest(
+            API.activities(limit: 20, offset: 40), server: URL(string: "https://example.com/terminator")!, token: "abc"
+        )
+        #expect(request.url?.absoluteString == "https://example.com/terminator/api/v1/activities?limit=20&offset=40")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer abc")
+        #expect(request.httpMethod == "GET")
+    }
+
+    @Test("Which errors are worth retrying", arguments: [
+        (APIError.offline("x"), true), (.http(status: 503, detail: nil), true), (.http(status: 429, detail: nil), true),
+        (.http(status: 422, detail: nil), false), (.http(status: 403, detail: nil), false), (.unauthorized, false)
+    ])
+    func retryability(error: APIError, retryable: Bool) {
+        #expect(error.isRetryable == retryable)
+    }
+}
+
+@Suite("APIClient: ending logins")
+struct APIClientAccountTests {
+    @Test func logOutEverywhereEndsTheLogin() async throws {
+        let server = FakeTerminatorServer()
+        let credentials = InMemoryCredentialStore()
+        let api = APIClient(transport: server, credentials: credentials)
+        try await api.logIn(
+            server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+            device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+        )
+        try await api.logOutEverywhere()
+        #expect(credentials.load() == nil)
+        #expect(server.withState { $0.validRefreshToken } == nil)
+    }
+
+    @Test func deleteAccountNeedsThePassword() async throws {
+        let server = FakeTerminatorServer()
+        let credentials = InMemoryCredentialStore()
+        let api = APIClient(transport: server, credentials: credentials)
+        try await api.logIn(
+            server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+            device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+        )
+        await #expect(throws: APIError.http(status: 403, detail: "Wrong password")) {
+            try await api.deleteAccount(password: "wrong")
+        }
+        #expect(credentials.load() != nil)
+        try await api.deleteAccount(password: "password")
+        #expect(credentials.load() == nil)
+        #expect(server.withState { $0.activities.isEmpty })
+    }
+}

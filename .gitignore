@@ -1,0 +1,20 @@
+# Xcode (the project is generated from project.yml by XcodeGen)
+*.xcodeproj
+*.xcworkspace
+!Packages/**/*.xcworkspace
+App/Info.plist
+App/Terminator.entitlements
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+
+# SwiftPM
+.build/
+.swiftpm/
+Packages/**/Package.resolved
+
+# Your own settings: team id, bundle id prefix, servers
+Config/Local.xcconfig
+
+.DS_Store

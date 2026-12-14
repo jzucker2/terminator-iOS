@@ -1,0 +1,17 @@
+// Settings shared by every configuration. Override any of them for your machine in
+// Config/Local.xcconfig (git-ignored; copy Local.xcconfig.example).
+
+// The bundle id is $(BUNDLE_ID_PREFIX).terminator. The backend's APNS_TOPIC must match it.
+BUNDLE_ID_PREFIX = com.jzucker2
+
+// Needed to run on a phone (push and HealthKit need a provisioning profile). The simulator
+// builds without one.
+DEVELOPMENT_TEAM =
+
+// Extra servers for the login screen's picker, besides localhost:
+// "Name|https://host,Other|https://host2". xcconfig files treat // as a comment, so write
+// https:/$()/host.
+TERMINATOR_SERVERS =
+
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1

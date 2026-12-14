@@ -1,0 +1,10 @@
+// Copy to Config/Local.xcconfig (git-ignored) and fill in, to build to your own phone.
+
+// Your team id (Xcode › Settings › Accounts, or developer.apple.com › Membership).
+DEVELOPMENT_TEAM = ABCDE12345
+
+// A bundle id prefix your team owns. The backend's APNS_TOPIC must be <prefix>.terminator.
+BUNDLE_ID_PREFIX = com.example
+
+// Servers for the login screen's picker. Write https:/$()/ for https:// (// is a comment here).
+TERMINATOR_SERVERS = Home|http:/$()/192.168.1.20:8847,Production|https:/$()/terminator.example.com
