@@ -97,6 +97,12 @@ id prefix, then `make open` and Run on your phone. On the login screen, use your
 address (`http://192.168.1.20:8847`), not `localhost`. [Running on a phone](docs/device-setup.md)
 has the details, including push notifications from your server.
 
+> [!NOTE]
+> Set your team in `Config/Local.xcconfig`, not in Xcode's Signing & Capabilities tab. Xcode
+> saves it in the generated project, which `make project` replaces, and so do `make open`,
+> `make build`, `make test` and `make check`, which generate it first. `Local.xcconfig` is
+> git-ignored, every target reads it (the notification extension too), and it stays put.
+
 ## Development
 
 ### Commands
