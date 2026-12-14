@@ -1,7 +1,10 @@
 import Foundation
 
-/// The `terminator` part of a push notification's payload (version 1). See the backend's
-/// `docs/push-notifications.md`. Unknown keys are ignored, as the server may add them.
+/// The `terminator` part of a push notification's payload, version 2 (the server's 0.43.0,
+/// which split a run's notification in two). See the server's `docs/push-notifications.md`.
+/// Unknown keys are ignored, as the server may add them; another version is ignored whole.
+/// Only what a notification offers is in it: a run's shoes one has `shoes`, its name one
+/// `rename`, a workout's `presets`.
 public struct PushPayload: Decodable, Sendable, Equatable {
     public struct Shoe: Decodable, Sendable, Equatable {
         public var id: String
@@ -40,13 +43,16 @@ public struct PushPayload: Decodable, Sendable, Equatable {
         rename = try container.decodeIfPresent(Bool.self, forKey: .rename) ?? false
     }
 
+    /// The version this app reads. The server raises it only for changes that would break apps.
+    public static let supportedVersion = 2
+
     /// The payload from a notification's `userInfo`, if it has one this app understands.
     public static func from(userInfo: [AnyHashable: Any]) -> PushPayload? {
         guard let section = userInfo["terminator"],
               JSONSerialization.isValidJSONObject(section),
               let data = try? JSONSerialization.data(withJSONObject: section),
               let payload = try? JSONDecoder().decode(PushPayload.self, from: data),
-              payload.version == 1 else {
+              payload.version == supportedVersion else {
             return nil
         }
         return payload
@@ -55,7 +61,10 @@ public struct PushPayload: Decodable, Sendable, Equatable {
 
 /// Notification categories and action identifiers the server and app agree on.
 public enum PushCategory {
-    public static let run = "terminator.run"
+    /// A run gets two notifications: its shoes (buttons, built by the content extension) and
+    /// its name (a text field). iOS shows one kind of action well on a notification.
+    public static let runShoes = "terminator.run.shoes"
+    public static let runRename = "terminator.run.rename"
     public static let workout = "terminator.workout"
     public static let yoga = "terminator.yoga"
     public static let test = "terminator.test"
@@ -71,6 +80,21 @@ public enum PushCategory {
     public static let presetActionPrefix = "preset:"
 }
 
+/// The identifiers of an activity's delivered notifications: each one's collapse id, which the
+/// server sets. A workout's or yoga session's is the activity's id; a run's two add `:shoes` or
+/// `:rename`, so neither replaces the other.
+public enum DeliveredNotification {
+    /// The ones that ask for a name: a run's name notification, or a workout's or yoga's.
+    public static func naming(_ activityID: UUID) -> [String] {
+        [activityID.uuidString.lowercased() + ":rename", activityID.uuidString.lowercased()]
+    }
+
+    /// A run's shoes notification.
+    public static func shoes(_ activityID: UUID) -> [String] {
+        [activityID.uuidString.lowercased() + ":shoes"]
+    }
+}
+
 /// A button on an expanded notification, as the Notification Content Extension shows it. Built
 /// from the payload: the shoes, presets and renaming differ for each notification, so fixed
 /// categories can't list them. Tapping one wakes the app, which reads it with ``PushAction``.
@@ -82,8 +106,9 @@ public struct NotificationChoice: Sendable, Equatable {
 }
 
 public extension PushPayload {
-    /// The buttons to show, in the server's order: shoes (the default first), presets, then
-    /// renaming. Runs get shoes and renaming, workouts presets, yoga renaming.
+    /// The buttons to show, in the server's order: a run's shoes (the default first), or a
+    /// workout's presets. (Renaming is a category's own action; it's here only if a payload
+    /// asks for it.)
     var choices: [NotificationChoice] {
         var choices = shoes.map { shoe in
             NotificationChoice(

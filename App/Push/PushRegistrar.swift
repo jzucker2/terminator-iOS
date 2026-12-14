@@ -41,10 +41,10 @@ enum PushRegistrar {
         }
     }
 
-    /// The server's categories. Runs and yoga can be renamed from the notification by typing a
-    /// name. The Notification Content Extension replaces these actions with the payload's own
-    /// (shoes, presets, renaming), since those differ per notification; these are what shows
-    /// if it doesn't run.
+    /// The server's categories (payload version 2). A run's name notification and yoga's have
+    /// the one Rename text action, the same every time. A run's shoes notification and a
+    /// workout's have buttons that differ per notification, so they're registered without any:
+    /// the Notification Content Extension adds them from the payload.
     static func registerCategories() {
         let rename = UNTextInputNotificationAction(
             identifier: PushCategory.renameAction, title: "Rename", options: [],
@@ -53,8 +53,9 @@ enum PushRegistrar {
         let actionsOn = FeatureFlag.notificationActions.isEnabled()
         let renaming = actionsOn ? [rename] : []
         var categories: Set<UNNotificationCategory> = [
-            UNNotificationCategory(identifier: PushCategory.run, actions: renaming, intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.runRename, actions: renaming, intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.yoga, actions: renaming, intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.runShoes, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.workout, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.test, actions: [], intentIdentifiers: [])
         ]

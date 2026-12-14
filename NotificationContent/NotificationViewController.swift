@@ -3,9 +3,10 @@ import UIKit
 import UserNotifications
 import UserNotificationsUI
 
-/// Shows a notification's buttons, built from its payload: a run's shoes, a workout's presets,
-/// renaming. Those differ for each notification, so the categories the app registers can't
-/// list them.
+/// Shows the buttons of a run's shoes notification (`terminator.run.shoes`) or a workout's
+/// (`terminator.workout`), built from the payload: the shoes, or the name presets. Those differ
+/// for each notification, so the categories the app registers can't list them. (A run's name
+/// notification and yoga's have a fixed Rename action instead, and don't come here.)
 ///
 /// Tapping one wakes the app in the background (the actions have no `.foreground`), and the app
 /// sends the change through its outbox. This extension never calls the server, so it needs no

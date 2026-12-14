@@ -104,10 +104,12 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Pick shoes or a preset from a notification** (0.3.0): a Notification Content Extension
-  builds a notification's buttons from its payload (a run's shoes, a workout's name presets,
-  renaming). The app handles the taps through the outbox, so the extension needs no login or
-  app group.
+- [x] **Pick shoes or a preset from a notification** (0.3.0): for the server's payload version
+  2 (its 0.43.0), where a run gets two notifications, its shoes and its name. A Notification
+  Content Extension builds the shoes and a workout's name presets from the payload; a run's
+  name and yoga's have a Rename text action. The app handles the taps through the outbox, so the
+  extension needs no login or app group, and it clears a run's other notification once its
+  part is given some other way.
 - [x] **Edit an activity** (0.3.0): its sport type, gear, description, commute and trainer, on
   Strava (`PATCH /activities/{id}`), through the outbox like renames. Edits made offline merge,
   so each change is sent. The cache's schema moved to V2, migrating V1 stores.

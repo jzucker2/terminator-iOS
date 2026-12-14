@@ -6,9 +6,26 @@ Guidance for AI coding agents (and humans) working in this repo. `CLAUDE.md` poi
 
 The iOS client for [terminator](https://github.com/jzucker2/terminator), a FastAPI server
 that syncs Strava activities and Apple Health data. SwiftUI app, SwiftData cache with offline
-changes queued in an outbox, HealthKit uploads, APNs notifications. The server's API is the
-contract: its `docs/api.md`, `docs/apple-health.md`, `docs/push-notifications.md` and
-`docs/accounts.md`, and the Pydantic models in `app/models/`.
+changes queued in an outbox, HealthKit uploads, APNs notifications.
+
+## Sources of truth
+
+The server decides how the app talks to it. Before designing or changing anything that touches
+it (endpoints, payloads, push notifications, accounts, what's allowed), read what the server
+says, and follow it over this repo's code, docs or memory:
+
+- **The server's docs:** <https://jzucker2.github.io/terminator/>, built from the `docs/`
+  folder of the server's repo. Above all the API (`api.md`), Apple Health (`apple-health.md`),
+  push notifications (`push-notifications.md`) and accounts (`accounts.md`).
+- **The server's repo:** <https://github.com/jzucker2/terminator>. Its Pydantic models
+  (`app/models/`) are the wire types, its routes (`app/api/routes/`) the status codes, and its
+  services (`app/services/`) what the docs leave out (a push notification's collapse id, the
+  sport types it accepts). Read its latest `master`, and its `docs/roadmap.md` for what's coming.
+
+When the server changes (a new payload version, a split category, a new field), change the app
+to match it and support only the current version, unless a change is meant to keep old ones
+working. If the server's docs and code disagree, or the app needs something the server
+doesn't have, say so rather than guessing: the fix may belong in the server.
 
 ## Commands
 
@@ -52,7 +69,8 @@ generated files: the next `make project` overwrites them.
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
 - `docs/`: `architecture.md` (read it before changing sync), `device-setup.md`, `roadmap.md`,
-  and `samples/` (`run.apns`, `workout.apns`: notifications for the simulator).
+  and `samples/` (`run-shoes.apns`, `run-rename.apns`, `workout.apns`: notifications for the
+  simulator, as the server sends them).
 
 ## Conventions
 

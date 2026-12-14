@@ -74,7 +74,7 @@ The Xcode project is generated from [`project.yml`](project.yml) and isn't check
 
 The simulator needs no Apple developer account. HealthKit works in it with sample data you add
 in the simulator's Health app. Push notifications can be tried with
-`xcrun simctl push booted docs/samples/run.apns`.
+`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `workout.apns`).
 
 ### Run the backend locally
 
@@ -183,8 +183,8 @@ project.yml             The Xcode project, for XcodeGen
 - [Running on a phone](docs/device-setup.md): signing, entitlements, push notifications and
   HealthKit.
 - [Roadmap](docs/roadmap.md): what's planned and what's done.
-- [`docs/samples/run.apns`](docs/samples/run.apns): a sample notification, for
-  `xcrun simctl push booted docs/samples/run.apns`.
+- [`docs/samples/`](docs/samples): sample notifications as the server sends them, for
+  `xcrun simctl push booted docs/samples/run-shoes.apns`.
 - The backend's docs: <https://jzucker2.github.io/terminator/>, especially
   [the API](https://github.com/jzucker2/terminator/blob/master/docs/api.md),
   [Apple Health](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md) and

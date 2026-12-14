@@ -124,7 +124,7 @@ struct AppModelTests {
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let activity = try #require(server.withState { $0.activities.first })
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
-            "v": 1, "event": "activity.created", "activity_id": activity.id.uuidString, "rename_on_strava": false
+            "v": 2, "event": "activity.created", "activity_id": activity.id.uuidString, "rename_on_strava": false
         ]]))
         await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats")
         #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
@@ -135,7 +135,7 @@ struct AppModelTests {
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let activity = try #require(server.withState { $0.activities.first })
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
-            "v": 1, "activity_id": activity.id.uuidString,
+            "v": 2, "activity_id": activity.id.uuidString,
             "shoes": [["id": "g1001", "name": "Daily trainers", "current": true], ["id": "g1002", "name": "Race flats", "current": false]]
         ]]))
         await model.handleNotification(payload, action: "shoes:g1002", text: nil)
@@ -147,7 +147,7 @@ struct AppModelTests {
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let activity = try #require(server.withState { $0.activities.first })
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
-            "v": 1, "activity_id": activity.id.uuidString, "rename_on_strava": false, "presets": ["Leg day", "Upper body"]
+            "v": 2, "activity_id": activity.id.uuidString, "rename_on_strava": false, "presets": ["Leg day", "Upper body"]
         ]]))
         await model.handleNotification(payload, action: "preset:1", text: nil)
         let renamed = try #require(server.withState { $0.activities.first })
@@ -159,7 +159,7 @@ struct AppModelTests {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let id = UUID()
-        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 1, "activity_id": id.uuidString]]))
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "activity_id": id.uuidString]]))
         model.selectedTab = .settings
         await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
         #expect(model.selectedTab == .activities)
@@ -183,7 +183,7 @@ struct AppModelTests {
         let model = AppModel(configuration: .fake(server: server, credentials: login))
         let activity = try #require(server.withState { $0.activities.first })
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
-            "v": 1, "activity_id": activity.id.uuidString, "rename_on_strava": false
+            "v": 2, "activity_id": activity.id.uuidString, "rename_on_strava": false
         ]]))
 
         // As in a cold launch: didFinishLaunching starts the model, and the action arrives at once.

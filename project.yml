@@ -128,11 +128,11 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
-            # The server's categories that carry choices (not terminator.test).
+            # The server's categories whose buttons differ per notification. A run's name and
+            # yoga's have a fixed Rename action, registered by the app.
             UNNotificationExtensionCategory:
-              - terminator.run
+              - terminator.run.shoes
               - terminator.workout
-              - terminator.yoga
             UNNotificationExtensionInitialContentSizeRatio: 0.01
             UNNotificationExtensionUserInteractionEnabled: false
 

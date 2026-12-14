@@ -181,17 +181,23 @@ Observer queries with background delivery (hourly) wake the app when Health gets
 
 ## Push notifications
 
-At launch the app registers its categories (`terminator.run`, `.workout`, `.yoga`, `.test`)
-and, if notifications are allowed, registers with APNs. The token goes to the server with the
+The server's [push notifications](https://jzucker2.github.io/terminator/push-notifications/)
+page is the contract; the app reads payload version 2 only (`PushPayload.supportedVersion`), and
+ignores any other. At launch the app registers its categories (`terminator.run.shoes`,
+`.run.rename`, `.workout`, `.yoga`, `.test`) and, if notifications are allowed, registers with
+APNs. The token goes to the server with the
 login, and again with `PATCH /devices/current` whenever iOS hands one out, with
 `push_sandbox: true` in Debug builds.
 
-The buttons differ for each notification (a run's shoes, a workout's name presets), so the
-**Notification Content Extension** (`NotificationContent/`, for the run, workout and yoga
-categories) builds them from the payload (`PushPayload.choices`) and sets them on
+A run gets two notifications, its shoes (`terminator.run.shoes`) and its name
+(`terminator.run.rename`), because iOS shows one kind of action well on a notification: a text
+field would swallow the list of shoes. A run's name notification and yoga's have one Rename
+text action, the same every time, registered with their categories. The other buttons differ
+for each notification (a run's shoes, a workout's name presets), so the **Notification Content
+Extension** (`NotificationContent/`, for `terminator.run.shoes` and `terminator.workout`)
+builds them from the payload (`PushPayload.choices`) and sets them on
 `extensionContext.notificationActions`. The identifiers are the server's: `shoes:<id>`,
-`preset:<index>` and `rename` (a text action). The registered categories keep a Rename action
-for when the extension doesn't run. While the "Notification actions" switch is off, the app
+`preset:<index>` and `rename`. While the "Notification actions" switch is off, the app
 also registers a `terminator.actions-off` category, which the server never sends: the extension
 can't read the app's settings, so it looks for that category and then adds no buttons.
 
@@ -202,10 +208,16 @@ outbox and syncs at once, without opening the app; a refused one shows in Settin
 the next launch. So the extension never calls the server and needs no login: no app group and
 no shared keychain. Tapping the notification itself opens its activity.
 
+Acting on one of a run's two leaves the other, which still asks for its part. When a name or
+shoes are given some other way (in the app, or from the other notification), `AppModel` removes
+the delivered notification that asked for them, by the collapse id the server gives it
+(`DeliveredNotification`): `<activity id>:rename` or `:shoes` for a run's, the activity's id
+for a workout's or yoga's.
+
 To try a notification in the simulator without a server:
 
 ```bash
-xcrun simctl push booted docs/samples/run.apns
+xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, workout.apns
 ```
 
 ## Testing without a server
