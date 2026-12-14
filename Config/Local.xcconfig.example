@@ -8,3 +8,6 @@ BUNDLE_ID_PREFIX = com.example
 
 // Servers for the login screen's picker. Write https:/$()/ for https:// (// is a comment here).
 TERMINATOR_SERVERS = Home|http:/$()/192.168.1.20:8847,Production|https:/$()/terminator.example.com
+
+// Don't set MARKETING_VERSION or CURRENT_PROJECT_VERSION here: they're in Base.xcconfig, where
+// make bump changes them and releases read them, so every build shows the released version.

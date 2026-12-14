@@ -99,12 +99,12 @@ jobs:
 
   latest:
     name: Latest
-    # Marks the release with the highest version latest (scripts/mark-latest.sh): the highest
-    # version tag whose release exists, looked up by tag rather than from GitHub's list, which
-    # can briefly leave out a new release. One run at a time: a newer run waiting replaces an
-    # older one waiting (shown as cancelled, which is expected). A release still being made is
-    # skipped, and its own run's Latest job comes after it, so the result doesn't depend on the
-    # order the releases finished in.
+    # Marks the release with the highest version latest (scripts/mark-latest.sh): it goes down
+    # the version tags, highest first, looking each release up by its tag (GitHub's list can
+    # briefly leave out a new one), and waits for a release still being made. One run at a
+    # time: a newer run waiting replaces an older one waiting (shown as cancelled, which is
+    # expected), and the one that runs waits for every higher release, so the result doesn't
+    # depend on the order the releases finished in.
     needs: release
     runs-on: ubuntu-latest
     concurrency:
