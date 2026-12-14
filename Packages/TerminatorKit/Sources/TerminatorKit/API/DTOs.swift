@@ -274,7 +274,8 @@ public struct MeasurementDTO: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// `POST /apple-health/measurements`: one added by hand.
+/// `POST /apple-health/measurements`: one added by hand. The app doesn't add any yet (see the
+/// roadmap); the fake server takes it, as the real one does.
 public struct MeasurementCreate: Codable, Sendable, Equatable {
     public var kind: String
     public var value: Double

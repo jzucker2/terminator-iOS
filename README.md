@@ -32,10 +32,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
   delete your account, and point the app at any server (a picker plus any address you type).
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava
   too). On iPad they're a list beside the selected activity.
-- **Health:** body measurements and daily step totals, from Apple Health or added by hand.
-  Swipe to delete.
-- **Offline mode:** everything is cached in SwiftData. Changes made offline (renames, new
-  measurements, deletes) show at once, are queued, and are sent in order when the server can be
+- **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
+- **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
+  deletes) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. See [Architecture](docs/architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
@@ -121,8 +120,8 @@ tests, and the app's build with its unit and UI tests on every push and pull req
   refused changes undone, an expired login.
 - **`AppTests`** (Swift Testing, in the simulator): the app model's flows, such as logging in,
   syncing, logging out, resetting local data, an expired login, and notification actions.
-- **`AppUITests`** (XCTest): log in, see activities, log out; a wrong password; add a
-  measurement by hand.
+- **`AppUITests`** (XCTest): log in, see activities, log out; a wrong password; delete a
+  measurement.
 
 None needs a server: they use `FakeTerminatorServer`, an in-memory stand-in for the backend.
 The UI tests launch the app with `-ui-testing`, which does the same. You can too (Edit Scheme
@@ -186,8 +185,13 @@ Roughly in order of priority within each area.
 
 ### Apple Health
 
+- [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
+  renames. The server takes them (`POST /apple-health/measurements`), but a retry after a lost
+  answer would store a second copy: first it needs a client id the server de-duplicates on
+  ([terminator#48](https://github.com/jzucker2/terminator/issues/48)).
 - [ ] **Charts** of each measurement over time, and of daily totals with the step goal.
-- [ ] **Write by-hand measurements to Health too**, so they're in both places.
+- [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
+  both places.
 - [ ] **Workouts from Health** once the server keeps them (on its roadmap).
 - [ ] **Choose what to send**, per kind, rather than all or nothing.
 
@@ -197,8 +201,9 @@ Roughly in order of priority within each area.
   rather than needing the network.
 - [ ] **Incremental pulls** once the server can list what changed since a time (and what was
   deleted), rather than pulling the newest N each time.
-- [ ] **Retry with backoff** for changes the server keeps failing (5xx), and a way to see and
-  drop a stuck change.
+- [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
+  up on after five tries; waiting longer between them would spare a struggling server.
+
 
 ### Settings and accounts
 

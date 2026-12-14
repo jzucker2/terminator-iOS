@@ -8,6 +8,8 @@ public struct SyncReport: Sendable, Equatable {
         case offline
         /// The login stopped working.
         case unauthorized
+        /// Stopped by ``SyncEngine/cancelSyncs()`` (log out).
+        case cancelled
         case failed(String)
     }
 
@@ -21,7 +23,7 @@ public struct SyncReport: Sendable, Equatable {
 
 /// Keeps the cache and the server in step: sends queued changes (the outbox), then pulls what's
 /// new. Network calls run on ``APIClient``, cache writes on ``SyncStore``: neither on the main
-/// thread. Only one sync runs at a time.
+/// thread.
 public actor SyncEngine {
     public struct Limits: Sendable {
         /// Activities pulled, newest first, in pages of `activityPageSize`.
@@ -29,6 +31,9 @@ public actor SyncEngine {
         public var activityPageSize = 200
         public var measurements = 500
         public var days = 366
+        /// Tries at a queued change that keeps failing (5xx) before giving up on it. Being
+        /// offline doesn't count.
+        public var maxAttempts = 5
 
         public init() {}
     }
@@ -37,6 +42,9 @@ public actor SyncEngine {
     nonisolated public let store: SyncStore
     private let limits: Limits
     private var running: Task<SyncReport, Never>?
+    /// The sync that callers arriving while one runs share (see ``sync(pull:)``).
+    private var followUp: Task<SyncReport, Never>?
+    private var followUpPulls = false
 
     public init(api: APIClient, store: SyncStore, limits: Limits = Limits()) {
         self.api = api
@@ -48,13 +56,6 @@ public actor SyncEngine {
 
     public func renameActivity(_ id: UUID, to name: String, onStrava: Bool) async throws {
         try await store.renameActivity(id, to: name, onStrava: onStrava)
-        kick()
-    }
-
-    public func addMeasurement(kind: HealthMeasurementKind, value: Double, unit: String, at date: Date) async throws {
-        let stored = kind.toStoredUnit(value: value, from: unit)
-        let body = MeasurementCreate(kind: kind.rawValue, value: value, unit: unit, measuredAt: date)
-        try await store.addMeasurement(body, storedValue: stored, storedUnit: kind.storedUnit)
         kick()
     }
 
@@ -75,16 +76,36 @@ public actor SyncEngine {
 
     // MARK: Syncing
 
-    /// Sends queued changes, then (with `pull`) fetches the server's current data. If a sync is
-    /// already running, waits for it first, then runs its own: a change queued, or a network
-    /// that came back, after that sync started is always seen.
+    /// Sends queued changes, then (with `pull`) fetches the server's current data.
+    ///
+    /// One sync runs at a time. A caller that arrives while one runs waits for a single follow-up
+    /// sync, shared with every other caller that arrives meanwhile (pulling if any of them asked
+    /// to). So a change queued after a sync started is always sent, and ten callers at once
+    /// (each Health observer, say) cost two syncs, not ten.
     @discardableResult
     public func sync(pull: Bool = true) async -> SyncReport {
-        while let running {
-            _ = await running.value
+        guard let previous = running else {
+            return await run(pull: pull)
         }
-        // The task clears `running` itself, on this actor, as its last step: so a waiter that
-        // wakes up sees it gone rather than spinning on a finished task.
+        followUpPulls = followUpPulls || pull
+        if let followUp {
+            return await followUp.value
+        }
+        let task = Task(priority: .utility) { () -> SyncReport in
+            _ = await previous.value
+            followUp = nil
+            let pulls = followUpPulls
+            followUpPulls = false
+            guard !Task.isCancelled else { return await report(.cancelled, sent: 0) }
+            return await run(pull: pulls)
+        }
+        followUp = task
+        return await task.value
+    }
+
+    /// Starts a sync now. Only called when none is running.
+    private func run(pull: Bool) async -> SyncReport {
+        // The task clears `running` itself, on this actor, as its last step.
         let task = Task(priority: .utility) { () -> SyncReport in
             let report = await syncOnce(pull: pull)
             running = nil
@@ -94,15 +115,34 @@ public actor SyncEngine {
         return await task.value
     }
 
+    /// Stops any sync that's running or waiting, and returns once they've ended. Before wiping
+    /// the cache (log out), so a pull that was under way can't write the old data back.
+    public func cancelSyncs() async {
+        let tasks = [running, followUp].compactMap(\.self)
+        for task in tasks {
+            task.cancel()
+        }
+        for task in tasks {
+            _ = await task.value
+        }
+    }
+
     private func syncOnce(pull: Bool) async -> SyncReport {
+        var outcome = SyncReport.Outcome.succeeded
         var sent = 0
-        var outcome: SyncReport.Outcome
         do {
-            sent = try await pushPending()
+            let push = try await pushPending()
+            sent = push.sent
+            if let stuck = push.error {
+                // Something failed but may work later. Pull all the same: a pull never
+                // overwrites a change still queued, and the app should show fresh data.
+                outcome = .failed(stuck.localizedDescription)
+            }
             if pull {
                 try await pullAll()
             }
-            outcome = .succeeded
+        } catch is CancellationError {
+            outcome = .cancelled
         } catch let error as APIError {
             switch error {
             case .offline: outcome = .offline
@@ -112,30 +152,47 @@ public actor SyncEngine {
         } catch {
             outcome = .failed(error.localizedDescription)
         }
+        return await report(outcome, sent: sent)
+    }
+
+    private func report(_ outcome: SyncReport.Outcome, sent: Int) async -> SyncReport {
         let pending = (try? await store.pendingCount()) ?? 0
         return SyncReport(outcome: outcome, sent: sent, pending: pending, finishedAt: .now)
     }
 
-    /// Sends the outbox, oldest first. Stops at the first change that may work later (offline,
-    /// a 5xx), so changes reach the server in the order they were made. A change refused for
-    /// good is undone and reported.
-    private func pushPending() async throws -> Int {
+    /// Sends the outbox, oldest first, so changes reach the server in the order they were made.
+    ///
+    /// - Offline, or the login gone: stops, and throws.
+    /// - An error that may pass (a 5xx, a 429): stops, keeping the change for next time, and
+    ///   returns the error. After `maxAttempts` such failures the change is given up on, so one
+    ///   bad change can't hold up the rest forever.
+    /// - Refused for good (a 422): the change is undone and reported, and the rest are sent.
+    private func pushPending() async throws -> (sent: Int, error: APIError?) {
         var sent = 0
         for queued in try await store.pendingOperations() {
+            try Task.checkCancellation()
             do {
                 let outcome = try await send(queued.operation)
                 try await store.complete(queued.id, outcome: outcome)
                 sent += 1
+            } catch let error as APIError where error.isOffline || error == .unauthorized || error == .notLoggedIn {
+                throw error
             } catch let error as APIError where error.isRetryable {
+                if queued.attempts + 1 >= limits.maxAttempts {
+                    try await store.fail(
+                        queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))"
+                    )
+                    continue
+                }
                 try await store.recordAttempt(queued.id, error: error.localizedDescription)
-                throw error
-            } catch let error as APIError where error == .unauthorized || error == .notLoggedIn {
-                throw error
+                return (sent, error)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 try await store.fail(queued.id, message: error.localizedDescription)
             }
         }
-        return sent
+        return (sent, nil)
     }
 
     private func send(_ operation: OutboxOperation) async throws -> OperationOutcome {
@@ -143,9 +200,6 @@ public actor SyncEngine {
         case let .renameActivity(id, name, onStrava):
             let dto = try await api.send(API.renameActivity(id, ActivityRename(name: name, strava: onStrava)))
             return .renamed(dto)
-        case let .createMeasurement(localID, body):
-            let dto = try await api.send(API.addMeasurement(body))
-            return .created(localID: localID, dto)
         case let .deleteMeasurement(localID, remoteID):
             do {
                 _ = try await api.send(API.deleteMeasurement(remoteID))
@@ -162,7 +216,9 @@ public actor SyncEngine {
     }
 
     private func pullAll() async throws {
+        // Checked before each write, so a cancelled sync (log out) writes nothing more.
         let profile = try await api.send(API.me())
+        try Task.checkCancellation()
         try await store.applyProfile(profile)
 
         var activities: [ActivityDTO] = []
@@ -173,12 +229,15 @@ public actor SyncEngine {
             total = page.total
             if page.items.isEmpty { break }
         } while activities.count < min(total, limits.activities)
+        try Task.checkCancellation()
         try await store.applyActivities(activities, complete: activities.count >= total)
 
         let measurements = try await api.send(API.measurements(limit: limits.measurements))
+        try Task.checkCancellation()
         try await store.applyMeasurements(measurements, complete: measurements.count < limits.measurements)
 
         let days = try await api.send(API.days(limit: limits.days))
+        try Task.checkCancellation()
         try await store.applyDays(days, complete: days.count < limits.days)
     }
 }

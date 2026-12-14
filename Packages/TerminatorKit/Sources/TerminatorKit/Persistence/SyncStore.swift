@@ -39,13 +39,21 @@ public actor SyncStore {
     public func applyActivities(_ dtos: [ActivityDTO], complete: Bool) throws {
         let existing = try modelContext.fetch(FetchDescriptor<CachedActivity>())
         var byID = Dictionary(existing.map { ($0.remoteID, $0) }, uniquingKeysWith: { first, _ in first })
+        let queuedNames = try queuedRenames()
         for dto in dtos {
             if let row = byID.removeValue(forKey: dto.id) {
                 if row.syncState == .synced {
                     row.update(from: dto)
                 }
             } else {
-                modelContext.insert(CachedActivity(dto: dto))
+                let row = CachedActivity(dto: dto)
+                if let name = queuedNames[dto.id] {
+                    // Renamed (from a notification) before it was ever pulled: show the new name.
+                    row.displayName = name
+                    row.isGenericName = false
+                    row.syncState = .pendingUpdate
+                }
+                modelContext.insert(row)
             }
         }
         let oldest = dtos.compactMap(\.startDate).min()
@@ -109,48 +117,41 @@ public actor SyncStore {
 
     // MARK: Changes made in the app
 
-    /// Renames it here at once, and queues the rename for the server.
+    /// Renames it here at once, and queues the rename for the server. An activity that isn't
+    /// cached yet (a notification for one just made on the server) is renamed all the same: the
+    /// rename is queued, and a pull that brings the activity shows the new name.
     public func renameActivity(_ id: UUID, to name: String, onStrava: Bool) throws {
         let target = id
-        guard let row = try modelContext.fetch(
+        if let row = try modelContext.fetch(
             FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
-        ).first else { return }
-        row.displayName = name
-        row.isGenericName = false
-        row.syncState = .pendingUpdate
+        ).first {
+            row.displayName = name
+            row.isGenericName = false
+            row.syncState = .pendingUpdate
+        }
         try enqueue(.renameActivity(activityID: id, name: name, onStrava: onStrava))
         try modelContext.save()
     }
 
-    /// Adds it here at once, and queues it for the server. Returns its local id.
-    @discardableResult
-    public func addMeasurement(_ body: MeasurementCreate, storedValue: Double, storedUnit: String) throws -> UUID {
-        let row = CachedMeasurement(
-            remoteID: nil, kind: body.kind, value: storedValue, unit: storedUnit,
-            measuredAt: body.measuredAt ?? .now, source: "manual", sourceName: nil, syncState: .pendingCreate
-        )
-        modelContext.insert(row)
-        var queued = body
-        queued.measuredAt = row.measuredAt
-        try enqueue(.createMeasurement(localID: row.localID, body: queued))
-        try modelContext.save()
-        return row.localID
+    /// The names of renames still queued, by activity.
+    private func queuedRenames() throws -> [UUID: String] {
+        var names: [UUID: String] = [:]
+        for row in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
+            if case let .renameActivity(id, name, _) = row.operation {
+                names[id] = name
+            }
+        }
+        return names
     }
 
-    /// Hides it at once, and queues the delete. One the server hasn't seen yet is just
-    /// forgotten, with its queued create: nothing needs sending.
+    /// Hides it at once, and queues the delete.
     public func deleteMeasurement(localID: UUID) throws {
         let target = localID
         guard let row = try modelContext.fetch(
             FetchDescriptor<CachedMeasurement>(predicate: #Predicate { $0.localID == target })
-        ).first else { return }
-        if let remoteID = row.remoteID {
-            row.syncState = .pendingDelete
-            try enqueue(.deleteMeasurement(localID: localID, remoteID: remoteID))
-        } else {
-            try removeOperations(forKey: OutboxOperation.measurementKey(localID: localID))
-            modelContext.delete(row)
-        }
+        ).first, let remoteID = row.remoteID else { return }
+        row.syncState = .pendingDelete
+        try enqueue(.deleteMeasurement(localID: localID, remoteID: remoteID))
         try modelContext.save()
     }
 
@@ -202,23 +203,18 @@ public actor SyncStore {
             if let row = try modelContext.fetch(
                 FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
             ).first {
+                // A newer rename may have been queued while this one was being sent: keep its
+                // name on show until it's sent too.
+                let newer = hasOperation(forKey: OutboxOperation.renameKey(activityID: dto.id))
+                let shown = row.displayName
                 row.update(from: dto)
-                // A newer rename may have been queued while this one was being sent.
-                row.syncState = hasOperation(forKey: OutboxOperation.renameKey(activityID: dto.id))
-                    ? .pendingUpdate : .synced
-            }
-        case let .created(localID, dto):
-            if let row = try measurement(localID: localID) {
-                row.update(from: dto)
-                row.syncState = .synced
-            } else {
-                // Deleted here while its create was on the way: delete it there too. The row
-                // stays (hidden) until then, so a pull doesn't bring it back.
-                let row = CachedMeasurement(dto: dto)
-                row.localID = localID
-                row.syncState = .pendingDelete
-                modelContext.insert(row)
-                try enqueue(.deleteMeasurement(localID: localID, remoteID: dto.id))
+                if newer {
+                    row.displayName = shown
+                    row.isGenericName = false
+                    row.syncState = .pendingUpdate
+                } else {
+                    row.syncState = .synced
+                }
             }
         case let .deletedMeasurement(localID):
             if let row = try measurement(localID: localID) {
@@ -249,11 +245,6 @@ public actor SyncStore {
                 activity.syncState = .synced  // the next pull puts the server's name back
             }
             modelContext.insert(SyncIssue(message: "Couldn't rename to “\(name)”: \(message)"))
-        case let .createMeasurement(localID, body):
-            if let measurement = try measurement(localID: localID) {
-                modelContext.delete(measurement)
-            }
-            modelContext.insert(SyncIssue(message: "Couldn't add a \(body.kind) measurement: \(message)"))
         case let .deleteMeasurement(localID, _):
             if let measurement = try measurement(localID: localID) {
                 measurement.syncState = .synced

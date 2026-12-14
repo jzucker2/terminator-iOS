@@ -10,7 +10,6 @@ struct HealthView: View {
     private var days: [CachedDay]
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
-    @State private var adding = false
     @State private var error: String?
 
     private var profile: CachedProfile? { profiles.first }
@@ -70,7 +69,7 @@ struct HealthView: View {
                 if measurements.isEmpty && days.isEmpty {
                     ContentUnavailableView(
                         "No health data yet", systemImage: "heart.text.square",
-                        description: Text("Connect Apple Health, or add a measurement by hand.")
+                        description: Text("Connect Apple Health to send your measurements and daily totals.")
                     )
                 }
             }
@@ -82,13 +81,6 @@ struct HealthView: View {
                 }
             }
             .navigationTitle("Health")
-            .toolbar {
-                Button("Add measurement", systemImage: "plus") { adding = true }
-                    .accessibilityIdentifier("health.add")
-            }
-            .sheet(isPresented: $adding) {
-                AddMeasurementSheet(units: units)
-            }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
         }
     }
@@ -168,62 +160,5 @@ struct MeasurementRow: View {
         if measurement.source == "manual" { return "Added by hand" }
         if let name = measurement.sourceName { return "\(name), via Apple Health" }
         return "Apple Health"
-    }
-}
-
-struct AddMeasurementSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let units: UnitSystem
-    @State private var kind: HealthMeasurementKind = .weight
-    @State private var value: Double?
-    @State private var date = Date.now
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Picker("Kind", selection: $kind) {
-                    ForEach(HealthMeasurementKind.allCases) { Text($0.label).tag($0) }
-                }
-                .accessibilityIdentifier("add.kind")
-                HStack {
-                    TextField("Value", value: $value, format: .number)
-                        .keyboardType(.decimalPad)
-                        .accessibilityIdentifier("add.value")
-                    let unit = kind.entryUnit(for: units)
-                    if unit != "count" {
-                        Text(unit).foregroundStyle(.secondary)
-                    }
-                }
-                DatePicker("Measured", selection: $date, in: ...Date.now)
-                if let error {
-                    Text(error).foregroundStyle(.red)
-                }
-            }
-            .navigationTitle("Add measurement")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                        .disabled(value == nil)
-                        .accessibilityIdentifier("add.save")
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func save() async {
-        guard let value else { return }
-        do {
-            try await model.addMeasurement(kind: kind, value: value, unit: kind.entryUnit(for: units), at: date)
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
     }
 }

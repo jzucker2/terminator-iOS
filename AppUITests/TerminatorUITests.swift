@@ -5,7 +5,7 @@ import XCTest
 final class TerminatorUITests: XCTestCase {
     private let app = XCUIApplication()
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         continueAfterFailure = false
         app.launchArguments = ["-ui-testing"]
         app.launch()
@@ -45,20 +45,18 @@ final class TerminatorUITests: XCTestCase {
             || app.otherElements["login.error"].waitForExistence(timeout: 1))
     }
 
-    func testAddAMeasurementByHand() throws {
+    func testDeleteAMeasurement() throws {
         logIn()
         XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
         app.buttons["Health"].firstMatch.tap()
-        let add = app.buttons["health.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
-        add.tap()
+        let weight = app.staticTexts["74.8 kg"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
 
-        let value = app.textFields["add.value"]
-        XCTAssertTrue(value.waitForExistence(timeout: 5))
-        value.tap()
-        value.typeText("72.5")
-        app.buttons["add.save"].tap()
+        weight.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
 
-        XCTAssertTrue(app.staticTexts["72.5 kg"].waitForExistence(timeout: 10))
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: weight)
+        waitForExpectations(timeout: 10)
     }
 }

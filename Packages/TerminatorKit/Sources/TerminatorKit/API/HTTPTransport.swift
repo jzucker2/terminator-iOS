@@ -19,6 +19,8 @@ public struct URLSessionTransport: HTTPTransport {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()  // the task was cancelled (a sync stopped at log out)
         } catch let error as URLError {
             throw APIError(urlError: error)
         }

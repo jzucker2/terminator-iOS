@@ -108,61 +108,6 @@ struct SyncTests {
         #expect(try fetch(CachedMeasurement.self).map(\.kind) == ["waist"])
     }
 
-    @Test func deletingSomethingNeverSentCancelsItWithoutTheNetwork() async throws {
-        let engine = try await makeEngine()
-        await engine.sync()
-        server.isOffline = true
-        try await engine.addMeasurement(kind: .weight, value: 165, unit: "lb", at: .now)
-        let added = try #require(try fetch(CachedMeasurement.self).first { $0.syncState == .pendingCreate })
-        #expect(abs(added.value - 74.84) < 0.01)  // stored in kg
-
-        try await engine.deleteMeasurement(localID: added.localID)
-        #expect(try await engine.store.pendingCount() == 0)
-        // Let the syncs those changes started finish while still offline. (One that read the
-        // create before the delete and reached the server after would delete it there again:
-        // correct, but not what this test is about.)
-        await engine.sync(pull: false)
-        server.isOffline = false
-        let report = await engine.sync()
-        #expect(report.pending == 0)
-        #expect(server.withState { $0.measurements.count } == 2)
-        #expect(try fetch(CachedMeasurement.self).count == 2)
-    }
-
-    @Test func aDeleteMadeWhileItsCreateIsInFlightStillReachesTheServer() async throws {
-        let engine = try await makeEngine()
-        await engine.sync()
-        let store = engine.store
-        let localID = try await store.addMeasurement(
-            MeasurementCreate(kind: "weight", value: 70, unit: "kg", measuredAt: .now), storedValue: 70, storedUnit: "kg"
-        )
-        let queued = try #require(try await store.pendingOperations().first)
-        // The create reaches the server...
-        let made = try await api.send(API.addMeasurement(MeasurementCreate(
-            kind: "weight", value: 70, unit: "kg", measuredAt: .now
-        )))
-        // ...but the user deletes it before the answer is stored.
-        try await store.deleteMeasurement(localID: localID)
-        try await store.complete(queued.id, outcome: .created(localID: localID, made))
-        #expect(try await store.pendingCount() == 1)
-
-        await engine.sync()
-        #expect(!server.withState { $0.measurements.contains { $0.id == made.id } })
-        #expect(try fetch(CachedMeasurement.self).count == 2)
-    }
-
-    @Test func aMeasurementAddedOfflineGetsItsServerID() async throws {
-        let engine = try await makeEngine()
-        await engine.sync()
-        server.isOffline = true
-        try await engine.addMeasurement(kind: .waist, value: 80, unit: "cm", at: .now)
-        server.isOffline = false
-        await engine.sync()
-        let rows = try fetch(CachedMeasurement.self).filter { $0.kind == "waist" }
-        #expect(rows.count == 2)
-        #expect(rows.allSatisfy { $0.remoteID != nil && $0.syncState == .synced })
-    }
-
     @Test func aChangeTheServerRefusesIsUndoneAndReported() async throws {
         let engine = try await makeEngine()
         await engine.sync()
@@ -202,6 +147,110 @@ struct SyncTests {
         let engine = try await makeEngine()
         await engine.sync()
         try await engine.store.wipe()
+        #expect(try fetch(CachedActivity.self).isEmpty)
+        #expect(try fetch(CachedProfile.self).isEmpty)
+    }
+
+    // MARK: Review fixes
+
+    @Test func aRenameOfAnActivityNotCachedYetIsQueuedAndSent() async throws {
+        let engine = try await makeEngine()  // nothing pulled yet, as when a push wakes the app
+        let activity = try #require(server.withState { $0.activities.first })
+        try await engine.store.renameActivity(activity.id, to: "Hill repeats", onStrava: false)
+        #expect(try await engine.store.pendingCount() == 1)
+
+        await engine.sync(pull: false)
+        #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
+    @Test func aPullShowsARenameQueuedBeforeTheActivityWasCached() async throws {
+        let engine = try await makeEngine()
+        let activity = try #require(server.withState { $0.activities.first })
+        server.isOffline = true
+        try await engine.store.renameActivity(activity.id, to: "Hill repeats", onStrava: false)
+        try await engine.store.applyActivities(server.withState { $0.activities }, complete: true)
+        let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })
+        #expect(cached.displayName == "Hill repeats")
+        #expect(cached.syncState == .pendingUpdate)
+    }
+
+    @Test func anOlderRenamesAnswerDoesntHideANewerOne() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let store = engine.store
+        let activity = try #require(server.withState { $0.activities.first })
+        try await store.renameActivity(activity.id, to: "First", onStrava: false)
+        let first = try #require(try await store.pendingOperations().first)
+        // "First" is on its way when the user renames it again...
+        let answer = try await api.send(API.renameActivity(activity.id, ActivityRename(name: "First", strava: false)))
+        try await store.renameActivity(activity.id, to: "Second", onStrava: false)
+        // ...then the answer for "First" arrives.
+        try await store.complete(first.id, outcome: .renamed(answer))
+        let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })
+        #expect(cached.displayName == "Second")
+        #expect(cached.syncState == .pendingUpdate)
+
+        await engine.sync()
+        #expect(server.withState { $0.activities.first?.localName } == "Second")
+    }
+
+    @Test func aChangeThatKeepsFailingIsGivenUpOnAndPullsStillHappen() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        server.withState {
+            $0.failingRoutes = ["POST activities/": 500]
+            $0.user.fullName = "Ada Lovelace"
+        }
+        try await engine.store.renameActivity(activity.id, to: "Stuck", onStrava: false)
+
+        let first = await engine.sync()
+        #expect(first.pending == 1)
+        #expect(first.outcome != .succeeded)
+        // The pull ran anyway: the new name from the server is cached.
+        #expect(try fetch(CachedProfile.self).first?.fullName == "Ada Lovelace")
+
+        for _ in 1..<SyncEngine.Limits().maxAttempts {
+            await engine.sync(pull: false)
+        }
+        #expect(try await engine.store.pendingCount() == 0)
+        #expect(try fetch(SyncIssue.self).count == 1)
+    }
+
+    @Test func beingOfflineDoesntCountAsAFailedTry() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        server.isOffline = true
+        try await engine.store.deleteDay(try #require(server.withState { $0.days.first?.day }))
+        for _ in 0..<(SyncEngine.Limits().maxAttempts + 2) {
+            await engine.sync(pull: false)
+        }
+        #expect(try await engine.store.pendingCount() == 1)
+        #expect(try fetch(PendingOperation.self).first?.attempts == 0)
+    }
+
+    @Test func callersArrivingDuringASyncShareOneFollowUp() async throws {
+        let engine = try await makeEngine()
+        server.withState { $0.responseDelay = .milliseconds(20) }
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<10 {
+                group.addTask { await engine.sync() }
+            }
+        }
+        let pulls = server.requests.filter { $0 == "GET users/me" }.count
+        #expect(pulls == 2)
+    }
+
+    @Test func cancellingASyncStopsItWritingAfterAWipe() async throws {
+        let engine = try await makeEngine()
+        server.withState { $0.responseDelay = .milliseconds(100) }
+        let syncing = Task { await engine.sync() }
+        try await Task.sleep(for: .milliseconds(150))  // the pull is under way
+        await engine.cancelSyncs()
+        try await engine.store.wipe()
+        let report = await syncing.value
+        #expect(report.outcome == .cancelled)
+        try await Task.sleep(for: .milliseconds(400))
         #expect(try fetch(CachedActivity.self).isEmpty)
         #expect(try fetch(CachedProfile.self).isEmpty)
     }

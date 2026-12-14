@@ -4,7 +4,6 @@ import Foundation
 /// and sent by ``SyncEngine`` when the server can be reached.
 public enum OutboxOperation: Codable, Sendable, Equatable {
     case renameActivity(activityID: UUID, name: String, onStrava: Bool)
-    case createMeasurement(localID: UUID, body: MeasurementCreate)
     case deleteMeasurement(localID: UUID, remoteID: UUID)
     case deleteDay(day: DayKey)
 
@@ -13,7 +12,7 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         switch self {
         case let .renameActivity(id, _, _):
             Self.renameKey(activityID: id)
-        case let .createMeasurement(localID, _), let .deleteMeasurement(localID, _):
+        case let .deleteMeasurement(localID, _):
             Self.measurementKey(localID: localID)
         case let .deleteDay(day):
             "day:\(day.rawValue)"
@@ -34,7 +33,6 @@ public struct QueuedOperation: Sendable, Equatable {
 /// What the server said to a queued operation that worked.
 public enum OperationOutcome: Sendable {
     case renamed(ActivityDTO)
-    case created(localID: UUID, MeasurementDTO)
     case deletedMeasurement(localID: UUID)
     case deletedDay(DayKey)
 }

@@ -92,7 +92,7 @@ predicates can't compare enums.
 server. Suites that make SwiftData stores run `.serialized` (Core Data can crash when
 in-memory stores are set up in parallel). Avoid sleeps; await the engine instead
 (`await engine.sync()` waits for any sync already running). UI elements tests use get an
-`accessibilityIdentifier` (`"login.email"`, `"health.add"`).
+`accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
 
 **Style.** SwiftLint's config is `.swiftlint.yml`; 140 columns. Comments say why, in plain
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows

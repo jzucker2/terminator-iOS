@@ -31,9 +31,11 @@ struct AppConfiguration {
         )
     }
 
-    static func fake(server: FakeTerminatorServer = FakeTerminatorServer()) -> AppConfiguration {
+    static func fake(
+        server: FakeTerminatorServer = FakeTerminatorServer(), credentials: Credentials? = nil
+    ) -> AppConfiguration {
         AppConfiguration(
-            transport: server, credentials: InMemoryCredentialStore(), inMemoryStore: true,
+            transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
             usesHealthKit: false, usesPush: false
         )
     }
@@ -69,7 +71,7 @@ final class AppModel {
     private(set) var engine: SyncEngine?
     /// The server of the current login.
     private(set) var serverURL: URL?
-    @ObservationIgnored private var started = false
+    @ObservationIgnored private var startTask: Task<Void, Never>?
 
     init(configuration: AppConfiguration = .current()) {
         do {
@@ -91,9 +93,19 @@ final class AppModel {
 
     // MARK: Launch
 
+    /// Sets up the engine and reads the saved login. Safe to call from anywhere (a notification
+    /// action or background refresh can arrive during launch): every caller waits for the one
+    /// start to finish.
     func start() async {
-        guard !started else { return }
-        started = true
+        if let startTask {
+            return await startTask.value
+        }
+        let task = Task { await performStart() }
+        startTask = task
+        await task.value
+    }
+
+    private func performStart() async {
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store)
         network.start { [weak self] in
@@ -181,6 +193,8 @@ final class AppModel {
 
     private func endSession(message: String?) async {
         guard phase != .loggedOut else { return }
+        // Stop any sync first: a pull under way would write the old account's data back.
+        await engine?.cancelSyncs()
         try? await engine?.store.wipe()
         await health?.reset()
         lastReport = nil
@@ -225,8 +239,11 @@ final class AppModel {
         isUploadingHealth = true
         defer { isUploadingHealth = false }
         do {
-            lastHealthUpload = try await health.upload()
-            await refresh()  // pull what was stored, so the Health tab shows it
+            let summary = try await health.upload()
+            lastHealthUpload = summary
+            if summary.samples + summary.deleted + summary.days > 0 {
+                await refresh()  // pull what was stored, so the Health tab shows it
+            }
         } catch {
             Log.health.error("Upload failed: \(error.localizedDescription, privacy: .public)")
             lastHealthUpload = HealthUploadSummary(error: error.localizedDescription)
@@ -243,7 +260,7 @@ final class AppModel {
     /// For a background refresh: sync, and send new Health data.
     func backgroundRefresh() async {
         guard FeatureFlag.backgroundRefresh.isEnabled(), await api.currentCredentials != nil else { return }
-        if phase == .launching { await start() }
+        await start()  // may be launching right now: wait for it
         await refresh()
         if let health, health.isConnected {
             await uploadHealth()
@@ -254,10 +271,6 @@ final class AppModel {
 
     func rename(activity id: UUID, to name: String, onStrava: Bool) async throws {
         try await engine?.renameActivity(id, to: name, onStrava: onStrava)
-    }
-
-    func addMeasurement(kind: HealthMeasurementKind, value: Double, unit: String, at date: Date) async throws {
-        try await engine?.addMeasurement(kind: kind, value: value, unit: unit, at: date)
     }
 
     func deleteMeasurement(localID: UUID) async throws {
@@ -307,7 +320,7 @@ final class AppModel {
     /// A notification's action: rename from the text typed into it, or open the activity.
     func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
         guard let activityID = payload.activityID else { return }
-        if phase == .launching { await start() }
+        await start()  // may be launching right now: wait for it
         switch action {
         case PushCategory.renameAction:
             guard FeatureFlag.notificationActions.isEnabled() else { return }

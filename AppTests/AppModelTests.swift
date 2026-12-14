@@ -97,4 +97,48 @@ struct AppModelTests {
         #expect(model.selectedTab == .activities)
         #expect(model.selectedActivityID == id)
     }
+
+    // MARK: Review fixes
+
+    /// A login already saved, as on a launch after logging in before.
+    private static func savedLogin(on server: FakeTerminatorServer) async throws -> Credentials {
+        let client = APIClient(transport: server, credentials: InMemoryCredentialStore())
+        return try await client.logIn(
+            server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+            device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+        )
+    }
+
+    @Test func aNotificationActionDuringLaunchWaitsForIt() async throws {
+        let server = FakeTerminatorServer()
+        let login = try await Self.savedLogin(on: server)
+        let model = AppModel(configuration: .fake(server: server, credentials: login))
+        let activity = try #require(server.withState { $0.activities.first })
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 1, "activity_id": activity.id.uuidString, "rename_on_strava": false
+        ]]))
+
+        // As in a cold launch: didFinishLaunching starts the model, and the action arrives at once.
+        let launching = Task { await model.start() }
+        await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats")
+        await launching.value
+
+        #expect(model.phase == .loggedIn)
+        #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
+    @Test func loggingOutDuringAPullLeavesNothingBehind() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        try await model.engine?.store.wipe()
+        server.withState { $0.responseDelay = .milliseconds(100) }
+        let refreshing = Task { await model.refresh() }
+        try await Task.sleep(for: .milliseconds(150))  // the pull is under way
+        await model.logOut()
+        await refreshing.value
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(model.phase == .loggedOut)
+        #expect(try count(CachedActivity.self) == 0)
+        #expect(try count(CachedProfile.self) == 0)
+    }
 }

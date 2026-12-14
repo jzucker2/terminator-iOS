@@ -17,6 +17,10 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var isOffline = false
         /// Answer every request with this status (for testing server errors).
         public var forcedStatus: Int?
+        /// Answer requests starting with one of these (`"POST activities"`) with its status.
+        public var failingRoutes: [String: Int] = [:]
+        /// Wait this long before answering each request (for testing work that's under way).
+        public var responseDelay: Duration?
         public var tokenCounter = 0
         public var requests: [String] = []
         public var uploads: [HealthUpload] = []
@@ -54,6 +58,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         let method = request.httpMethod ?? "GET"
         let path = url.path().components(separatedBy: "/\(APIClient.apiPrefix)/").last ?? url.path()
         let token = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
+        if let delay = withState({ $0.responseDelay }) {
+            try await Task.sleep(for: delay)
+        }
         let (status, body): (Int, Data?) = try state.withLock { state in
             if state.isOffline {
                 throw APIError.offline("The fake server is offline.")
@@ -61,6 +68,10 @@ public final class FakeTerminatorServer: HTTPTransport {
             state.requests.append("\(method) \(path)")
             if let forced = state.forcedStatus {
                 return (forced, nil)
+            }
+            let line = "\(method) \(path)"
+            if let failing = state.failingRoutes.first(where: { line.hasPrefix($0.key) }) {
+                return (failing.value, nil)
             }
             return try route(method: method, path: path, url: url, body: request.httpBody, token: token, state: &state)
         }

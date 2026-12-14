@@ -76,18 +76,30 @@ network the app opens and shows what it had. Each cached row has a `syncState`: 
 
 A change made in the app is two writes in one save, on `SyncStore`:
 
-1. the cached row changes at once (renamed, added, or marked `pendingDelete`), and
+1. the cached row changes at once (renamed, or marked `pendingDelete`), and
 2. a `PendingOperation` is queued, holding the request to make (`OutboxOperation`, as JSON).
 
 `SyncEngine` sends queued operations **oldest first**, and stops at the first one that fails
 in a way that may pass (offline, a timeout, a `5xx`, a `429`), so changes reach the server in
-the order they were made. The next sync starts there again. Syncs run:
+the order they were made. The next sync starts there again. Being offline doesn't count
+against a change, but one that fails five times otherwise (a `5xx` the server keeps giving for
+it) is given up on and reported, so it can't hold up the rest. A failed send doesn't stop the
+pull after it: a pull never overwrites a change still queued.
+
+One sync runs at a time. Callers that arrive while one runs share a single follow-up sync,
+which pulls if any of them asked to. So a change queued after a sync started is always sent,
+and ten callers at once (each Health observer firing, say) cost two syncs, not ten. Syncs run:
 
 - right after each change (without the caller waiting),
 - when the app comes to the foreground, and on pull to refresh,
 - when the network comes back (`NetworkMonitor`),
 - in a background refresh (`BGAppRefreshTask`, about hourly as iOS allows),
 - after a Health upload, and from a notification's Rename action.
+
+A rename is queued even for an activity that isn't cached yet: a notification's Rename action
+usually arrives before the app has pulled the new activity. The pull that brings it shows the
+queued name. And when a rename's answer arrives after a newer rename was queued, the newer
+name stays on show until it's sent too.
 
 Operations on the same thing are merged: each has an `entityKey`
 (`activity:<id>:rename`, `measurement:<id>`), and a new one replaces any queued for that key,
@@ -98,10 +110,6 @@ so two renames made offline send only the last.
 - **Deleted here, on something the server has:** the row is marked `pendingDelete` (hidden
   by the views' `visible` predicates) and a delete is queued. When the server confirms (a `404`
   counts: it's gone either way), the row is removed.
-- **Deleted here, on something the server never saw** (added offline): the queued create is
-  dropped with the row, and nothing is sent.
-- **Deleted while its create was on the way:** if the server answers the create after the row
-  was deleted, the store queues a delete for the new server id, so it doesn't come back.
 - **Deleted on the server** (or in another app): pulls reconcile. Each pull is the server's
   newest N rows. Any cached row in the range the pull covers that the server didn't send, and
   that has no change queued, is deleted. When the pull was the whole list, every such row is.
@@ -118,7 +126,7 @@ change queued keeps it: the pull doesn't overwrite it until the change is sent.
 
 A `4xx` other than `401`, `408` or `429` won't work on a retry (a `422`, or a `403` for a rename
 on Strava without write permission). The operation is dropped, its change is undone here (the
-rename is reverted by the next pull, a measurement added offline is removed), and a
+rename is reverted by the next pull, a deleted measurement comes back), and a
 `SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
 time the app is opened, not as a notification.
 
@@ -131,7 +139,8 @@ minutes and refresh tokens 14 days; `APIClient` refreshes as needed. If the refr
 app returns to the login screen saying why.
 
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
-keychain, wipes the cache, and forgets the Health anchors. It works offline too: the login is
+keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
+account's data back), wipes the cache, and forgets the Health anchors. It works offline too: the login is
 forgotten either way.
 
 ## Apple Health
