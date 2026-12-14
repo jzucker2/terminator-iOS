@@ -41,6 +41,19 @@ public actor APIClient {
         return login
     }
 
+    /// Logs in as this phone with a QR code's pairing code (`POST /auth/device-pair`), and keeps
+    /// the login. A code works once: a used, wrong or expired one is `401`.
+    @discardableResult
+    public func logIn(pairing: PairingLink, device: DeviceInfo) async throws -> Credentials {
+        let tokens = try await perform(API.devicePair(code: pairing.code, device: device), server: pairing.server, token: nil)
+        let login = Credentials(
+            serverURL: pairing.server, email: nil, accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken, deviceID: tokens.deviceID
+        )
+        try credentials.save(login)
+        return login
+    }
+
     /// Logs this phone out: tells the server (so its tokens stop working and it gets no more
     /// notifications), then forgets the login. Works offline too: the login is forgotten either
     /// way, and the tokens expire on their own.

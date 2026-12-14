@@ -100,6 +100,13 @@ targets:
           Terminator sends your weight, body measurements and daily step totals to your own
           terminator server, to show beside your activities.
         NSHealthUpdateUsageDescription: Terminator doesn't write to Apple Health.
+        # terminator://pair?...: the server's QR code for logging in, opened by the Camera app.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).pair
+            CFBundleURLSchemes:
+              - terminator
+        NSCameraUsageDescription: >-
+          Terminator uses the camera to scan the QR code your terminator server shows for logging in.
         NSLocalNetworkUsageDescription: >-
           Terminator connects to a terminator server on your local network when you point it at one.
         NSAppTransportSecurity:

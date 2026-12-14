@@ -7,6 +7,8 @@ import Synchronization
 public final class FakeTerminatorServer: HTTPTransport {
     public struct State: Sendable {
         public var password = "password"
+        /// Pairing codes shown on the server's Settings › Logins, normalized. Each works once.
+        public var pairingCodes: Set<String> = [FakeTerminatorServer.samplePairingCode]
         public var user: UserDTO
         public var activities: [ActivityDTO]
         public var measurements: [MeasurementDTO]
@@ -114,6 +116,21 @@ public final class FakeTerminatorServer: HTTPTransport {
             let device = DeviceDTO(
                 id: UUID(), name: login.device.name, platform: "ios", appVersion: login.device.appVersion,
                 hasPushToken: login.device.pushToken != nil, pushSandbox: login.device.pushSandbox,
+                createdAt: .now, lastSeenAt: .now, current: true
+            )
+            state.devices.append(device)
+            return (201, try encoder.encode(DeviceTokens(
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+            )))
+        case ("POST", "auth/device-pair"):
+            let pair = try decoder.decode(DevicePairRequest.self, from: body ?? Data())
+            guard let code = PairingLink.normalizedCode(pair.code), state.pairingCodes.remove(code) != nil else {
+                return (401, try encoder.encode(["detail": "That code is wrong, used or expired"]))
+            }
+            let tokens = issueTokens(&state)
+            let device = DeviceDTO(
+                id: UUID(), name: pair.device.name, platform: "ios", appVersion: pair.device.appVersion,
+                hasPushToken: pair.device.pushToken != nil, pushSandbox: pair.device.pushSandbox,
                 createdAt: .now, lastSeenAt: .now, current: true
             )
             state.devices.append(device)
@@ -303,6 +320,9 @@ public final class FakeTerminatorServer: HTTPTransport {
 // MARK: - Sample data
 
 public extension FakeTerminatorServer {
+    /// The code the sample server shows for logging in with a QR code.
+    static let samplePairingCode = "K7Q2-M9XD-4TPA"
+
     static let sampleUserID = UUID(uuidString: "11111111-1111-1111-1111-111111111111") ?? UUID()
 
     /// A user with a few activities, measurements and days, dated relative to `now`.

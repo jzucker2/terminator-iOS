@@ -28,7 +28,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 
 ## Features
 
-- **Log in and out** as a phone "device" on your server. Tokens refresh by themselves and live
+- **Log in and out** as a phone "device" on your server, with your password or the QR code on
+  the server's Settings › Logins (scanned in the app or with the Camera app, or its code typed
+  in). Tokens refresh by themselves and live
   in the keychain. Logging out stops this phone's notifications. Also: log out everywhere,
   delete your account, and point the app at any server (a picker plus any address you type).
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava

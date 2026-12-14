@@ -58,8 +58,10 @@ final class AppModel {
     private(set) var lastReport: SyncReport?
     private(set) var isUploadingHealth = false
     private(set) var lastHealthUpload: HealthUploadSummary?
-    /// Set when the server ended the login, for the login screen to explain.
+    /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
+    /// Something to tell the user wherever they are (a QR code opened while logged in).
+    var notice: String?
     var selectedTab: AppTab = .activities
     var selectedActivityID: UUID?
 
@@ -136,8 +138,47 @@ final class AppModel {
             throw APIError.transport("Enter the server's address, like \(Self.defaultServer).")
         }
         try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
+        await didLogIn(to: url)
+    }
+
+    /// Logs in with a QR code's pairing code (scanned, opened from the Camera app, or typed).
+    func logIn(pairing: PairingLink) async throws {
+        do {
+            try await api.logIn(pairing: pairing, device: deviceInfo())
+        } catch APIError.unauthorized {
+            throw APIError.transport("That code didn't work: it may have been used or run out. Show a new one on the server.")
+        } catch APIError.http(status: 429, _) {
+            throw APIError.transport("Too many wrong codes. Wait a few minutes, then try again.")
+        }
+        await didLogIn(to: pairing.server)
+    }
+
+    /// A `terminator://` link: the server's QR code, opened by the Camera app.
+    func open(_ url: URL) async {
+        let pairing: PairingLink
+        do {
+            pairing = try PairingLink(url: url)
+        } catch {
+            loginMessage = error.localizedDescription
+            return
+        }
+        await start()  // the link may be what launched the app
+        guard phase == .loggedOut else {
+            notice = "You're already logged in. To use this QR code, log out first, then scan it again."
+            return
+        }
+        do {
+            try await logIn(pairing: pairing)
+        } catch {
+            loginMessage = error.localizedDescription
+        }
+    }
+
+    private func didLogIn(to url: URL) async {
         Log.app.info("Logged in to \(url.host() ?? "?", privacy: .public)")
         serverURL = url
+        // The login screen's server field, so it shows this server after a QR code's login too.
+        UserDefaults.standard.set(url.absoluteString, forKey: LoginView.serverKey)
         loginMessage = nil
         phase = .loggedIn
         await refresh()

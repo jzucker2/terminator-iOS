@@ -82,6 +82,8 @@ id.
 | --- | --- |
 | `NSHealthShareUsageDescription` | Shown when asking to read Health |
 | `NSLocalNetworkUsageDescription` | Shown when connecting to a server on your network |
+| `NSCameraUsageDescription` | Shown before scanning the server's QR code for logging in |
+| `CFBundleURLTypes`: `terminator` | The server's QR code link (`terminator://pair?...`), opened by the Camera app |
 | `UIBackgroundModes`: `fetch`, `remote-notification` | Background refresh; notifications that wake the app |
 | `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh` |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | `http` to local servers only |

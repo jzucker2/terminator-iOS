@@ -15,6 +15,9 @@ struct TerminatorApp: App {
             RootView()
                 .environment(appDelegate.model)
                 .modelContainer(appDelegate.model.container)
+                .onOpenURL { url in
+                    Task { await appDelegate.model.open(url) }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

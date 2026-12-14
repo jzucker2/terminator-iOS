@@ -45,8 +45,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 - [ ] **Server-driven feature switches**: today they're on the phone (Settings › Developer).
   The server could send defaults (a `GET /client-config`), so a feature can be turned off for
   everyone without a release.
-- [ ] **Log in with a QR code**: scan the code on the server's Settings page instead of typing
-  a password (`POST /auth/device-pair`, the server's 0.40.0).
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
@@ -104,6 +102,9 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Log in with a QR code** (0.3.0): scan the code on the server's Settings › Logins (in the
+  app, or with the Camera app, which opens its `terminator://pair` link), or type the code shown
+  under it, instead of a password (`POST /auth/device-pair`, the server's 0.40.0).
 - [x] **Pick shoes or a preset from a notification** (0.3.0): for the server's payload version
   2 (its 0.43.0), where a run gets two notifications, its shoes and its name. A Notification
   Content Extension builds the shoes and a workout's name presets from the payload; a run's

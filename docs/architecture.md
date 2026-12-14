@@ -157,6 +157,17 @@ minutes and refresh tokens 14 days; `APIClient` refreshes as needed. If the refr
 (the device was removed, "log out everywhere", a password change), the login is cleared and the
 app returns to the login screen saying why.
 
+Or it logs in with a **QR code** from the server's Settings › Logins, following the server's
+[Logging in with a QR code](https://jzucker2.github.io/terminator/accounts/#logging-in-with-a-qr-code).
+The code holds a link, `terminator://pair?v=1&server=…&code=…`, which the app reads with
+`PairingLink` (refusing a link version it doesn't know, asking for an update). It gets there
+three ways: the Camera app opens the link in the app (it registers the `terminator` scheme; see
+`AppModel.open`), the login screen's scanner (VisionKit's `DataScannerViewController`), or the
+code typed in beside the server's address. The app sends the code with its device to
+`POST /auth/device-pair` and gets the same device tokens as a password login. A code works once,
+for 5 minutes. Opened while logged in, a link changes nothing: the app says to log out first.
+The phone never holds an API key: the server keeps those for machines.
+
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
 account's data back), wipes the cache, and forgets the Health anchors (after stopping an upload

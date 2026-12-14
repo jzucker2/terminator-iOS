@@ -60,6 +60,12 @@ struct DeviceLoginRequest: Encodable, Sendable {
     var device: DeviceInfo
 }
 
+/// `POST /auth/device-pair`: a QR code's pairing code, with this phone.
+struct DevicePairRequest: Codable, Sendable {
+    var code: String
+    var device: DeviceInfo
+}
+
 struct RefreshRequest: Encodable, Sendable {
     var refreshToken: String
 

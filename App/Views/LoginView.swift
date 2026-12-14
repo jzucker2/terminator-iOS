@@ -2,14 +2,19 @@ import SwiftUI
 import TerminatorKit
 
 struct LoginView: View {
+    /// Where the server field is remembered (a QR code's login sets it too).
+    static let serverKey = "serverURL"
+
     @Environment(AppModel.self) private var model
-    @AppStorage("serverURL") private var server = AppModel.defaultServer
+    @AppStorage(LoginView.serverKey) private var server = AppModel.defaultServer
     private let presets = ServerPreset.all()
     @State private var email = ""
     @State private var password = ""
     @State private var isWorking = false
     @State private var error: String?
     @State private var reportingBug = false
+    @State private var scanning = false
+    @State private var typingCode = false
     @FocusState private var focus: Field?
 
     private enum Field { case server, email, password }
@@ -103,6 +108,18 @@ struct LoginView: View {
                     Text("Make an account on the server's web page first.")
                 }
                 Section {
+                    Button("Scan the QR code", systemImage: "qrcode.viewfinder") { scanning = true }
+                        .accessibilityIdentifier("login.scan")
+                    Button("Type the code", systemImage: "keyboard") { typingCode = true }
+                        .accessibilityIdentifier("login.typeCode")
+                } header: {
+                    Text("Or log in with a QR code")
+                } footer: {
+                    Text("On the server, open Settings › Logins › Log in the phone app with a QR code. "
+                        + "The Camera app can scan it too. A code works once, for 5 minutes.")
+                }
+                .disabled(isWorking)
+                Section {
                     // Here too: trouble logging in is one of the likelier things to report. Not
                     // while logging in: a login that works replaces this screen, sheet and all.
                     Button("Report a bug…") { reportingBug = true }
@@ -113,6 +130,14 @@ struct LoginView: View {
             .frame(maxWidth: 560)  // a readable column on iPad and in landscape
             .frame(maxWidth: .infinity)
             .navigationTitle("Terminator")
+            .sheet(isPresented: $scanning) {
+                QRScannerView { pairing in
+                    Task { await logIn(pairing) }
+                }
+            }
+            .sheet(isPresented: $typingCode) {
+                PairingCodeSheet(server: server)
+            }
             .sheet(isPresented: $reportingBug) {
                 BugReportView(login: LoginAttempt(server: server, error: shownMessage))
             }
@@ -129,6 +154,17 @@ struct LoginView: View {
         !isWorking && !email.isEmpty && !password.isEmpty && !server.isEmpty
     }
 
+    private func logIn(_ pairing: PairingLink) async {
+        isWorking = true
+        error = nil
+        defer { isWorking = false }
+        do {
+            try await model.logIn(pairing: pairing)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func logIn() async {
         guard canSubmit else { return }
         isWorking = true
@@ -139,6 +175,76 @@ struct LoginView: View {
             password = ""
         } catch APIError.unauthorized {
             error = "Incorrect email or password."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// The code shown under the server's QR code, typed in when the camera won't do. Logs in to the
+/// server in the login screen's field, which the user can change here.
+struct PairingCodeSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State var server: String
+    @State private var code = ""
+    @State private var isWorking = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("K7Q2-M9XD-4TPA", text: $code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.body.monospaced())
+                        .submitLabel(.go)
+                        .onSubmit { Task { await logIn() } }
+                        .accessibilityIdentifier("pair.code")
+                } header: {
+                    Text("Code")
+                } footer: {
+                    Text("The 12 letters and digits under the QR code.")
+                }
+                Section("Server") {
+                    TextField("Server address", text: $server)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("pair.server")
+                }
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("pair.error")
+                }
+            }
+            .navigationTitle("Type the code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isWorking {
+                        ProgressView()
+                    } else {
+                        Button("Log in") { Task { await logIn() } }
+                            .disabled(PairingLink.normalizedCode(code) == nil)
+                            .accessibilityIdentifier("pair.submit")
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func logIn() async {
+        isWorking = true
+        error = nil
+        defer { isWorking = false }
+        do {
+            try await model.logIn(pairing: try PairingLink(server: server, code: code))
+            dismiss()  // logged in: the login screen goes too
         } catch {
             self.error = error.localizedDescription
         }

@@ -155,6 +155,39 @@ struct AppModelTests {
         #expect(renamed.presetName == "Upper body")
     }
 
+    // MARK: Logging in with a QR code
+
+    private static let pairLink = URL(string:
+        "terminator://pair?v=1&server=http%3A%2F%2Flocalhost%3A8847&code=K7Q2-M9XD-4TPA")!
+
+    @Test func theServersQRCodeLogsIn() async throws {
+        await model.start()
+        await model.open(Self.pairLink)
+        #expect(model.phase == .loggedIn)
+        #expect(model.serverURL?.absoluteString == "http://localhost:8847")
+        #expect(server.requests.contains("POST auth/device-pair"))
+    }
+
+    @Test func aQRCodeOpenedWhileLoggedInChangesNothing() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.open(Self.pairLink)
+        #expect(model.notice != nil)
+        #expect(!server.requests.contains("POST auth/device-pair"))
+        #expect(server.withState { $0.pairingCodes.count } == 1)  // still unused
+    }
+
+    @Test func aUsedCodeOrANewerLinkSaysWhatToDo() async throws {
+        await model.start()
+        server.withState { $0.pairingCodes = [] }  // used already
+        await model.open(Self.pairLink)
+        #expect(model.phase == .loggedOut)
+        #expect(model.loginMessage?.contains("Show a new one") == true)
+
+        await model.open(URL(string: "terminator://pair?v=2&server=http%3A%2F%2Flocalhost%3A8847&code=K7Q2-M9XD-4TPA")!)
+        #expect(model.loginMessage?.contains("Update the app") == true)
+    }
+
     @Test func tappingANotificationOpensTheActivity() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

@@ -41,7 +41,7 @@ final class TerminatorUITests: XCTestCase {
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
     }
 
-    /// Scrolls Settings until the element is on screen: the form loads rows as they appear.
+    /// Scrolls a form until the element is on screen: forms load rows as they appear.
     private func scrollTo(_ element: XCUIElement) {
         for _ in 0..<8 where !element.isHittable {
             app.swipeUp()
@@ -86,8 +86,11 @@ final class TerminatorUITests: XCTestCase {
     }
 
     func testReportABugBeforeLoggingIn() throws {
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        // At the end of the login form, below the QR code's section: scroll to it.
         let report = app.buttons["login.reportBug"]
-        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        scrollTo(report)
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
         report.tap()
         XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["bugReport.share"].exists)
@@ -186,5 +189,20 @@ final class TerminatorUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Delete account"].firstMatch.tap()
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+    }
+
+    func testLogInWithATypedCode() throws {
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        let typeCode = app.buttons["login.typeCode"]
+        scrollTo(typeCode)  // below the password form
+        typeCode.tap()
+
+        let code = app.textFields["pair.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        code.tap()
+        code.typeText("k7q2 m9xd 4tpa")  // as typed: case and spaces don't matter
+        app.buttons["pair.submit"].tap()
+
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
     }
 }

@@ -52,6 +52,10 @@ public enum API {
         )
     }
 
+    static func devicePair(code: String, device: DeviceInfo) -> Endpoint<DeviceTokens> {
+        Endpoint(.post, "auth/device-pair", json: DevicePairRequest(code: code, device: device), requiresAuth: false)
+    }
+
     static func refresh(_ refreshToken: String) -> Endpoint<TokenPair> {
         Endpoint(.post, "auth/refresh", json: RefreshRequest(refreshToken: refreshToken), requiresAuth: false)
     }

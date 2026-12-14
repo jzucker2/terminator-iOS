@@ -2,16 +2,19 @@ import Foundation
 import Security
 import Synchronization
 
-/// A login: which server, and the tokens `POST /auth/device-login` gave for this phone.
+/// A login: which server, and the tokens `POST /auth/device-login` (or `/auth/device-pair`) gave
+/// for this phone.
 public struct Credentials: Codable, Sendable, Equatable {
     public var serverURL: URL
-    public var email: String
+    /// `nil` for a login with a QR code, which doesn't name the account. (Optional, so logins
+    /// saved before still decode.)
+    public var email: String?
     public var accessToken: String
     public var refreshToken: String
     /// The device the server made for this login. Its tokens stop working when it's removed.
     public var deviceID: UUID?
 
-    public init(serverURL: URL, email: String, accessToken: String, refreshToken: String, deviceID: UUID?) {
+    public init(serverURL: URL, email: String?, accessToken: String, refreshToken: String, deviceID: UUID?) {
         self.serverURL = serverURL
         self.email = email
         self.accessToken = accessToken
