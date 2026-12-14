@@ -127,7 +127,9 @@ struct SyncTests {
         let engine = try await makeEngine()
         await engine.sync()
         server.withState { $0.forcedStatus = 503 }
-        try await engine.deleteDay(try #require(server.withState { $0.days.first?.day }))
+        // Queued through the store, not the engine: the engine would also start a sync of its
+        // own, and that one's try would count too.
+        try await engine.store.deleteDay(try #require(server.withState { $0.days.first?.day }))
         let report = await engine.sync(pull: false)
         #expect(report.pending == 1)
         #expect(try fetch(PendingOperation.self).first?.attempts == 1)
