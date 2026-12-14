@@ -125,8 +125,13 @@ then the pull requests merged.
 The version is `MARKETING_VERSION` in [`Config/Base.xcconfig`](Config/Base.xcconfig), with the
 build number `CURRENT_PROJECT_VERSION`. So each pull request bumps them with
 `make bump part=patch` (`minor` for new features, `major` for breaking changes), and CI's
-Version check fails until it does. `make release-notes` shows what the next release's notes
-will say.
+Version check fails until it does: the version and build must be above both the last release's
+and master's. `make release-notes` shows what the next release's notes will say.
+
+Merges close together each get their release, whatever order their runs finish in; the
+workflow's Latest job then marks the highest version latest. In the repo's settings, master's
+branch protection should have "Require branches to be up to date before merging" on, so two
+pull requests can't merge the same version.
 
 ### Tests
 

@@ -4,7 +4,9 @@ SCHEME      := Terminator
 KIT         := Packages/TerminatorKit
 DERIVED     := build/DerivedData
 DESTINATION ?= $(shell scripts/simulator-destination.sh)
-XCODEBUILD  := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED)
+# `=`, not `:=`: worked out only when used, so make bump or secrets-check (and CI's Linux jobs)
+# don't look for a simulator.
+XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED)
 
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap project open build lint lint-fix secrets-check test-kit test-unit test-ui test check bump release-notes clean

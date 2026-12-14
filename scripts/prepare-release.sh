@@ -115,7 +115,6 @@ if [[ -n "$previous" ]]; then
   fi
 fi
 
-
 if $check; then
   echo "$tag (build $build) isn't released yet: merging this releases it."
   exit 0
