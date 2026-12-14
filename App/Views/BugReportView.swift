@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct BugReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// Made from the login screen: the server typed there and its error, for the report.
+    var login: LoginAttempt?
     @State private var summary = ""
     @State private var includeLogs = true
     @State private var report: BugReport?
@@ -78,7 +80,7 @@ struct BugReportView: View {
                 }
             }
             .task {
-                let collected = await model.collectBugReport()
+                let collected = await model.collectBugReport(login: login)
                 logsText = collected.logsText
                 recentLines = collected.recentLogs.map(\.formatted)
                 earlierLines = collected.earlierLogs?.split(separator: "\n").map(String.init) ?? []

@@ -74,6 +74,13 @@ public actor APIClient {
 
     // MARK: Requests
 
+    /// Sends a request that needs no login (`GET /version`) to any server, logged in or not:
+    /// a bug report from the login screen asks the server being logged in to.
+    public func send<Response>(_ endpoint: Endpoint<Response>, to server: URL) async throws -> Response {
+        guard !endpoint.requiresAuth else { throw APIError.notLoggedIn }
+        return try await perform(endpoint, server: server, token: nil)
+    }
+
     public func send<Response>(_ endpoint: Endpoint<Response>) async throws -> Response {
         guard let login = credentials.load() else { throw APIError.notLoggedIn }
         guard endpoint.requiresAuth else {

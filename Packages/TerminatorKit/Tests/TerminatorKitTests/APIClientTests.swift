@@ -38,6 +38,16 @@ struct APIClientTests {
         #expect(try APIClient.makeRequest(API.me(), server: serverURL, token: nil).timeoutInterval == 30)
     }
 
+    @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
+        let api = client  // not logged in
+        let version = try await api.send(API.serverVersion(), to: serverURL)
+        #expect(version.version == "0.41.0")
+        await #expect(throws: APIError.notLoggedIn) {
+            try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
+        }
+        #expect(server.requests == ["GET /version"])
+    }
+
     @Test func refreshesAnExpiredAccessTokenOnceAndRetries() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)

@@ -65,6 +65,15 @@ struct AppModelTests {
         #expect(text.contains("- Changes waiting: 0"))
     }
 
+    @Test func aBugReportFromTheLoginScreenHasTheServerTypedThere() async {
+        await model.start()
+        let login = LoginAttempt(server: "localhost:8847", error: "Incorrect email or password.")
+        let text = await model.collectBugReport(login: login).text(includingLogs: false)
+        #expect(text.contains("- Address: https://localhost:8847 (logging in; not logged in yet)"))
+        #expect(text.contains("- Version: 0.41.0"))  // asked without a login
+        #expect(text.contains("- Login error: Incorrect email or password."))
+    }
+
     @Test func aboutShowsTheServersVersion() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

@@ -103,15 +103,19 @@ struct LoginView: View {
                     Text("Make an account on the server's web page first.")
                 }
                 Section {
-                    // Here too: trouble logging in is one of the likelier things to report.
+                    // Here too: trouble logging in is one of the likelier things to report. Not
+                    // while logging in: a login that works replaces this screen, sheet and all.
                     Button("Report a bug…") { reportingBug = true }
+                        .disabled(isWorking)
                         .accessibilityIdentifier("login.reportBug")
                 }
             }
             .frame(maxWidth: 560)  // a readable column on iPad and in landscape
             .frame(maxWidth: .infinity)
             .navigationTitle("Terminator")
-            .sheet(isPresented: $reportingBug) { BugReportView() }
+            .sheet(isPresented: $reportingBug) {
+                BugReportView(login: LoginAttempt(server: server, error: error))
+            }
         }
     }
 
