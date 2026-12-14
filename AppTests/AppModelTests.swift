@@ -188,6 +188,40 @@ struct AppModelTests {
         #expect(model.loginMessage?.contains("Update the app") == true)
     }
 
+    @Test func aBrokenLinkOpenedWhileLoggedInSaysSo() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.open(URL(string: "terminator://pair?v=1&server=http%3A%2F%2Flocalhost%3A8847&code=nope")!)
+        #expect(model.notice?.contains("12 letters and digits") == true)
+    }
+
+    private static func succeeds(_ body: @MainActor () async throws -> Void) async -> Bool {
+        do {
+            try await body()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    @Test func onlyOneLoginRunsAtATime() async throws {
+        await model.start()
+        server.withState { $0.responseDelay = .milliseconds(200) }  // so the two overlap
+        let pairing = try PairingLink(server: "http://localhost:8847", code: FakeTerminatorServer.samplePairingCode)
+        async let byLink = Self.succeeds { try await model.logIn(pairing: pairing) }
+        async let byPassword = Self.succeeds {
+            try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        }
+        let results = await [byLink, byPassword]
+        #expect(results.filter(\.self).count == 1)  // the other was refused
+        #expect(server.withState { $0.devices.count } == 1)
+        #expect(model.phase == .loggedIn)
+
+        await #expect(throws: APIError.self) {  // and none once logged in
+            try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        }
+    }
+
     @Test func tappingANotificationOpensTheActivity() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

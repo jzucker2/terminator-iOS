@@ -62,6 +62,10 @@ final class AppModel {
     var loginMessage: String?
     /// Something to tell the user wherever they are (a QR code opened while logged in).
     var notice: String?
+    /// A login is under way (a password, a scanned or typed code, or a link from the Camera
+    /// app). The login screen waits while it is, and a second one is refused: two at once would
+    /// leave whichever finished last, and an extra device on the server.
+    private(set) var isLoggingIn = false
     var selectedTab: AppTab = .activities
     var selectedActivityID: UUID?
 
@@ -137,12 +141,23 @@ final class AppModel {
         guard let url = ServerPreset.normalizedURL(server) else {
             throw APIError.transport("Enter the server's address, like \(Self.defaultServer).")
         }
+        try beginLogIn()
+        defer { isLoggingIn = false }
         try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
         await didLogIn(to: url)
     }
 
+    /// Claims the one login that may run, or says why not.
+    private func beginLogIn() throws {
+        guard !isLoggingIn else { throw APIError.transport("Already logging in. Wait for it to finish.") }
+        guard phase == .loggedOut else { throw APIError.transport("You're already logged in.") }
+        isLoggingIn = true
+    }
+
     /// Logs in with a QR code's pairing code (scanned, opened from the Camera app, or typed).
     func logIn(pairing: PairingLink) async throws {
+        try beginLogIn()
+        defer { isLoggingIn = false }
         do {
             try await api.logIn(pairing: pairing, device: deviceInfo())
         } catch APIError.unauthorized {
@@ -155,14 +170,14 @@ final class AppModel {
 
     /// A `terminator://` link: the server's QR code, opened by the Camera app.
     func open(_ url: URL) async {
+        await start()  // the link may be what launched the app
         let pairing: PairingLink
         do {
             pairing = try PairingLink(url: url)
         } catch {
-            loginMessage = error.localizedDescription
+            say(error.localizedDescription)
             return
         }
-        await start()  // the link may be what launched the app
         guard phase == .loggedOut else {
             notice = "You're already logged in. To use this QR code, log out first, then scan it again."
             return
@@ -170,7 +185,16 @@ final class AppModel {
         do {
             try await logIn(pairing: pairing)
         } catch {
-            loginMessage = error.localizedDescription
+            say(error.localizedDescription)
+        }
+    }
+
+    /// On the login screen when it's showing; otherwise as a notice, wherever the user is.
+    private func say(_ message: String) {
+        if phase == .loggedOut {
+            loginMessage = message
+        } else {
+            notice = message
         }
     }
 

@@ -94,7 +94,7 @@ struct LoginView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            if isWorking {
+                            if busy {
                                 ProgressView()
                             } else {
                                 Text("Log in").bold()
@@ -118,12 +118,12 @@ struct LoginView: View {
                     Text("On the server, open Settings › Logins › Log in the phone app with a QR code. "
                         + "The Camera app can scan it too. A code works once, for 5 minutes.")
                 }
-                .disabled(isWorking)
+                .disabled(busy)
                 Section {
                     // Here too: trouble logging in is one of the likelier things to report. Not
                     // while logging in: a login that works replaces this screen, sheet and all.
                     Button("Report a bug…") { reportingBug = true }
-                        .disabled(isWorking)
+                        .disabled(busy)
                         .accessibilityIdentifier("login.reportBug")
                 }
             }
@@ -144,6 +144,11 @@ struct LoginView: View {
         }
     }
 
+    /// Logging in from here, or from a link the Camera app opened: either way, wait.
+    private var busy: Bool {
+        isWorking || model.isLoggingIn
+    }
+
     /// What the screen says went wrong: this login's error, or why the last session ended.
     /// A bug report from here carries the same.
     private var shownMessage: String? {
@@ -151,7 +156,7 @@ struct LoginView: View {
     }
 
     private var canSubmit: Bool {
-        !isWorking && !email.isEmpty && !password.isEmpty && !server.isEmpty
+        !busy && !email.isEmpty && !password.isEmpty && !server.isEmpty
     }
 
     private func logIn(_ pairing: PairingLink) async {
@@ -225,7 +230,7 @@ struct PairingCodeSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isWorking {
+                    if isWorking || model.isLoggingIn {
                         ProgressView()
                     } else {
                         Button("Log in") { Task { await logIn() } }

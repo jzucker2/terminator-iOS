@@ -32,6 +32,15 @@ struct PairingTests {
         }
     }
 
+    @Test("A missing or garbled version is a broken link, not a newer server", arguments: [
+        "terminator://pair?server=https%3A%2F%2Fterminator.example.com&code=K7Q2-M9XD-4TPA",
+        "terminator://pair?v=one&server=https%3A%2F%2Fterminator.example.com&code=K7Q2-M9XD-4TPA",
+        "terminator://pair?v=0&server=https%3A%2F%2Fterminator.example.com&code=K7Q2-M9XD-4TPA"
+    ])
+    func refusesBrokenVersions(text: String) {
+        #expect(throws: PairingLinkError.notALoginCode) { try link(text) }
+    }
+
     @Test func refusesOtherLinksAndBadAddresses() {
         #expect(throws: PairingLinkError.notALoginCode) { try link("https://terminator.example.com/pair?v=1") }
         #expect(throws: PairingLinkError.badServer) {

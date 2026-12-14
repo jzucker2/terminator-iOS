@@ -21,9 +21,10 @@ public struct PairingLink: Sendable, Equatable {
             throw .notALoginCode
         }
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-        guard let version = value("v").flatMap(Int.init), version == Self.supportedVersion else {
-            throw .newerVersion
-        }
+        // Only a version above this app's means a newer server; a missing or garbled one is a
+        // broken link.
+        guard let version = value("v").flatMap(Int.init), version >= 1 else { throw .notALoginCode }
+        guard version <= Self.supportedVersion else { throw .newerVersion }
         guard let server = value("server") else { throw .badServer }
         try self.init(server: server, code: value("code") ?? "")
     }
