@@ -154,4 +154,25 @@ extension SyncTests {
         try await store.renameActivity(activity.id, to: "Second", onStrava: false)  // replaces it
         #expect(try await store.beginSending(read.id) == false)
     }
+
+    @Test func anEditAfterAnInterruptedSendKeepsEveryEarlierChange() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let store = engine.store
+        let activity = try #require(server.withState { $0.activities.first })
+        try await store.editActivity(activity.id, ActivityEdit(sportType: "TrailRun"))
+        let first = try #require(try await store.pendingOperations().first)
+        #expect(try await store.beginSending(first.id))
+        try await store.editActivity(activity.id, ActivityEdit(commute: true))  // queued beside it
+        // The send fails in a way that may pass, so the first stays queued too.
+        try await store.recordAttempt(first.id, error: "The server answered 503.")
+        await store.endSending()
+        #expect(try await store.pendingCount() == 2)
+
+        try await store.editActivity(activity.id, ActivityEdit(trainer: true))
+        let queued = try await store.pendingOperations()
+        #expect(queued.map(\.operation) == [.editActivity(
+            activityID: activity.id, edit: ActivityEdit(sportType: "TrailRun", commute: true, trainer: true)
+        )])
+    }
 }

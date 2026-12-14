@@ -139,13 +139,18 @@ public actor SyncStore {
     public func editActivity(_ id: UUID, _ edit: ActivityEdit) throws {
         guard !edit.isEmpty else { return }
         let key = OutboxOperation.editKey(activityID: id)
-        var merged = edit
-        for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key }))
-        where row.id != sending {
+        // Every queued edit it replaces (all but the one being sent), oldest first, then this
+        // one: there can be two, when one that was being sent stayed queued beside a later one.
+        let descriptor = FetchDescriptor<PendingOperation>(
+            predicate: #Predicate { $0.entityKey == key }, sortBy: [SortDescriptor(\.createdAt)]
+        )
+        var merged = ActivityEdit()
+        for row in try modelContext.fetch(descriptor) where row.id != sending {
             if case let .editActivity(_, earlier) = row.operation {
-                merged = earlier.merged(with: edit)
+                merged = merged.merged(with: earlier)
             }
         }
+        merged = merged.merged(with: edit)
         let target = id
         if let row = try modelContext.fetch(
             FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
