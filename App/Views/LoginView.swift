@@ -75,7 +75,7 @@ struct LoginView: View {
                         .accessibilityIdentifier("login.password")
                 }
 
-                if let message = error ?? model.loginMessage {
+                if let message = shownMessage {
                     Section {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
@@ -114,9 +114,15 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
             .navigationTitle("Terminator")
             .sheet(isPresented: $reportingBug) {
-                BugReportView(login: LoginAttempt(server: server, error: error))
+                BugReportView(login: LoginAttempt(server: server, error: shownMessage))
             }
         }
+    }
+
+    /// What the screen says went wrong: this login's error, or why the last session ended.
+    /// A bug report from here carries the same.
+    private var shownMessage: String? {
+        error ?? model.loginMessage
     }
 
     private var canSubmit: Bool {

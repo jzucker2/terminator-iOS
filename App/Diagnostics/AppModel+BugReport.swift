@@ -75,7 +75,7 @@ extension AppModel {
         let reachable = serverURL != nil || attempted != nil
         rows.append(BugReport.Row("Version", version ?? (reachable ? "couldn't reach it" : "not logged in")))
         if let error = login?.error {
-            rows.append(BugReport.Row("Login error", Redaction.hideDetails(error)))
+            rows.append(BugReport.Row("Login screen says", Redaction.hideDetails(error)))
         }
         return rows
     }
@@ -116,5 +116,6 @@ extension AppModel {
 /// What the login screen shows, for a bug report made from it.
 struct LoginAttempt: Equatable {
     var server: String
+    /// The message the screen shows: the login's error, or why the last session ended.
     var error: String?
 }
