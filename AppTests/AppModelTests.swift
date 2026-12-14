@@ -37,6 +37,49 @@ struct AppModelTests {
         #expect(server.requests.last == "DELETE devices/current")
     }
 
+    @Test func aBugReportHasTheFactsAndThisLaunchsLogs() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        server.isOffline = true
+        try await model.rename(activity: activity.id, to: "Somewhere private", onStrava: false)
+        Log.app.notice("bug report test marker")
+
+        let report = await model.collectBugReport()
+        let text = report.text(includingLogs: true)
+        #expect(text.contains("- Version: \(AppInfo.version) (\(AppInfo.build))"))
+        #expect(text.contains("- Address: http://localhost:8847"))
+        #expect(text.contains("- Version: couldn't reach it"))  // the server is offline
+        #expect(text.contains("- Changes waiting: 1"))
+        #expect(text.contains("- Waiting 1: rename an activity"))
+        #expect(!text.contains("Somewhere private"))
+        #expect(!text.contains("ada@example.com"))
+        #expect(report.logs.contains { $0.message == "bug report test marker" && $0.category == "app" })
+    }
+
+    @Test func aBugReportCanBeMadeLoggedOut() async {
+        await model.start()
+        let text = await model.collectBugReport().text(includingLogs: false)
+        #expect(text.contains("- Address: not logged in"))
+        #expect(text.contains("- Version: not logged in"))
+        #expect(text.contains("- Changes waiting: 0"))
+    }
+
+    @Test func aBugReportFromTheLoginScreenHasTheServerTypedThere() async {
+        await model.start()
+        let login = LoginAttempt(server: "localhost:8847", error: "Incorrect email or password.")
+        let text = await model.collectBugReport(login: login).text(includingLogs: false)
+        #expect(text.contains("- Address: https://localhost:8847 (logging in; not logged in yet)"))
+        #expect(text.contains("- Version: 0.41.0"))  // asked without a login
+        #expect(text.contains("- Login screen says: Incorrect email or password."))
+    }
+
+    @Test func aboutShowsTheServersVersion() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        #expect(await model.serverVersion() == "0.41.0")
+    }
+
     @Test func aWrongPasswordStaysLoggedOut() async {
         await model.start()
         await #expect(throws: APIError.unauthorized) {

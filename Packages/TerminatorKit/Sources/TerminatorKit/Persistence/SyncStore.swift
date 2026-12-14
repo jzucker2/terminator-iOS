@@ -190,6 +190,23 @@ public actor SyncStore {
         }
     }
 
+    /// The changes waiting, oldest first, for a bug report: what kind each is, its tries and
+    /// its last error. Not what they change (names, ids), which the report doesn't need.
+    public func outboxDiagnostics() throws -> [String] {
+        let descriptor = FetchDescriptor<PendingOperation>(sortBy: [SortDescriptor(\.createdAt)])
+        return try modelContext.fetch(descriptor).map { row in
+            let kind = switch row.operation {
+            case .renameActivity: "rename an activity"
+            case .deleteMeasurement: "delete a measurement"
+            case .deleteDay: "delete a day's totals"
+            case nil: "unreadable"
+            }
+            var line = "\(kind), queued \(row.createdAt.formatted(.iso8601)), \(row.attempts) failed tries"
+            if let error = row.lastError { line += ", last error: \(Redaction.hideDetails(error))" }
+            return line
+        }
+    }
+
     public func pendingCount() throws -> Int {
         try modelContext.fetchCount(FetchDescriptor<PendingOperation>())
     }
@@ -272,6 +289,13 @@ public actor SyncStore {
             row.lastError = error
             try modelContext.save()
         }
+    }
+
+    /// What the sync problems say, newest first, for a bug report: as Settings › Sync shows
+    /// them, but without what each change was about (a name, a day; ``Redaction/hideDetails(_:)``).
+    public func issueMessages() throws -> [String] {
+        let descriptor = FetchDescriptor<SyncIssue>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        return try modelContext.fetch(descriptor).map { Redaction.hideDetails($0.message) }
     }
 
     public func dismissIssues() throws {

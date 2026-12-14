@@ -39,6 +39,58 @@ final class TerminatorUITests: XCTestCase {
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
     }
 
+    /// Scrolls Settings until the element is on screen: the form loads rows as they appear.
+    private func scrollTo(_ element: XCUIElement) {
+        for _ in 0..<8 where !element.isHittable {
+            app.swipeUp()
+        }
+    }
+
+    func testAboutShowsTheVersions() throws {
+        logIn()
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let about = app.buttons["settings.about"]
+        scrollTo(about)
+        about.tap()
+        // The fake server's version. A form row reads as one element, its label and value together.
+        let version = app.descendants(matching: .any).matching(identifier: "about.serverVersion").firstMatch
+        XCTAssertTrue(version.waitForExistence(timeout: 10))
+        let shown = NSPredicate { _, _ in
+            version.label.contains("0.41.0") || (version.value as? String)?.contains("0.41.0") == true
+                || version.staticTexts["0.41.0"].exists
+        }
+        expectation(for: shown, evaluatedWith: nil)
+        waitForExpectations(timeout: 10)
+    }
+
+    func testReportABug() throws {
+        logIn()
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let report = app.buttons["settings.reportBug"]
+        scrollTo(report)
+        report.tap()
+
+        let summary = app.textViews["bugReport.summary"].exists
+            ? app.textViews["bugReport.summary"] : app.textFields["bugReport.summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        summary.tap()
+        summary.typeText("The list didn't refresh.")
+        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["bugReport.share"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+    }
+
+    func testReportABugBeforeLoggingIn() throws {
+        let report = app.buttons["login.reportBug"]
+        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        report.tap()
+        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["bugReport.share"].exists)
+    }
+
     func testAWrongPasswordSaysSo() throws {
         logIn(password: "wrong")
         XCTAssertTrue(app.staticTexts["login.error"].waitForExistence(timeout: 10)

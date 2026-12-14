@@ -61,7 +61,11 @@ priority; **Done** is newest release first, each with the release it shipped in.
 ### Metrics and logs
 
 - [ ] **MetricKit**: Apple's daily reports of crashes, hangs, launch time, battery and disk
-  use, from real phones, at no cost to the app. Collect them and send them with the rest.
+  use, from real phones, at no cost to the app. Collect them and send them with the rest, and
+  put the latest crash in bug reports (today a crash is covered only by the logs saved when the
+  app last went to the background).
+- [ ] **Send bug reports to the server** (a `POST /api/v1/bug-reports` for admins to read),
+  beside sharing them, once the server has somewhere to keep them.
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
   (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
   sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
@@ -104,6 +108,11 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **About and Report a bug** (0.2.0): Settings › About shows the app's version, build and
+  git commit, the server's version (`GET /version`), and links to the release notes, roadmap and
+  code. Report a bug (in Settings, and on the login screen) collects what you write, the
+  versions, the sync state, settings and the logs of this launch and the one before, shows it
+  all, and shares it as a text file.
 - [x] **Releases and repo safety** (0.1.0): a GitHub release with notes from every merge to
   `master` (`make bump`), secret scanning (gitleaks, before each commit and in CI), and git
   hooks that refuse commits and pushes to `master`.

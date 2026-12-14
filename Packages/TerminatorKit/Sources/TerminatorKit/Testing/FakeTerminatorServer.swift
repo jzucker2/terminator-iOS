@@ -21,6 +21,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var failingRoutes: [String: Int] = [:]
         /// Wait this long before answering each request (for testing work that's under way).
         public var responseDelay: Duration?
+        /// What `GET /version` answers.
+        public var serverVersion = "0.41.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -96,6 +98,8 @@ public final class FakeTerminatorServer: HTTPTransport {
     ) throws -> (Int, Data?) {
         let route = path.split(separator: "/").joined(separator: "/")
         switch (method, route) {
+        case ("GET", "version"):
+            return (200, try encoder.encode(ServerVersion(version: state.serverVersion)))
         case ("POST", "auth/device-login"):
             let login = try decoder.decode(LoginBody.self, from: body ?? Data())
             guard login.password == state.password else {

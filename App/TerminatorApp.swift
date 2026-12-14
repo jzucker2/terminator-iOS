@@ -22,6 +22,7 @@ struct TerminatorApp: App {
                 Task { await appDelegate.model.refresh() }
             case .background:
                 scheduleRefresh()
+                LogArchive.saveInBackground()  // for the next bug report
             default:
                 break
             }

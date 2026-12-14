@@ -41,6 +41,24 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: Terminator
+        # The "Stamp the git commit" phase runs git on the repo, which the script sandbox
+        # doesn't allow.
+        ENABLE_USER_SCRIPT_SANDBOXING: false
+    postBuildScripts:
+      - name: Stamp the git commit
+        # Writes the commit into the built Info.plist, for About and bug reports, with "+" when
+        # the build has changes not committed (new files included). After the plist is made and
+        # before signing. Runs every build.
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          commit=$(git -C "$SRCROOT" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)
+          # Changed and new files alike (git-ignored ones, like build output, don't count).
+          if [ "$commit" != unknown ] && [ -n "$(git -C "$SRCROOT" status --porcelain 2>/dev/null)" ]; then
+            commit="$commit+"
+          fi
+          /usr/libexec/PlistBuddy -c "Set :TerminatorCommit $commit" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
     entitlements:
       path: App/Terminator.entitlements
       properties:
@@ -82,6 +100,8 @@ targets:
           # must be https.
           NSAllowsLocalNetworking: true
         TerminatorServers: $(TERMINATOR_SERVERS)
+        # Replaced with the git commit by the "Stamp the git commit" build phase, for About.
+        TerminatorCommit: unknown
 
   TerminatorTests:
     type: bundle.unit-test

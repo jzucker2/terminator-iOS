@@ -74,6 +74,13 @@ public actor APIClient {
 
     // MARK: Requests
 
+    /// Sends a request that needs no login (`GET /version`) to any server, logged in or not:
+    /// a bug report from the login screen asks the server being logged in to.
+    public func send<Response>(_ endpoint: Endpoint<Response>, to server: URL) async throws -> Response {
+        guard !endpoint.requiresAuth else { throw APIError.notLoggedIn }
+        return try await perform(endpoint, server: server, token: nil)
+    }
+
     public func send<Response>(_ endpoint: Endpoint<Response>) async throws -> Response {
         guard let login = credentials.load() else { throw APIError.notLoggedIn }
         guard endpoint.requiresAuth else {
@@ -155,7 +162,8 @@ public actor APIClient {
     }
 
     static func makeRequest<Response>(_ endpoint: Endpoint<Response>, server: URL, token: String?) throws -> URLRequest {
-        let url = server.appending(path: apiPrefix).appending(path: endpoint.path)
+        let base = endpoint.outsideAPI ? server : server.appending(path: apiPrefix)
+        let url = base.appending(path: endpoint.path)
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw APIError.transport("Bad server address: \(server)")
         }
@@ -165,7 +173,7 @@ public actor APIClient {
         guard let finalURL = components.url else { throw APIError.transport("Bad address: \(url)") }
         var request = URLRequest(url: finalURL)
         request.httpMethod = endpoint.method.rawValue
-        request.timeoutInterval = 30
+        request.timeoutInterval = endpoint.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body = endpoint.body {
             request.httpBody = body

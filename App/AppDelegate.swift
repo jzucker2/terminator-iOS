@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             UNUserNotificationCenter.current().delegate = self
             PushRegistrar.registerCategories()
         }
+        Task { await LogArchive.shared.startLaunch() }
         Task { await model.start() }
         return true
     }

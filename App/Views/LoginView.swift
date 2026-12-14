@@ -9,6 +9,7 @@ struct LoginView: View {
     @State private var password = ""
     @State private var isWorking = false
     @State private var error: String?
+    @State private var reportingBug = false
     @FocusState private var focus: Field?
 
     private enum Field { case server, email, password }
@@ -74,7 +75,7 @@ struct LoginView: View {
                         .accessibilityIdentifier("login.password")
                 }
 
-                if let message = error ?? model.loginMessage {
+                if let message = shownMessage {
                     Section {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
@@ -101,11 +102,27 @@ struct LoginView: View {
                 } footer: {
                     Text("Make an account on the server's web page first.")
                 }
+                Section {
+                    // Here too: trouble logging in is one of the likelier things to report. Not
+                    // while logging in: a login that works replaces this screen, sheet and all.
+                    Button("Report a bug…") { reportingBug = true }
+                        .disabled(isWorking)
+                        .accessibilityIdentifier("login.reportBug")
+                }
             }
             .frame(maxWidth: 560)  // a readable column on iPad and in landscape
             .frame(maxWidth: .infinity)
             .navigationTitle("Terminator")
+            .sheet(isPresented: $reportingBug) {
+                BugReportView(login: LoginAttempt(server: server, error: shownMessage))
+            }
         }
+    }
+
+    /// What the screen says went wrong: this login's error, or why the last session ended.
+    /// A bug report from here carries the same.
+    private var shownMessage: String? {
+        error ?? model.loginMessage
     }
 
     private var canSubmit: Bool {

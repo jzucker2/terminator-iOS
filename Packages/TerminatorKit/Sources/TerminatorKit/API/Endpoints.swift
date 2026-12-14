@@ -12,21 +12,27 @@ public struct EmptyResponse: Codable, Sendable, Equatable {
 /// One API call: where it goes, what it sends, and what it answers with.
 public struct Endpoint<Response: Decodable & Sendable>: Sendable {
     public var method: HTTPMethod
-    /// Relative to `<server>/api/v1/`.
+    /// Relative to `<server>/api/v1/`, or to `<server>/` when `outsideAPI`.
     public var path: String
     public var query: [URLQueryItem]
     public var body: Data?
     public var requiresAuth: Bool
+    /// The server's few routes outside the versioned API (`/version`, `/health/live`).
+    public var outsideAPI: Bool
+    /// How long to wait for an answer, in seconds.
+    public var timeout: TimeInterval
 
     public init(
         _ method: HTTPMethod, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
-        requiresAuth: Bool = true
+        requiresAuth: Bool = true, outsideAPI: Bool = false, timeout: TimeInterval = 30
     ) {
         self.method = method
         self.path = path
         self.query = query
         self.body = body
         self.requiresAuth = requiresAuth
+        self.outsideAPI = outsideAPI
+        self.timeout = timeout
     }
 
     init(_ method: HTTPMethod, _ path: String, json: some Encodable, requiresAuth: Bool = true) {
@@ -57,6 +63,12 @@ public enum API {
     /// Deletes the account and everything of the user's, for good. Asks for the password again.
     public static func deleteAccount(password: String) -> Endpoint<EmptyResponse> {
         Endpoint(.delete, "users/me", json: ["password": password])
+    }
+
+    /// `GET /version` (outside `/api/v1`, no login needed): the server's version, for About and
+    /// bug reports. A short timeout: a server that doesn't answer shouldn't hold either up.
+    public static func serverVersion() -> Endpoint<ServerVersion> {
+        Endpoint(.get, "version", requiresAuth: false, outsideAPI: true, timeout: 5)
     }
 
     public static func me() -> Endpoint<UserDTO> {

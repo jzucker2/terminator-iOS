@@ -1,0 +1,121 @@
+import Foundation
+import TerminatorKit
+import UserNotifications
+
+extension AppModel {
+    /// The server's version (`GET /version`), or nil if it can't be reached. With `server`,
+    /// that server's (one being logged in to); otherwise the login's.
+    func serverVersion(at server: URL? = nil) async -> String? {
+        if let server {
+            return try? await api.send(API.serverVersion(), to: server).version
+        }
+        return try? await api.send(API.serverVersion()).version
+    }
+
+    /// Everything a bug report carries but what the user writes. Nothing here is a secret or
+    /// health data: versions, the server's address, counts, states, and the app's logs.
+    ///
+    /// From the login screen, `login` is what it shows: the server typed in (asked for its
+    /// version) and the last error.
+    func collectBugReport(login: LoginAttempt? = nil) async -> BugReport {
+        let store = engine?.store
+        let attempted = serverURL == nil ? login.flatMap { ServerPreset.normalizedURL($0.server) } : nil
+        // Asked first and awaited last, so its wait (at most a few seconds) overlaps the rest.
+        async let askedVersion = serverVersion(at: attempted)
+        let outbox = (try? await store?.outboxDiagnostics()) ?? []
+        let issues = (try? await store?.issueMessages()) ?? []
+        let logs = await LogArchive.shared.currentLines()
+        let earlier = await LogArchive.shared.earlierLaunch()
+        let serverVersion = await askedVersion
+
+        var sync = [
+            BugReport.Row("Network", isOffline ? "offline" : "online"),
+            BugReport.Row("Last sync", lastReport.map(Self.describe) ?? "none yet"),
+            BugReport.Row("Changes waiting", "\(outbox.count)")
+        ]
+        sync += outbox.enumerated().map { BugReport.Row("Waiting \($0.offset + 1)", $0.element) }
+        sync += issues.map { BugReport.Row("Problem", $0) }
+
+        return BugReport(
+            sections: [
+                BugReport.Section("App", [
+                    BugReport.Row("Version", "\(AppInfo.version) (\(AppInfo.build))"),
+                    BugReport.Row("Commit", AppInfo.commit),
+                    BugReport.Row("Build", AppInfo.configuration)
+                ]),
+                BugReport.Section("Phone", [
+                    BugReport.Row("System", AppInfo.system),
+                    BugReport.Row("Model", AppInfo.deviceModel),
+                    BugReport.Row("Language and region", Locale.current.identifier),
+                    BugReport.Row("Time zone", TimeZone.current.identifier)
+                ]),
+                BugReport.Section("Server", serverRows(attempted: attempted, login: login, version: serverVersion)),
+                BugReport.Section("Sync", sync),
+                BugReport.Section("Apple Health", healthRows()),
+                BugReport.Section("Notifications", await notificationRows()),
+                BugReport.Section("Feature switches", FeatureFlag.allCases.map {
+                    BugReport.Row($0.title, $0.isEnabled() ? "on" : "off")
+                })
+            ],
+            logs: logs,
+            earlierLogs: earlier
+        )
+    }
+
+    private func serverRows(attempted: URL?, login: LoginAttempt?, version: String?) -> [BugReport.Row] {
+        var rows: [BugReport.Row] = []
+        if let serverURL {
+            rows.append(BugReport.Row("Address", serverURL.absoluteString))
+        } else if let attempted {
+            rows.append(BugReport.Row("Address", "\(attempted.absoluteString) (logging in; not logged in yet)"))
+        } else {
+            let typed = login?.server ?? ""
+            rows.append(BugReport.Row("Address", typed.isEmpty ? "not logged in" : "“\(typed)” (not a server address)"))
+        }
+        let reachable = serverURL != nil || attempted != nil
+        rows.append(BugReport.Row("Version", version ?? (reachable ? "couldn't reach it" : "not logged in")))
+        if let error = login?.error {
+            rows.append(BugReport.Row("Login screen says", Redaction.hideDetails(error)))
+        }
+        return rows
+    }
+
+    private static func describe(_ report: SyncReport) -> String {
+        "\(report.outcome), sent \(report.sent), \(report.pending) waiting, at \(report.finishedAt.formatted(.iso8601))"
+    }
+
+    private func healthRows() -> [BugReport.Row] {
+        guard let health else { return [BugReport.Row("Apple Health", "not available")] }
+        var rows = [BugReport.Row("Connected", health.isConnected ? "yes" : "no")]
+        if let upload = lastHealthUpload {
+            let counts = "\(upload.samples) samples, \(upload.days) days, \(upload.deleted) deleted, \(upload.refused) refused"
+            let result = upload.error ?? counts
+            rows.append(BugReport.Row("Last upload", "\(result), at \(upload.finishedAt.formatted(.iso8601))"))
+        }
+        return rows
+    }
+
+    private func notificationRows() async -> [BugReport.Row] {
+        guard usesPush else { return [BugReport.Row("Notifications", "not used (testing)")] }
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let permission = switch status {
+        case .authorized: "allowed"
+        case .denied: "denied"
+        case .notDetermined: "not asked yet"
+        case .provisional: "provisional"
+        case .ephemeral: "ephemeral"
+        @unknown default: "unknown"
+        }
+        return [
+            BugReport.Row("Permission", permission),
+            BugReport.Row("Push token", PushRegistrar.lastToken == nil ? "none" : "registered")
+        ]
+    }
+}
+
+/// What the login screen shows, for a bug report made from it.
+struct LoginAttempt: Equatable {
+    var server: String
+    /// The message the screen shows: the login's error, or why the last session ended.
+    var error: String?
+}
