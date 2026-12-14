@@ -39,6 +39,33 @@ struct APIClientTests {
         #expect(credentials.load()?.accessToken == server.withState { $0.validAccessToken })
     }
 
+    @Test func aRefreshFinishingAfterLogOutDoesntBringTheLoginBack() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.expireAccessToken()
+        server.withState { $0.responseDelay = .milliseconds(100) }
+        let request = Task { try await api.send(API.me()) }
+        try await Task.sleep(for: .milliseconds(150))  // the refresh is out
+        credentials.clear()  // as logging out does, without waiting for the server
+        _ = try? await request.value
+        #expect(credentials.load() == nil)
+    }
+
+    @Test func aRefreshFinishingAfterANewLoginKeepsTheNewOne() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.expireAccessToken()
+        server.withState { $0.responseDelay = .milliseconds(100) }
+        let request = Task { try await api.send(API.me()) }
+        try await Task.sleep(for: .milliseconds(150))
+        let newer = Credentials(
+            serverURL: serverURL, email: "grace@example.com", accessToken: "new-access", refreshToken: "new-refresh", deviceID: nil
+        )
+        try credentials.save(newer)
+        _ = try? await request.value
+        #expect(credentials.load() == newer)
+    }
+
     @Test func aRefusedRefreshLogsOutAndSaysSo() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)

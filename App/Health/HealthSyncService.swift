@@ -189,7 +189,15 @@ actor HealthSyncService {
                 if kind == .steps { daysWithSteps.insert(day) }
             }
         }
-        let running = try await runningSteps(from: start, to: end, calendar: calendar)
+        // Running steps are extra: if they can't be read, send the rest without them, rather
+        // than zeros (which would be wrong) or nothing at all.
+        let running: [DayKey: Double]
+        do {
+            running = try await runningSteps(from: start, to: end, calendar: calendar)
+        } catch {
+            Log.health.error("Couldn't read running workouts: \(error.localizedDescription, privacy: .public)")
+            return totals
+        }
         for day in daysWithSteps {
             // 0 on days without a run, so the server can work out walking steps for them.
             totals.append(DailyTotalUpload(type: DailyTotalKind.runningSteps.rawValue, date: day,
@@ -200,7 +208,7 @@ actor HealthSyncService {
 
     private func runningSteps(from start: Date, to end: Date, calendar: Calendar) async throws -> [DayKey: Double] {
         let runs = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            HKQuery.predicateForWorkoutActivities(workoutActivityType: .running),
+            HKQuery.predicateForWorkouts(with: .running),  // workouts, not their activities
             HKQuery.predicateForSamples(withStart: start, end: end)
         ])
         let workouts = try await HKSampleQueryDescriptor(predicates: [.workout(runs)], sortDescriptors: [])

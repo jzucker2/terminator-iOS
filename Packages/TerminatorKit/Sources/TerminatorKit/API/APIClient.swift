@@ -109,7 +109,13 @@ public actor APIClient {
                 expire()
                 throw APIError.unauthorized
             }
-            var updated = stale
+            // The login may have changed while the refresh was out (logged out, or logged in
+            // again): saving now would bring the old one back. Checked and saved in one step on
+            // this actor.
+            guard let current = credentials.load(), current.refreshToken == stale.refreshToken else {
+                throw APIError.notLoggedIn
+            }
+            var updated = current
             updated.accessToken = tokens.accessToken
             updated.refreshToken = tokens.refreshToken
             try credentials.save(updated)
