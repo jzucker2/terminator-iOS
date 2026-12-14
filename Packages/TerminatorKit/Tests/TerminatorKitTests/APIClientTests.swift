@@ -34,6 +34,8 @@ struct APIClientTests {
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(request.timeoutInterval == 5)  // About and bug reports don't wait long for it
+        #expect(try APIClient.makeRequest(API.me(), server: serverURL, token: nil).timeoutInterval == 30)
     }
 
     @Test func refreshesAnExpiredAccessTokenOnceAndRetries() async throws {

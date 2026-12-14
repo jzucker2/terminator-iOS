@@ -51,6 +51,20 @@ public struct BugReport: Sendable {
 
     /// The report as shared. Without logs when `includingLogs` is off.
     public func text(includingLogs: Bool) -> String {
+        var out = factsText
+        guard includingLogs else { return out + "\n(Logs not included.)\n" }
+        out += "\n## Logs, this launch (\(recentLogs.count) lines, oldest first)\n\n"
+        // Redacted in one go rather than line by line: the rules are made for each call.
+        out += Redaction.redact(recentLogs.map(\.formatted).joined(separator: "\n")) + "\n"
+        if let earlierLogs, !earlierLogs.isEmpty {
+            out += "\n## Logs, the launch before\n\n"
+            out += Redaction.redact(earlierLogs) + "\n"
+        }
+        return out
+    }
+
+    /// Everything but the logs: the title, what the user wrote, and the facts. As shared.
+    public var factsText: String {
         var out = "# Terminator bug report\n\n"
         out += "Made \(createdAt.formatted(.iso8601)).\n\n"
         out += "## What happened\n\n"
@@ -61,14 +75,6 @@ public struct BugReport: Sendable {
             for row in section.rows {
                 out += "- \(row.label): \(Redaction.redact(row.value))\n"
             }
-        }
-        guard includingLogs else { return out + "\n(Logs not included.)\n" }
-        out += "\n## Logs, this launch (\(recentLogs.count) lines, oldest first)\n\n"
-        // Redacted in one go rather than line by line: the rules are made for each call.
-        out += Redaction.redact(recentLogs.map(\.formatted).joined(separator: "\n")) + "\n"
-        if let earlierLogs, !earlierLogs.isEmpty {
-            out += "\n## Logs, the launch before\n\n"
-            out += Redaction.redact(earlierLogs) + "\n"
         }
         return out
     }
@@ -108,6 +114,18 @@ public enum Redaction {
         for (pattern, replacement) in rules {
             text = text.replacing(pattern) { _ in replacement }
         }
+        return text
+    }
+
+    /// Hides what a change was about in a message the app wrote about it: a quoted name
+    /// (“Morning Run”) and a day (2026-12-14). What went wrong stays. For sync problems and
+    /// errors in bug reports, which say what failed, not what it was.
+    public static func hideDetails(_ text: String) -> String {
+        var text = text
+        // swiftlint:disable:next force_try
+        text = text.replacing(try! Regex(#"“[^”]*”|"[^"]*""#)) { _ in "“…”" }
+        // swiftlint:disable:next force_try
+        text = text.replacing(try! Regex(#"\b\d{4}-\d{2}-\d{2}\b"#)) { _ in "<day>" }
         return text
     }
 

@@ -12,11 +12,13 @@ extension AppModel {
     /// health data: versions, the server's address, counts, states, and the app's logs.
     func collectBugReport() async -> BugReport {
         let store = engine?.store
-        let serverVersion = await serverVersion()
+        // Asked first and awaited last, so its wait (at most a few seconds) overlaps the rest.
+        async let askedVersion = serverVersion()
         let outbox = (try? await store?.outboxDiagnostics()) ?? []
         let issues = (try? await store?.issueMessages()) ?? []
         let logs = await LogArchive.shared.currentLines()
         let earlier = await LogArchive.shared.earlierLaunch()
+        let serverVersion = await askedVersion
 
         var sync = [
             BugReport.Row("Network", isOffline ? "offline" : "online"),

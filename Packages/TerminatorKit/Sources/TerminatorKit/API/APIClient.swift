@@ -166,7 +166,7 @@ public actor APIClient {
         guard let finalURL = components.url else { throw APIError.transport("Bad address: \(url)") }
         var request = URLRequest(url: finalURL)
         request.httpMethod = endpoint.method.rawValue
-        request.timeoutInterval = 30
+        request.timeoutInterval = endpoint.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body = endpoint.body {
             request.httpBody = body

@@ -32,7 +32,8 @@ struct BugReportView: View {
                 }
                 if let report {
                     Section("What's shared") {
-                        Text(report.text(includingLogs: false))
+                        // As it'll be shared: with what's written above, as it's typed.
+                        Text(withSummary(report).factsText)
                             .font(.caption.monospaced())
                             .textSelection(.enabled)
                             .accessibilityIdentifier("bugReport.preview")
@@ -46,6 +47,9 @@ struct BugReportView: View {
                                     LogLinesView(title: "The launch before", lines: lines)
                                 }
                             }
+                        } else {
+                            Text("Logs not included.")
+                                .foregroundStyle(.secondary)
                         }
                     }
                 } else {
@@ -76,10 +80,14 @@ struct BugReportView: View {
         }
     }
 
-    private func shared(_ report: BugReport) -> String {
+    private func withSummary(_ report: BugReport) -> BugReport {
         var report = report
         report.summary = summary
-        return report.text(includingLogs: includeLogs)
+        return report
+    }
+
+    private func shared(_ report: BugReport) -> String {
+        withSummary(report).text(includingLogs: includeLogs)
     }
 
     private func fileName(_ report: BugReport) -> String {

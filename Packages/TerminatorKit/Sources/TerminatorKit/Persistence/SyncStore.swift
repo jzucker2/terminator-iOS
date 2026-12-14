@@ -202,7 +202,7 @@ public actor SyncStore {
             case nil: "unreadable"
             }
             var line = "\(kind), queued \(row.createdAt.formatted(.iso8601)), \(row.attempts) failed tries"
-            if let error = row.lastError { line += ", last error: \(error)" }
+            if let error = row.lastError { line += ", last error: \(Redaction.hideDetails(error))" }
             return line
         }
     }
@@ -291,10 +291,11 @@ public actor SyncStore {
         }
     }
 
-    /// What the sync problems say, newest first (Settings › Sync shows the same), for a bug report.
+    /// What the sync problems say, newest first, for a bug report: as Settings › Sync shows
+    /// them, but without what each change was about (a name, a day; ``Redaction/hideDetails(_:)``).
     public func issueMessages() throws -> [String] {
         let descriptor = FetchDescriptor<SyncIssue>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        return try modelContext.fetch(descriptor).map(\.message)
+        return try modelContext.fetch(descriptor).map { Redaction.hideDetails($0.message) }
     }
 
     public func dismissIssues() throws {

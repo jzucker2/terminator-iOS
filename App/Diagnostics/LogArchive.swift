@@ -1,6 +1,7 @@
 import Foundation
 import OSLog
 import TerminatorKit
+import UIKit
 
 /// The app's logs for a bug report. iOS lets an app read only its own logs from the current
 /// launch (`OSLogStore` with `.currentProcessIdentifier`), so each time the app goes to the
@@ -17,27 +18,44 @@ actor LogArchive {
     private var thisLaunch: URL { folder.appending(path: "this-launch.log") }
     private var lastLaunch: URL { folder.appending(path: "last-launch.log") }
     private var started = false
+    private let launchedAt = Date.now
 
     init(folder: URL = URL.applicationSupportDirectory.appending(path: "Logs")) {
         self.folder = folder
     }
 
-    /// At launch: what the launch before saved becomes "the launch before".
+    /// At launch: what the launch before saved becomes "the launch before". Anything older goes,
+    /// so a launch that saved nothing leaves no "launch before" rather than an older one's.
     func startLaunch() {
         guard !started else { return }
         started = true
         let files = FileManager.default
         try? files.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard files.fileExists(atPath: thisLaunch.path()) else { return }
         try? files.removeItem(at: lastLaunch)
-        try? files.moveItem(at: thisLaunch, to: lastLaunch)
+        if files.fileExists(atPath: thisLaunch.path()) {
+            try? files.moveItem(at: thisLaunch, to: lastLaunch)
+        }
     }
 
-    /// Saves this launch's logs so far (when going to the background).
+    /// Saves this launch's logs so far, headed with when, so the report can say.
     func saveThisLaunch() {
         startLaunch()
-        let text = Redaction.redact(currentLines().suffix(BugReport.logLimit).map(\.formatted).joined(separator: "\n"))
-        try? text.write(to: thisLaunch, atomically: true, encoding: .utf8)
+        let lines = currentLines().suffix(BugReport.logLimit).map(\.formatted).joined(separator: "\n")
+        let header = "(That launch began \(launchedAt.formatted(.iso8601)); "
+            + "these are its logs up to \(Date.now.formatted(.iso8601)), when it last went to the background.)"
+        try? (header + "\n" + Redaction.redact(lines)).write(to: thisLaunch, atomically: true, encoding: .utf8)
+    }
+
+    /// Saves this launch's logs when the app goes to the background, asking iOS for the time to
+    /// finish: a suspended app would otherwise stop partway.
+    @MainActor
+    static func saveInBackground() {
+        let task = BackgroundTask()
+        task.begin(named: "Save logs")
+        Task {
+            await shared.saveThisLaunch()
+            task.end()
+        }
     }
 
     /// This launch's log lines, oldest first.
@@ -66,5 +84,24 @@ actor LogArchive {
         case .fault: "fault"
         default: "log"
         }
+    }
+}
+
+/// One request to iOS for time in the background, ended once: when the work is done, or when
+/// iOS says time is up (whichever comes first).
+@MainActor
+private final class BackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    func begin(named name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [self] in
+            end()  // out of time: what's written stays
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

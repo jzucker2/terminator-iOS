@@ -117,7 +117,10 @@ struct SyncTests {
         let report = await engine.sync(pull: false)
         #expect(report.pending == 0)
         #expect(try fetch(SyncIssue.self).count == 1)
-        #expect(try await engine.store.issueMessages().first?.hasPrefix("Couldn't rename") == true)
+        // For a bug report: what failed, not the name it was about.
+        let issue = try #require(try await engine.store.issueMessages().first)
+        #expect(issue.hasPrefix("Couldn't rename to “…”: "))
+        #expect(!issue.contains("Nope"))
         server.withState { $0.forcedStatus = nil }
         await engine.sync()
         let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })

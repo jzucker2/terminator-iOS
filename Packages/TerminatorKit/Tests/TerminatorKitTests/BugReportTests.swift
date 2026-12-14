@@ -57,6 +57,23 @@ struct BugReportTests {
         #expect(report(logs: [line]).text(includingLogs: true).contains("notice: \(expected)"))
     }
 
+    @Test(arguments: [
+        ("Couldn't rename to “Lunch run”: Strava refused", "Couldn't rename to “…”: Strava refused"),
+        ("Couldn't delete 2026-12-14: not found", "Couldn't delete <day>: not found"),
+        ("Couldn't delete a measurement: HTTP 500", "Couldn't delete a measurement: HTTP 500")
+    ])
+    func hidesWhatAChangeWasAbout(message: String, expected: String) {
+        #expect(Redaction.hideDetails(message) == expected)
+    }
+
+    @Test func theFactsAloneAreWhatsSharedBeforeTheLogs() {
+        let report = report()
+        #expect(report.factsText.contains("The sync spins forever."))
+        #expect(!report.factsText.contains("Logs"))
+        #expect(report.text(includingLogs: true).hasPrefix(report.factsText))
+        #expect(report.text(includingLogs: false) == report.factsText + "\n(Logs not included.)\n")
+    }
+
     @Test func doesntChangeWhatTheUserWrote() {
         let text = report(summary: "Write to me at ada@example.com").text(includingLogs: false)
         #expect(text.contains("Write to me at ada@example.com"))
