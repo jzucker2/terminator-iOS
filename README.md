@@ -49,7 +49,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Extension builds the buttons), or tap to open it. Settings asks for notifications first (or,
   once refused, links to iOS Settings) and shows their switches and a test notification once
   they're allowed.
-- **Developer settings:** feature switches, refreshing the login tokens, resetting local data.
+- **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
+  login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, and the
   server's version. Report a bug (in Settings, and on the login screen) is what you write, plus
   the versions, sync state, settings and recent logs, shown in full and shared as a text file

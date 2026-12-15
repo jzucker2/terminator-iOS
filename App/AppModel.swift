@@ -283,6 +283,7 @@ final class AppModel {
         selectedTab = .activities
         loginMessage = message
         serverURL = nil
+        FeatureFlag.forgetServer()  // the next server may set its switches differently
         phase = .loggedOut
         Log.app.info("Logged out")
     }
@@ -307,7 +308,9 @@ final class AppModel {
         guard phase == .loggedIn, let engine else { return }
         isSyncing = true
         defer { isSyncing = false }
+        async let config: Void = loadClientConfig()  // beside the sync: neither waits for the other
         let report = await engine.sync()
+        await config
         lastReport = report
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
@@ -415,7 +418,8 @@ final class AppModel {
         PushRegistrar.lastToken = hex
         guard phase == .loggedIn else { return }
         _ = try? await api.send(API.updateCurrentDevice(DeviceUpdate(
-            appVersion: Self.appVersion, pushToken: hex, pushSandbox: PushRegistrar.isSandbox
+            appVersion: Self.appVersion, pushToken: hex, pushSandbox: PushRegistrar.isSandbox,
+            pushPayloadVersion: PushPayload.supportedVersion  // an update may read a newer one
         )))
     }
 

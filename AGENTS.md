@@ -180,8 +180,11 @@ through the screens. In a UI test:
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows
 its `attribution`, as Garmin requires.
 
-**Feature switches.** Add a case to `FeatureFlag` (in `Support/AppSettings.swift`) with its
-default, check it where the feature starts, and it appears in Settings › Developer.
+**Feature switches.** Add a case to `FeatureFlag` (in `Support/FeatureFlag.swift`) with its
+default and its name in the server's `GET /client-config`, check it where the feature starts, and
+it appears in Settings › Developer. The phone's setting wins over the server's, which wins over
+the default. A new switch needs the server's side too (its `ClientFeatures`): say so rather than
+inventing a name it doesn't send.
 
 ## Sensitive information
 

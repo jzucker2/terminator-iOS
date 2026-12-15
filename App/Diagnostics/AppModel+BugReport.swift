@@ -54,7 +54,7 @@ extension AppModel {
                 BugReport.Section("Apple Health", healthRows()),
                 BugReport.Section("Notifications", await notificationRows()),
                 BugReport.Section("Feature switches", FeatureFlag.allCases.map {
-                    BugReport.Row($0.title, $0.isEnabled() ? "on" : "off")
+                    BugReport.Row($0.title, ($0.isEnabled() ? "on" : "off") + featureSourceNote($0.source()))
                 })
             ],
             logs: logs,
@@ -118,4 +118,13 @@ struct LoginAttempt: Equatable {
     var server: String
     /// The message the screen shows: the login's error, or why the last session ended.
     var error: String?
+}
+
+/// Where a switch's value came from, for a bug report.
+private func featureSourceNote(_ source: FeatureFlag.Source) -> String {
+    switch source {
+    case .phone: " (set on this phone)"
+    case .server: " (from the server)"
+    case .appDefault: ""
+    }
 }

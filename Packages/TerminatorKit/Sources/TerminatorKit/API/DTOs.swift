@@ -35,15 +35,21 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
     public var appVersion: String?
     public var pushToken: String?
     public var pushSandbox: Bool
+    /// The newest notification payload version this app reads, so the server holds a newer one
+    /// back from this phone rather than sending what it would ignore (its 0.46.0; an older
+    /// server ignores it).
+    public var pushPayloadVersion: Int?
 
     public init(
-        name: String, appVersion: String?, pushToken: String? = nil, pushSandbox: Bool, platform: String = "ios"
+        name: String, appVersion: String?, pushToken: String? = nil, pushSandbox: Bool, platform: String = "ios",
+        pushPayloadVersion: Int? = PushPayload.supportedVersion
     ) {
         self.name = name
         self.platform = platform
         self.appVersion = appVersion
         self.pushToken = pushToken
         self.pushSandbox = pushSandbox
+        self.pushPayloadVersion = pushPayloadVersion
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -51,6 +57,7 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
         case appVersion = "app_version"
         case pushToken = "push_token"
         case pushSandbox = "push_sandbox"
+        case pushPayloadVersion = "push_payload_version"
     }
 }
 
@@ -81,16 +88,20 @@ public struct DeviceUpdate: Encodable, Sendable, Equatable {
     public var appVersion: String?
     public var pushToken: String?
     public var pushSandbox: Bool?
+    /// The notification payload version this app reads (``DeviceInfo/pushPayloadVersion``), sent
+    /// again after an update.
+    public var pushPayloadVersion: Int?
     public var clearPushToken = false
 
     public init(
         name: String? = nil, appVersion: String? = nil, pushToken: String? = nil,
-        pushSandbox: Bool? = nil, clearPushToken: Bool = false
+        pushSandbox: Bool? = nil, pushPayloadVersion: Int? = nil, clearPushToken: Bool = false
     ) {
         self.name = name
         self.appVersion = appVersion
         self.pushToken = pushToken
         self.pushSandbox = pushSandbox
+        self.pushPayloadVersion = pushPayloadVersion
         self.clearPushToken = clearPushToken
     }
 
@@ -99,6 +110,7 @@ public struct DeviceUpdate: Encodable, Sendable, Equatable {
         case appVersion = "app_version"
         case pushToken = "push_token"
         case pushSandbox = "push_sandbox"
+        case pushPayloadVersion = "push_payload_version"
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -111,6 +123,7 @@ public struct DeviceUpdate: Encodable, Sendable, Equatable {
             try container.encodeIfPresent(pushToken, forKey: .pushToken)
         }
         try container.encodeIfPresent(pushSandbox, forKey: .pushSandbox)
+        try container.encodeIfPresent(pushPayloadVersion, forKey: .pushPayloadVersion)
     }
 }
 

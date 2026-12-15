@@ -125,3 +125,47 @@ struct ServerPayloadTests {
         #expect(PushAction(identifier: "com.apple.UNNotificationDefaultActionIdentifier", text: nil, payload: payload) == .open)
     }
 }
+
+/// What the app sends and reads beside notifications, from the server's 0.46.0: its feature
+/// switches (the example in its docs, `docs/ios-app.md`, as it is) and the payload version a
+/// device says it reads.
+@Suite("The server's feature switches and payload versions")
+struct ClientConfigTests {
+    static let example = """
+        {"features": {"health_sync": true, "background_refresh": true,
+                      "notification_actions": true, "verbose_logging": false}}
+        """
+
+    private func encoded(_ value: some Encodable) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+    }
+
+    @Test func readsTheServersExample() throws {
+        let config = try JSONDecoder().decode(ClientConfig.self, from: Data(Self.example.utf8))
+        #expect(config.features == ClientFeatures(
+            healthSync: true, backgroundRefresh: true, notificationActions: true, verboseLogging: false
+        ))
+        for flag in FeatureFlag.allCases {
+            #expect(config.features.value(for: flag) == flag.defaultValue)  // the same defaults
+        }
+    }
+
+    @Test func ignoresWhatItDoesntKnow() throws {
+        let json = #"{"features": {"health_sync": false, "dark_mode": true}, "theme": {"accent": "red"}}"#
+        let config = try JSONDecoder().decode(ClientConfig.self, from: Data(json.utf8))
+        #expect(config.features == ClientFeatures(healthSync: false))
+        let empty = try JSONDecoder().decode(ClientConfig.self, from: Data("{}".utf8))
+        #expect(empty.features == ClientFeatures())
+    }
+
+    @Test func aDeviceSaysThePayloadVersionItReads() throws {
+        let login = try encoded(DeviceInfo(name: "Phone", appVersion: "1", pushSandbox: false))
+        #expect(login["push_payload_version"] as? Int == PushPayload.supportedVersion)
+        #expect(PushPayload.supportedVersion == 2)
+
+        let update = try encoded(DeviceUpdate(pushToken: "ab", pushPayloadVersion: 2))
+        #expect(update["push_payload_version"] as? Int == 2)
+        let unchanged = try encoded(DeviceUpdate(name: "Phone"))
+        #expect(unchanged["push_payload_version"] == nil)  // left out: the server keeps it
+    }
+}

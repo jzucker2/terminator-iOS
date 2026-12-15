@@ -122,6 +122,11 @@ public enum API {
         Endpoint(.get, "gear")
     }
 
+    /// The server's feature switches (its 0.46.0; an older server answers 404).
+    public static func clientConfig() -> Endpoint<ClientConfig> {
+        Endpoint(.get, "client-config")
+    }
+
     public static func measurements(limit: Int) -> Endpoint<[MeasurementDTO]> {
         Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))])
     }

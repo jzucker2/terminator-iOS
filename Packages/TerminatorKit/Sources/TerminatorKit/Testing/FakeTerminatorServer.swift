@@ -14,6 +14,13 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var measurements: [MeasurementDTO]
         public var days: [DayDTO]
         public var devices: [DeviceDTO] = []
+        /// `GET /client-config`'s features, as the server's defaults; nil answers 404, as a server
+        /// from before 0.46.0 does.
+        public var clientFeatures: ClientFeatures? = ClientFeatures(
+            healthSync: true, backgroundRefresh: true, notificationActions: true, verboseLogging: false
+        )
+        /// The notification payload version each device said it reads (`push_payload_version`).
+        public var payloadVersions: [UUID: Int] = [:]
         public var gear: [GearDTO] = []
         /// The user's name presets: a rename with `preset: true` must be one of them.
         public var presets: [String] = ["Leg day", "Upper body", "Full body"]
@@ -123,6 +130,7 @@ public final class FakeTerminatorServer: HTTPTransport {
                 createdAt: .now, lastSeenAt: .now, current: true
             )
             state.devices.append(device)
+            state.payloadVersions[device.id] = login.device.pushPayloadVersion
             return (201, try encoder.encode(DeviceTokens(
                 accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
             )))
@@ -138,6 +146,7 @@ public final class FakeTerminatorServer: HTTPTransport {
                 createdAt: .now, lastSeenAt: .now, current: true
             )
             state.devices.append(device)
+            state.payloadVersions[device.id] = pair.device.pushPayloadVersion
             return (201, try encoder.encode(DeviceTokens(
                 accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
             )))
@@ -186,10 +195,14 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(state.user))
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
+        case ("GET", "client-config"):
+            guard let features = state.clientFeatures else { return (404, try encoder.encode(["detail": "Not Found"])) }
+            return (200, try encoder.encode(ClientConfig(features: features)))
         case ("PATCH", "devices/current"):
             guard var device = state.devices.last else { return (409, nil) }
             let update = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
             if update.keys.contains("push_token") { device.hasPushToken = update["push_token"] is String }
+            if let version = update["push_payload_version"] as? Int { state.payloadVersions[device.id] = version }
             state.devices[state.devices.count - 1] = device
             return (200, try encoder.encode(device))
         case ("DELETE", "devices/current"):
@@ -213,7 +226,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "rename":
             let id = parts[1]
             var rename = try decoder.decode(ActivityRename.self, from: body ?? Data())
-            // As the server: tidied (strava.tidy_name), and a blank one refused.
+            // As the server: tidied (services/names.tidy), and a blank one refused.
             rename.name = ActivityName.tidy(rename.name)
             if rename.name.isEmpty { return (422, try encoder.encode(["detail": "The name is blank"])) }
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {

@@ -240,27 +240,47 @@ struct DeleteAccountSheet: View {
 struct DeveloperSettingsView: View {
     @Environment(AppModel.self) private var model
     @Query private var pending: [PendingOperation]
-    @State private var flags: [FeatureFlag: Bool] = [:]
+    @State private var changes = 0
     @State private var confirmingReset = false
     @State private var confirmingSwitch = false
     @State private var message: String?
+
+    private static func describe(_ source: FeatureFlag.Source) -> String {
+        switch source {
+        case .phone: "Set on this phone"
+        case .server: "From the server"
+        case .appDefault: "The app's default"
+        }
+    }
 
     var body: some View {
         Form {
             Section {
                 ForEach(FeatureFlag.allCases) { flag in
-                    Toggle(flag.title, isOn: Binding(
-                        get: { flags[flag] ?? flag.isEnabled() },
+                    Toggle(isOn: Binding(
+                        get: { flag.isEnabled() },
                         set: { enabled in
                             flag.set(enabled)
-                            flags[flag] = enabled
+                            changes += 1
                         }
-                    ))
+                    )) {
+                        Text(flag.title)
+                        Text(Self.describe(flag.source()))
+                    }
+                    .accessibilityIdentifier("developer.flag.\(flag.serverName)")
+                }
+                .id(changes)  // redraws the captions after a change
+                if FeatureFlag.allCases.contains(where: { $0.source() == .phone }) {
+                    Button("Use the server's switches") {
+                        FeatureFlag.allCases.forEach { $0.clearPhoneSetting() }
+                        changes += 1
+                    }
+                    .accessibilityIdentifier("developer.flags.reset")
                 }
             } header: {
                 Text("Feature switches")
             } footer: {
-                Text("Kept on this phone. Some take effect at the next launch.")
+                Text("A switch set here wins over the server's. Some take effect at the next launch.")
             }
 
             Section("Login") {
