@@ -102,6 +102,9 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Notification settings follow iOS's permission** (0.3.0): Settings › Notifications shows
+  "Allow notifications" until asked, a link to iOS Settings once refused, and the switches only
+  once notifications are allowed. It reads the permission again on returning to the app.
 - [x] **Log in with a QR code** (0.3.0): scan the code on the server's Settings › Logins (in the
   app, or with the Camera app, which opens its `terminator://pair` link), or type the code shown
   under it, instead of a password (`POST /auth/device-pair`, the server's 0.40.0).

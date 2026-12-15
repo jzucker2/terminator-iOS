@@ -20,7 +20,7 @@ struct SettingsView: View {
             Form {
                 accountSection
                 syncSection
-                notificationsSection
+                NotificationSettingsSection(message: $message)
                 healthSection
                 Section {
                     NavigationLink("Devices") { DevicesView() }
@@ -124,47 +124,6 @@ struct SettingsView: View {
             Text("Sync")
         } footer: {
             Text("Changes you make offline are kept on this phone and sent in order when the server can be reached.")
-        }
-    }
-
-    private var notificationsSection: some View {
-        Section {
-            Toggle("New activities", isOn: Binding(
-                get: { profile?.notifyNewActivities ?? false },
-                set: { enabled in
-                    Task {
-                        do { try await model.setNotifications(enabled: enabled) } catch {
-                            message = error.localizedDescription
-                        }
-                    }
-                }
-            ))
-            Toggle("For every activity", isOn: Binding(
-                get: { profile?.notifyAlways ?? false },
-                set: { always in
-                    Task {
-                        do { try await model.updatePreferences(PreferencesUpdate(notifyAlways: always)) } catch {
-                            message = error.localizedDescription
-                        }
-                    }
-                }
-            ))
-            .disabled(profile?.notifyNewActivities != true)
-            Button("Send a test notification") {
-                Task {
-                    do {
-                        let job = try await model.sendTestPush()
-                        message = "Test notification queued (\(job.status))."
-                    } catch {
-                        message = error.localizedDescription
-                    }
-                }
-            }
-        } header: {
-            Text("Notifications")
-        } footer: {
-            Text("When a run, workout or yoga session arrives: pick its shoes or rename it from the notification. "
-                + "Off “For every activity”, only when something is missing. Needs the network.")
         }
     }
 
