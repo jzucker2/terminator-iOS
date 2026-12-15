@@ -105,3 +105,101 @@ struct CodingTests {
         #expect(SportType.displayName(raw) == shown)
     }
 }
+
+@Suite("Activity names")
+struct ActivityNameTests {
+    @Test("Tidied as the server tidies them", arguments: [
+        ("Hill repeats", "Hill repeats"),
+        ("Hill repeats   ", "Hill repeats"),
+        ("  Hill repeats", "Hill repeats"),
+        ("Hill   repeats", "Hill repeats"),
+        ("Hill\trepeats\n", "Hill repeats"),
+        ("Hill\nrepeats", "Hill repeats"),
+        ("Hill\u{00A0}repeats\u{2003}", "Hill repeats")  // no-break and em spaces, as Python's split()
+    ])
+    func tidies(name: String, tidied: String) throws {
+        #expect(ActivityName.tidy(name) == tidied)
+        #expect(try ActivityName.validated(name) == tidied)
+    }
+
+    @Test("Blank names are refused", arguments: ["", " ", "   ", "\t", "\n", " \n\t ", "\u{00A0}"])
+    func refusesBlank(name: String) {
+        #expect(throws: ActivityNameError.blank) { try ActivityName.validated(name) }
+        #expect(!ActivityName.isValid(name))
+    }
+
+    @Test func refusesTooLong() throws {
+        #expect(try ActivityName.validated(String(repeating: "a", count: 255)).count == 255)
+        #expect(throws: ActivityNameError.tooLong) { try ActivityName.validated(String(repeating: "a", count: 256)) }
+        // Padding doesn't count: it's tidied away first.
+        #expect(ActivityName.isValid(String(repeating: "a", count: 255) + "   "))
+    }
+
+    @Test func aRenameTypedIntoANotificationIsTidied() throws {
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "rename": true]]))
+        #expect(PushAction(identifier: "rename", text: "  Hill   repeats \n", payload: payload) == .rename("Hill repeats"))
+        #expect(PushAction(identifier: "rename", text: "   ", payload: payload) == .rename(""))
+        #expect(PushAction(identifier: "rename", text: nil, payload: payload) == .rename(""))
+    }
+}
+
+/// The server's own `services/names.tidy` (its 0.46.0, at 90c05ff), run on these names: what it answered,
+/// as it answered. Regenerate them from the server's code when it changes how it tidies.
+@Suite("Activity names, as the server tidies them")
+struct ServerNameTidyingTests {
+    static let cases: [(String, String)] = [
+        ("Hill repeats", "Hill repeats"),
+        ("  Hill   repeats \u{A}", "Hill repeats"),
+        ("Hill\u{9}repeats", "Hill repeats"),
+        ("Hill\u{A0}repeats\u{2003}", "Hill repeats"),
+        ("", ""),
+        ("   ", ""),
+        ("\u{200B}", ""),
+        ("\u{FEFF}", ""),
+        ("\u{200B}\u{200B} ", ""),
+        (" \u{200B}Hill\u{200B} ", "Hill"),
+        ("\u{FEFF}Hill repeats\u{FEFF}", "Hill repeats"),
+        ("Hill\u{0} re\u{7}peats\u{7F}", "Hill repeats"),
+        ("\u{1C}Hill\u{1D}repeats\u{1F}", "Hill repeats"),
+        ("Hill\u{85}repeats", "Hill repeats"),
+        ("Family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "Family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"),
+        ("\u{1F468}\u{200D}\u{1F469}\u{200D}", "\u{1F468}\u{200D}\u{1F469}"),
+        (
+            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+        ),
+        ("Run \u{E0067}\u{E0062}\u{E007F}", "Run"),
+        (
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}",
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}"
+        ),
+        ("\u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E007F}", "\u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E007F}"),
+        ("Run \u{FE0F}\u{E0067}\u{E007F}", "Run \u{FE0F}"),
+        ("Run \u{1F3F4}\u{FE0F}", "Run \u{1F3F4}\u{FE0F}"),
+        ("Run \u{1F3F4}\u{FE0F}\u{FE0F}\u{E0067}\u{E007F}", "Run \u{1F3F4}\u{FE0F}\u{FE0F}"),
+        ("\u{202E}Run\u{202C}", "Run"),
+        ("Run\u{200E}", "Run"),
+        ("a\u{200B}b", "a\u{200B}b"),
+        ("Caf\u{E9} run", "Caf\u{E9} run"),
+        ("Cafe\u{301} run", "Cafe\u{301} run"),
+        ("\u{1F3C3} Long run \u{1F525}", "\u{1F3C3} Long run \u{1F525}"),
+        (  // Scotland's flag with a variation selector
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+        ),
+        (  // the flag alone is a name
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+        ),
+        (  // tags after a heart: no flag
+            "Run \u{2764}\u{FE0F}\u{E0067}\u{E007F}",
+            "Run \u{2764}\u{FE0F}"
+        )
+    ]
+
+    @Test("Each name tidies as the server's names.tidy does", arguments: cases)
+    func tidiesAsTheServer(name: String, tidied: String) {
+        #expect(ActivityName.tidy(name).unicodeScalars.map(\.value) == tidied.unicodeScalars.map(\.value))
+        #expect(ActivityName.isValid(name) == !tidied.isEmpty)
+    }
+}

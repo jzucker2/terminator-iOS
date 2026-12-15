@@ -108,6 +108,39 @@ struct AppSettingsTests {
         #expect(!FeatureFlag.healthSync.isEnabled(in: defaults))
     }
 
+    @Test func thePhonesSwitchWinsOverTheServersWhichWinsOverTheDefault() throws {
+        let defaults = try #require(UserDefaults(suiteName: "flags-\(UUID().uuidString)"))
+        let flag = FeatureFlag.healthSync
+        #expect(flag.source(in: defaults) == .appDefault)
+
+        FeatureFlag.applyServer(ClientFeatures(healthSync: false, verboseLogging: true), in: defaults)
+        #expect(!flag.isEnabled(in: defaults))
+        #expect(flag.source(in: defaults) == .server)
+        #expect(FeatureFlag.verboseLogging.isEnabled(in: defaults))
+        #expect(FeatureFlag.backgroundRefresh.source(in: defaults) == .appDefault)  // not said
+
+        flag.set(true, in: defaults)
+        #expect(flag.isEnabled(in: defaults))
+        #expect(flag.source(in: defaults) == .phone)
+        #expect(flag.serverValue(in: defaults) == false)
+
+        flag.clearPhoneSetting(in: defaults)
+        #expect(!flag.isEnabled(in: defaults))
+
+        // A later answer that leaves a switch out takes the server's old value away.
+        FeatureFlag.applyServer(ClientFeatures(verboseLogging: true), in: defaults)
+        #expect(flag.source(in: defaults) == .appDefault)
+
+        FeatureFlag.forgetServer(in: defaults)
+        #expect(!FeatureFlag.verboseLogging.isEnabled(in: defaults))
+    }
+
+    @Test func eachSwitchHasTheServersName() {
+        #expect(FeatureFlag.allCases.map(\.serverName) == [
+            "health_sync", "background_refresh", "notification_actions", "verbose_logging"
+        ])
+    }
+
     // MARK: Notification buttons
 
     private func payload(_ fields: [String: Any]) throws -> PushPayload {

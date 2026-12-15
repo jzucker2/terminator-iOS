@@ -9,6 +9,33 @@ extension SyncTests {
         try #require(try fetch(CachedActivity.self).first { $0.remoteID == id })
     }
 
+    @Test func aRenameIsTidiedBeforeItsQueuedAndSent() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        try await engine.renameActivity(activity.id, to: "  Hill   repeats \n", onStrava: false)
+        let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })
+        #expect(cached.displayName == "Hill repeats")
+        await engine.sync()
+        #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
+    @Test func aBlankRenameIsRefusedAndChangesNothing() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        let before = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id }).displayName
+        for blank in ["", "   ", " \n\t "] {
+            await #expect(throws: ActivityNameError.blank) {
+                try await engine.renameActivity(activity.id, to: blank, onStrava: true)
+            }
+        }
+        let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })
+        #expect(cached.displayName == before)
+        #expect(cached.syncState == .synced)
+        #expect(try fetch(PendingOperation.self).isEmpty)
+    }
+
     @Test func anEditOfflineShowsAtOnceAndIsSentLater() async throws {
         let engine = try await makeEngine()
         await engine.sync()

@@ -72,8 +72,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install SwiftLint
-        run: brew install swiftlint
+      - name: Install the pinned tools
+        run: scripts/install-tools.sh >> "$GITHUB_PATH"
       - name: Lint
         run: swiftlint lint --strict --reporter github-actions-logging
 
@@ -104,13 +104,16 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install the pinned tools
+        run: scripts/install-tools.sh >> "$GITHUB_PATH"
       - name: Generate the project
         run: xcodegen generate
       - name: Pick a simulator
         id: sim
         run: echo "destination=$(scripts/simulator-destination.sh)" >> "$GITHUB_OUTPUT"
+      # One simulator, booted when the tests need it. Booting it early (beside the build) and
+      # running the UI tests on two clones were both tried and measured slower on this runner,
+      # which has few cores: see the roadmap's Done list (0.3.1).
       - name: Test
         run: |
           set -o pipefail

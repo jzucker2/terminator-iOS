@@ -76,6 +76,8 @@ final class AppModel {
     let network = NetworkMonitor()
     let health: HealthSyncService?
     let usesPush: Bool
+    /// Goes up each time a session ends, so an answer that arrives after can tell it's stale.
+    private(set) var sessionNumber = 0
     private(set) var engine: SyncEngine?
     /// The server of the current login.
     private(set) var serverURL: URL?
@@ -224,7 +226,7 @@ final class AppModel {
         if usesPush { await PushRegistrar.registerIfAuthorized() }
     }
 
-    private func startHealthObservers() async {
+    func startHealthObservers() async {
         guard FeatureFlag.healthSync.isEnabled() else { return }
         await health?.startObserving { [weak self] in
             await self?.uploadHealth()
@@ -283,6 +285,9 @@ final class AppModel {
         selectedTab = .activities
         loginMessage = message
         serverURL = nil
+        FeatureFlag.forgetServer()  // the next server may set its switches differently
+        applyFeatureSwitches()
+        sessionNumber += 1
         phase = .loggedOut
         Log.app.info("Logged out")
     }
@@ -307,7 +312,9 @@ final class AppModel {
         guard phase == .loggedIn, let engine else { return }
         isSyncing = true
         defer { isSyncing = false }
+        async let config: Void = loadClientConfig()  // beside the sync: neither waits for the other
         let report = await engine.sync()
+        await config
         lastReport = report
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
@@ -415,7 +422,8 @@ final class AppModel {
         PushRegistrar.lastToken = hex
         guard phase == .loggedIn else { return }
         _ = try? await api.send(API.updateCurrentDevice(DeviceUpdate(
-            appVersion: Self.appVersion, pushToken: hex, pushSandbox: PushRegistrar.isSandbox
+            appVersion: Self.appVersion, pushToken: hex, pushSandbox: PushRegistrar.isSandbox,
+            pushPayloadVersion: PushPayload.supportedVersion  // an update may read a newer one
         )))
     }
 
@@ -426,7 +434,8 @@ final class AppModel {
         await start()  // may be launching right now: wait for it
         switch PushAction(identifier: action, text: text, payload: payload) {
         case let .rename(name):
-            guard FeatureFlag.notificationActions.isEnabled(), !name.isEmpty else { return }
+            // Nothing typed, or only spaces: nothing to do (the store would refuse it anyway).
+            guard FeatureFlag.notificationActions.isEnabled(), ActivityName.isValid(name) else { return }
             try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
         case let .shoes(gearID):
             guard FeatureFlag.notificationActions.isEnabled() else { return }

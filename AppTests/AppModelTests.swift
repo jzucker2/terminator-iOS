@@ -13,6 +13,7 @@ struct AppModelTests {
 
     init() {
         model = AppModel(configuration: .fake(server: server))
+        FeatureFlag.forgetServer()  // the host app's defaults: start each test from the app's own
     }
 
     private func count<Model: PersistentModel>(_ type: Model.Type) throws -> Int {
@@ -130,6 +131,133 @@ struct AppModelTests {
         ]]))
         await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats")
         #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
+    @Test func aNameTypedIntoANotificationIsTidiedAndABlankOneIgnored() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        let original = activity.localName
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "event": "activity.created", "activity_id": activity.id.uuidString, "rename_on_strava": false
+        ]]))
+        for blank in ["", "   ", " \n "] {
+            await model.handleNotification(payload, action: PushCategory.renameAction, text: blank)
+        }
+        #expect(!server.requests.contains { $0.hasSuffix("/rename") })
+        #expect(server.withState { $0.activities.first?.localName } == original)
+
+        await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats   \n")
+        #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
+    // MARK: The server's side (its 0.46.0)
+
+    @Test func theDeviceSaysWhichPayloadVersionItReads() async throws {
+        let lastToken = PushRegistrar.lastToken
+        defer { PushRegistrar.lastToken = lastToken }
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let device = try #require(server.withState { $0.devices.last?.id })
+        #expect(server.withState { $0.payloadVersions[device] } == PushPayload.supportedVersion)
+
+        // After an update, the token's PATCH says it again.
+        server.withState { $0.payloadVersions[device] = 1 }
+        await model.didReceivePushToken(Data([0xAB, 0xCD]))
+        #expect(server.withState { $0.payloadVersions[device] } == PushPayload.supportedVersion)
+    }
+
+    @Test func theServersSwitchesApplyUntilThePhoneSetsItsOwn() async throws {
+        defer {
+            FeatureFlag.notificationActions.clearPhoneSetting()
+            FeatureFlag.forgetServer()
+        }
+        server.withState { $0.clientFeatures?.notificationActions = false }
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        #expect(!FeatureFlag.notificationActions.isEnabled())
+        #expect(FeatureFlag.notificationActions.source() == .server)
+
+        // Off from the server: a notification's rename is ignored.
+        let activity = try #require(server.withState { $0.activities.first })
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "activity_id": activity.id.uuidString, "rename_on_strava": false
+        ]]))
+        await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats")
+        #expect(!server.requests.contains { $0.hasSuffix("/rename") })
+
+        // The phone's own setting wins, and clearing it goes back to the server's.
+        FeatureFlag.notificationActions.set(true)
+        #expect(FeatureFlag.notificationActions.isEnabled())
+        FeatureFlag.notificationActions.clearPhoneSetting()
+        #expect(!FeatureFlag.notificationActions.isEnabled())
+
+        // Logging out forgets the server's: the next one may say otherwise.
+        await model.logOut()
+        #expect(FeatureFlag.notificationActions.source() == .appDefault)
+        #expect(FeatureFlag.notificationActions.isEnabled())
+    }
+
+    @Test func theServersSwitchesHoldWhileItCantBeReached() async throws {
+        defer { FeatureFlag.forgetServer() }
+        server.withState { $0.clientFeatures?.healthSync = false }
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        #expect(!FeatureFlag.healthSync.isEnabled())
+
+        server.withState { $0.clientFeatures?.healthSync = true }
+        server.isOffline = true
+        await model.refresh()
+        #expect(!FeatureFlag.healthSync.isEnabled())  // what it said last
+
+        server.isOffline = false
+        await model.refresh()
+        #expect(FeatureFlag.healthSync.isEnabled())
+    }
+
+    @Test func anAnswerArrivingAfterLoggingOutIsDropped() async throws {
+        defer { FeatureFlag.forgetServer() }
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        server.withState { $0.clientFeatures?.healthSync = false }
+        server.gate.hold("GET client-config")
+        let refreshing = Task { await model.refresh() }
+        await server.gate.arrival(of: "GET client-config")  // the answer is on its way
+        await model.logOut()
+        server.gate.release("GET client-config")
+        await refreshing.value
+
+        #expect(model.phase == .loggedOut)
+        #expect(FeatureFlag.healthSync.source() == .appDefault)  // not brought back
+    }
+
+    @Test func theNotificationButtonsFollowTheSwitchWhenItChanges() {
+        defer {
+            FeatureFlag.forgetServer()
+            PushRegistrar.registerCategories()
+        }
+        PushRegistrar.registerCategories()
+        #expect(PushRegistrar.registeredWithActions == true)
+
+        FeatureFlag.applyServer(ClientFeatures(notificationActions: false))
+        PushRegistrar.registerCategoriesIfChanged()
+        #expect(PushRegistrar.registeredWithActions == false)
+
+        // Logging out forgets the server's: the buttons come back, though the switch did not
+        // change during any one load.
+        FeatureFlag.forgetServer()
+        PushRegistrar.registerCategoriesIfChanged()
+        #expect(PushRegistrar.registeredWithActions == true)
+    }
+
+    @Test func aServerWithoutSwitchesLeavesTheAppsDefaults() async throws {
+        defer { FeatureFlag.forgetServer() }
+        FeatureFlag.applyServer(ClientFeatures(healthSync: false))  // left over, as from a crash
+        server.withState { $0.clientFeatures = nil }  // a server from before 0.46.0: 404
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        #expect(FeatureFlag.healthSync.source() == .appDefault)
+        #expect(FeatureFlag.healthSync.isEnabled())
     }
 
     @Test func shoesPickedFromANotificationAreSent() async throws {

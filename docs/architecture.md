@@ -16,6 +16,7 @@ How the app is put together, and how offline mode works. For the server's side s
 - [Logging in](#logging-in)
 - [Apple Health](#apple-health)
 - [Push notifications](#push-notifications)
+- [Feature switches](#feature-switches)
 - [Testing without a server](#testing-without-a-server)
 
 ## Layers
@@ -101,6 +102,13 @@ and ten callers at once (each Health observer firing, say) cost two syncs, not t
 - when the network comes back (`NetworkMonitor`),
 - in a background refresh (`BGAppRefreshTask`, about hourly as iOS allows),
 - after a Health upload, and from a notification's Rename action.
+
+A new name is tidied as the server tidies it (`services/names.tidy`: single spaces, no line
+breaks, control characters or padding, and nothing invisible at the ends) before it's queued, and a blank or too long one is refused there (`ActivityName`, in
+`SyncStore.renameActivity`), whichever screen or notification it came from: the outbox never
+holds a rename the server would refuse. It works on Unicode scalars, as the server's Python
+works on code points: Swift's characters would join a zero-width joiner or a flag's tag
+characters onto the letter before them, and those must be kept or trimmed as the server does.
 
 A rename or edit is queued even for an activity that isn't cached yet: a notification's
 Rename action usually arrives before the app has pulled the new activity. The pull that
@@ -198,7 +206,8 @@ ignores any other. At launch the app registers its categories (`terminator.run.s
 `.run.rename`, `.workout`, `.yoga`, `.test`) and, if notifications are allowed, registers with
 APNs. The token goes to the server with the
 login, and again with `PATCH /devices/current` whenever iOS hands one out, with
-`push_sandbox: true` in Debug builds.
+`push_sandbox: true` in Debug builds. Both say `push_payload_version` (2), so the server
+holds a newer payload version back from this phone rather than sending what it would ignore.
 
 A run gets two notifications, its shoes (`terminator.run.shoes`) and its name
 (`terminator.run.rename`), because iOS shows one kind of action well on a notification: a text
@@ -230,6 +239,22 @@ To try a notification in the simulator without a server:
 ```bash
 xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, workout.apns
 ```
+
+## Feature switches
+
+Each `FeatureFlag` takes the first value it finds: the phone's (set in Settings › Developer),
+the server's (`GET /client-config`), then the app's default. Both are kept in `UserDefaults`,
+under separate keys, so the code checking a switch (`isEnabled()`) needn't know where it came
+from. The server's are read beside each sync (`AppModel.loadClientConfig`), and the answer
+replaces the last: a switch it leaves out goes back to the default, and features the app
+doesn't know are ignored. Offline or failing, what it said last stays; a 404 (a server from
+before 0.46.0) forgets it; and logging out forgets it, since the next server may differ. An
+answer that arrives after its session ended is dropped (`AppModel.sessionNumber`), so it can't
+bring back what logging out forgot. After each change, what's running is made to match: the
+notification categories are registered again when they no longer match the actions switch
+(`PushRegistrar.registerCategoriesIfChanged`), and Health's observers are started if Health
+sync is on. Background refresh is read only at launch, so a change to it from the server takes
+effect at the next one.
 
 ## Testing without a server
 

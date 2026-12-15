@@ -24,8 +24,10 @@ says, and follow it over this repo's code, docs or memory:
 
 When the server changes (a new payload version, a split category, a new field), change the app
 to match it and support only the current version, unless a change is meant to keep old ones
-working. If the server's docs and code disagree, or the app needs something the server
-doesn't have, say so rather than guessing: the fix may belong in the server.
+working. A change to its notifications also means copying its docs' new examples into
+`ServerPayloadTests`, as they are. If the server's docs and code disagree, or the app needs
+something the server doesn't have, say so rather than guessing: the fix may belong in the
+server.
 
 ## Commands
 
@@ -34,6 +36,7 @@ Use the Makefile (`make help` lists everything).
 | Task | Command |
 | --- | --- |
 | Install tools, generate the project | `make bootstrap` |
+| Install the pinned SwiftLint and XcodeGen (into `.tools/`) | `make tools` |
 | Regenerate `Terminator.xcodeproj` | `make project` (after adding, moving or deleting files, or editing `project.yml`) |
 | Build for the simulator | `make build` |
 | Lint | `make lint` (SwiftLint `--strict`: warnings fail) |
@@ -167,6 +170,8 @@ through the screens. In a UI test:
   it, and check rows lower in a form before typing, since the keyboard covers them.
 - Check what a tap did (a switch's value, a button becoming enabled) before going on; a tap
   can be lost on a busy machine.
+- Each must stand alone, never relying on another having run first or on what it left behind:
+  `make test-ui PARALLEL=1` runs them on two simulator clones at once, a class at a time.
 - Never use sleeps or fixed waits. When one fails on CI only, fix the cause, and run it a few
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.
@@ -175,8 +180,11 @@ through the screens. In a UI test:
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows
 its `attribution`, as Garmin requires.
 
-**Feature switches.** Add a case to `FeatureFlag` (in `Support/AppSettings.swift`) with its
-default, check it where the feature starts, and it appears in Settings › Developer.
+**Feature switches.** Add a case to `FeatureFlag` (in `Support/FeatureFlag.swift`) with its
+default and its name in the server's `GET /client-config`, check it where the feature starts, and
+it appears in Settings › Developer. The phone's setting wins over the server's, which wins over
+the default. A new switch needs the server's side too (its `ClientFeatures`): say so rather than
+inventing a name it doesn't send.
 
 ## Sensitive information
 

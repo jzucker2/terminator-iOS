@@ -107,9 +107,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Settings and accounts
 
-- [ ] **Server-driven feature switches**: today they're on the phone (Settings › Developer).
-  The server could send defaults (a `GET /client-config`), so a feature can be turned off for
-  everyone without a release.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
@@ -148,17 +145,6 @@ logs directly from the Collector.
 
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
-- [ ] **Boot the simulator early in CI**: booting a fresh simulator and installing the app takes
-  about 5 of the app job's 16 minutes, after the build. Boot it in the background at the start
-  of the job (`xcrun simctl boot`, then `bootstatus -b` before testing), so it overlaps
-  XcodeGen and the build: about 1.5 to 2 minutes saved.
-- [ ] **Pin the Homebrew tools in CI** (SwiftLint, XcodeGen) to the versions used here, so a
-  new release can't change lint results or the generated project under a pull request; and
-  say which versions in the README's requirements.
-- [ ] **Run UI tests in parallel** on simulator clones (`-parallel-testing-enabled YES`): the
-  UI tests take about 7.5 minutes, and two workers could save 3 or 4. Try it only if the tests
-  stay steady (AGENTS.md: UI tests must not be flaky); CI runners have few cores, and parallel
-  UI tests are a common cause of flakiness.
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
@@ -188,6 +174,35 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The server's feature switches** (0.4.0): the app reads `GET /client-config` (the
+  server's 0.46.0) with each refresh, as defaults for the switches in Settings › Developer, so
+  a feature can be turned off for everyone without a release. A switch set on the phone still
+  wins, and Developer settings say where each value comes from, with a button to go back to
+  the server's. What the server said last holds while it can't be reached, and is forgotten at
+  log out. A server from before 0.46.0 answers 404, and the app's defaults apply.
+- [x] **The app tells the server which payload version it reads** (0.4.0):
+  `push_payload_version` (2) with the device at login and pairing, and again with
+  `PATCH /devices/current` whenever iOS hands out the push token, so the server holds a newer
+  version back from phones still on this app (its 0.46.0).
+- [x] **Names tidied as the server's 0.46.0 does** (0.4.0): control characters dropped, and
+  invisible characters (zero-width spaces, byte-order marks, bidi marks) trimmed from the ends,
+  so a name with nothing visible is refused like a blank one; zero-width joiners and a flag's
+  tag characters inside are kept. Tested against the server's own `names.tidy` answers.
+- [x] **New names tidied and checked as the server does** (0.4.0): every rename (the
+  Rename sheet, a name typed into a notification, a preset) loses its padding and runs of
+  spaces and line breaks before it's queued, and a blank or too long one is refused, so the
+  outbox never holds one the server would refuse (`ActivityName`).
+- [x] **Pinned tools in CI, and two speed-ups tried** (0.4.0): SwiftLint and XcodeGen are
+  installed at pinned versions, checked against their checksums (as `make tools` does
+  locally). Booting the simulator early, beside the build, and running the UI tests on two
+  simulator clones were tried and measured on GitHub's runner: the app job took 28 minutes
+  instead of 16. The early boot slowed the build and tool installs as much as it saved
+  (generating the project went from 0 to 76 seconds), and the UI tests took 17 minutes on two
+  clones instead of 7.5 on one, each clone booting fresh on few cores. Both were taken out of
+  CI; parallel UI tests stay as `make test-ui PARALLEL=1`, faster on a Mac. Worth trying
+  again on a larger runner.
+- [x] **Tested against the server's own example notifications** (0.4.0): its docs' payloads,
+  as they are, in `ServerPayloadTests`.
 - [x] **Docs-only changes skip the app's CI job** (0.3.0): a pull request whose changes since
   its last passing commit are only Markdown and `docs/` skips the 15-minute build and tests.
 - [x] **Confirm before logging out, logging out everywhere or deleting the account** (0.3.0):

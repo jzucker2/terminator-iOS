@@ -48,38 +48,3 @@ public struct ServerPreset: Identifiable, Hashable, Sendable {
         return url
     }
 }
-
-/// Switches for features, kept on this phone (Settings › Developer). Off switches let a feature
-/// be shipped dark, or turned off while it misbehaves. Server-driven flags are on the roadmap.
-public enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
-    case healthSync = "feature.healthSync"
-    case backgroundRefresh = "feature.backgroundRefresh"
-    case notificationActions = "feature.notificationActions"
-    case verboseLogging = "feature.verboseLogging"
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .healthSync: "Apple Health sync"
-        case .backgroundRefresh: "Background refresh"
-        case .notificationActions: "Notification actions"
-        case .verboseLogging: "Verbose logging"
-        }
-    }
-
-    public var defaultValue: Bool {
-        switch self {
-        case .healthSync, .backgroundRefresh, .notificationActions: true
-        case .verboseLogging: false
-        }
-    }
-
-    public func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: rawValue) as? Bool ?? defaultValue
-    }
-
-    public func set(_ enabled: Bool, in defaults: UserDefaults = .standard) {
-        defaults.set(enabled, forKey: rawValue)
-    }
-}
