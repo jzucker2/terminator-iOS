@@ -204,9 +204,19 @@ even after a later commit removes it.
 - **The roadmap** (`docs/roadmap.md`) has two sections. **Planned** holds what's still to do,
   as `- [ ]` items under a `###` heading for their area, roughly in order of priority; loose
   ends of finished work go under "Smaller follow-ups". **Done** holds what shipped, as `- [x]`
-  items naming the release they shipped in (`(0.2.0)`), newest first. When a change finishes a
-  planned item, move it to the top of Done with its release (the version `make bump` set), in
-  the same change. New ideas go into Planned under their area.
+  items naming the release they shipped in (`(0.2.0)`), newest first. Read it before starting
+  work: the item may already say what's decided, what's left open, what the server needs, or
+  that it's done; and a change shouldn't make a planned item harder. Keep it true, in the
+  same change as the work:
+  - A change that finishes a planned item moves it to the top of Done with its release (the
+    version `make bump` set). Work that was never planned but users will notice (a feature, a
+    new minimum iOS, a changed screen) gets a Done entry too.
+  - A change that does part of an item, or changes what it needs, rewrites the item to say
+    what's left. Loose ends it leaves go under "Smaller follow-ups".
+  - New ideas, and ones the user asks for, go into Planned under their area, saying what's to
+    decide and what the server would need.
+  - Before opening or updating a pull request, read Planned and Done against the branch:
+    nothing shipped still unchecked, nothing listed that the branch already does.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/device-setup.md` for signing, entitlements and push, and the
   README for features, installation and commands.
