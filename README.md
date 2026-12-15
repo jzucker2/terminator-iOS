@@ -129,7 +129,9 @@ for a particular one, or `DESTINATION=...` for anything else.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, a secret scan, the
 package tests, and the app's build with its unit and UI tests on every push and pull request,
-and checks a pull request's version (see [Releases](#releases)).
+and checks a pull request's version (see [Releases](#releases)). A pull request skips the app's
+build and tests (the longest job, about 15 minutes) when everything since its last passing
+commit is docs: Markdown files and `docs/` (`scripts/ci-changes.sh`).
 
 ### Releases
 

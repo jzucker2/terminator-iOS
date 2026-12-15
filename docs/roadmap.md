@@ -177,6 +177,8 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Docs-only changes skip the app's CI job** (0.3.0): a pull request whose changes since
+  its last passing commit are only Markdown and `docs/` skips the 15-minute build and tests.
 - [x] **Confirm before logging out, logging out everywhere or deleting the account** (0.3.0):
   alerts with Cancel and a destructive button; deleting asks once more after the password.
 - [x] **iOS 27 and later only** (0.3.0): the newest SDK, off what it deprecates (background

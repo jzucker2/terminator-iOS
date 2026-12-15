@@ -34,6 +34,29 @@ jobs:
           BASE_REF: origin/master
         run: scripts/prepare-release.sh --check
 
+  changes:
+    name: What changed
+    # Whether the app job is needed: not when everything since the last passing commit is docs.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the earlier runs of this workflow
+    outputs:
+      app: ${{ steps.changes.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the history, to compare with earlier commits
+      - name: Look at what changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: scripts/ci-changes.sh
+
   secrets:
     name: Secrets (make secrets-check)
     runs-on: ubuntu-latest
@@ -69,6 +92,10 @@ jobs:
 
   app:
     name: App build, unit and UI tests
+    # Skipped when only docs changed since the last passing commit (the changes job). A skipped
+    # job counts as passing for a required check, so it can stay required.
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: xcode-27  # the iOS 27 SDK (see the package job)
     timeout-minutes: 45
     steps:
