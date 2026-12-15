@@ -5,6 +5,26 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ## Planned
 
+### Look and feel
+
+- [ ] **Icons and words from the server**: use the same icons and terms as the server's web app
+  (sport types, gear, measurements, notification kinds), so both read alike. To decide: which
+  come from the server and which are built into the app. Most likely built in (SF Symbols and
+  asset catalogs) for speed, offline use and every screen size, with a server-provided name or
+  icon only for what changes without an app release (new sport types, a server's own labels).
+  Needs a list from the server of its icons and terms, or an endpoint for them; say so on the
+  server's side if it has neither.
+- [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
+  SwiftUI styles, and the same look on iPhone and iPad.
+- [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
+  sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
+- [ ] **Quick actions on lists**: swipe actions and context menus for what's done most (rename,
+  edit, pick shoes, delete), so an activity needn't be opened first.
+- [ ] **A Home tab**: the first tab, a summary at a glance: today's steps and the week's
+  activities and totals, what needs doing (a run without shoes, an unnamed workout, changes not
+  sent), the last sync and Health upload, and shortcuts to the rest. To decide with the server:
+  what it can summarize in one request, and what the app works out from its cache.
+
 ### Notifications
 
 - [ ] **Show refused notification actions** on the next launch more prominently than
@@ -21,6 +41,11 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Apple Health
 
+- [ ] **More extensive Apple Health support**: send more of what Health keeps, as the server
+  learns to store it (sleep, heart rate and resting heart rate, HRV, VO2 max, workouts with
+  their routes, nutrition, mindful minutes), and read back what's useful in the app. To decide
+  with the server: which kinds it accepts (its `apple-health.md`), and each kind's permission,
+  background delivery and batching here. The items below are parts of it.
 - [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
   renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
   `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
@@ -86,6 +111,16 @@ logs directly from the Collector.
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
+
+- [ ] **A docs site**: the app's own docs as a site, like the server's. To decide what's best
+  for an iOS project: DocC (Apple's, builds from the code's comments and articles, publishes to
+  GitHub Pages, and documents `TerminatorKit`'s API too) or MkDocs, which the server uses (one
+  look for both projects). Covers installing, running on a phone, architecture and the roadmap,
+  moved from `docs/`.
+- [ ] **Badges on the README**: CI, the latest release, the iOS version, Swift version,
+  licence, and the docs site once it exists.
+- [ ] **Rewrite the README** once the docs site is up: a short page that says what the app is,
+  shows it, and links to the site for the rest.
 
 ### Smaller follow-ups
 
