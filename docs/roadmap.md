@@ -42,6 +42,12 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Activities
 
+- [ ] **A link to the activity on Strava** from its detail view: "View on Strava", opening
+  `https://www.strava.com/activities/<strava id>` (the cache keeps `stravaID`), which opens the
+  Strava app when it's installed (a universal link) and Safari otherwise. Follow Strava's brand
+  guidelines for the link's words and look, as the server's web app does with its Strava
+  logos. To decide: where it sits (the toolbar, or under the stats), and whether the rows' context
+  menu gets it too.
 - [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
   (`/activities/totals`) with Swift Charts.
 - [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
