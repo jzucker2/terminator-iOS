@@ -248,9 +248,13 @@ under separate keys, so the code checking a switch (`isEnabled()`) needn't know 
 from. The server's are read beside each sync (`AppModel.loadClientConfig`), and the answer
 replaces the last: a switch it leaves out goes back to the default, and features the app
 doesn't know are ignored. Offline or failing, what it said last stays; a 404 (a server from
-before 0.46.0) forgets it; and logging out forgets it, since the next server may differ. When
-notification actions change, the categories are registered again. Some switches are read only
-at launch (background refresh), so a change from the server takes effect at the next one.
+before 0.46.0) forgets it; and logging out forgets it, since the next server may differ. An
+answer that arrives after its session ended is dropped (`AppModel.sessionNumber`), so it can't
+bring back what logging out forgot. After each change, what's running is made to match: the
+notification categories are registered again when they no longer match the actions switch
+(`PushRegistrar.registerCategoriesIfChanged`), and Health's observers are started if Health
+sync is on. Background refresh is read only at launch, so a change to it from the server takes
+effect at the next one.
 
 ## Testing without a server
 

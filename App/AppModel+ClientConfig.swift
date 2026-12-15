@@ -8,18 +8,31 @@ extension AppModel {
     /// answers 404 and sets nothing, so the app's defaults apply.
     func loadClientConfig() async {
         guard phase == .loggedIn else { return }
-        let actionsBefore = FeatureFlag.notificationActions.isEnabled()
+        let session = sessionNumber
+        let answer: ClientFeatures?
         do {
-            let config = try await api.send(API.clientConfig())
-            FeatureFlag.applyServer(config.features)
+            answer = try await api.send(API.clientConfig()).features
         } catch APIError.http(status: 404, _) {
-            FeatureFlag.forgetServer()
+            answer = nil
         } catch {
             return  // offline or failing: keep what it said last
         }
-        // The notification categories say whether actions are on (the extension reads them).
-        if usesPush, FeatureFlag.notificationActions.isEnabled() != actionsBefore {
-            PushRegistrar.registerCategories()
+        // An answer for a session that has ended (logged out, or out and in again) is stale:
+        // applied now, it would bring back switches the log out forgot.
+        guard phase == .loggedIn, sessionNumber == session else { return }
+        if let answer {
+            FeatureFlag.applyServer(answer)
+        } else {
+            FeatureFlag.forgetServer()
         }
+        applyFeatureSwitches()
+        // Observers started while Health sync was off; starting them again is harmless.
+        await startHealthObservers()
+    }
+
+    /// Makes what's running match the switches, after they change without a relaunch.
+    func applyFeatureSwitches() {
+        // The notification categories say whether actions are on (the extension reads them).
+        if usesPush { PushRegistrar.registerCategoriesIfChanged() }
     }
 }

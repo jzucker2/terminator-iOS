@@ -45,12 +45,23 @@ enum PushRegistrar {
     /// the one Rename text action, the same every time. A run's shoes notification and a
     /// workout's have buttons that differ per notification, so they're registered without any:
     /// the Notification Content Extension adds them from the payload.
+    /// Whether actions were on when the categories were last registered (nil: not yet).
+    private(set) static var registeredWithActions: Bool?
+
+    /// Registers the categories again if the notification actions switch has changed since
+    /// (from the server, or forgotten at log out).
+    static func registerCategoriesIfChanged() {
+        guard registeredWithActions != FeatureFlag.notificationActions.isEnabled() else { return }
+        registerCategories()
+    }
+
     static func registerCategories() {
         let rename = UNTextInputNotificationAction(
             identifier: PushCategory.renameAction, title: "Rename", options: [],
             textInputButtonTitle: "Rename", textInputPlaceholder: "New name"
         )
         let actionsOn = FeatureFlag.notificationActions.isEnabled()
+        registeredWithActions = actionsOn
         let renaming = actionsOn ? [rename] : []
         var categories: Set<UNNotificationCategory> = [
             UNNotificationCategory(identifier: PushCategory.runRename, actions: renaming, intentIdentifiers: []),

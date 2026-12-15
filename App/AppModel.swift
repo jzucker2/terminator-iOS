@@ -76,6 +76,8 @@ final class AppModel {
     let network = NetworkMonitor()
     let health: HealthSyncService?
     let usesPush: Bool
+    /// Goes up each time a session ends, so an answer that arrives after can tell it's stale.
+    private(set) var sessionNumber = 0
     private(set) var engine: SyncEngine?
     /// The server of the current login.
     private(set) var serverURL: URL?
@@ -224,7 +226,7 @@ final class AppModel {
         if usesPush { await PushRegistrar.registerIfAuthorized() }
     }
 
-    private func startHealthObservers() async {
+    func startHealthObservers() async {
         guard FeatureFlag.healthSync.isEnabled() else { return }
         await health?.startObserving { [weak self] in
             await self?.uploadHealth()
@@ -284,6 +286,8 @@ final class AppModel {
         loginMessage = message
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
+        applyFeatureSwitches()
+        sessionNumber += 1
         phase = .loggedOut
         Log.app.info("Logged out")
     }

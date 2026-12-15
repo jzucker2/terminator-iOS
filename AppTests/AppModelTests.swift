@@ -215,6 +215,41 @@ struct AppModelTests {
         #expect(FeatureFlag.healthSync.isEnabled())
     }
 
+    @Test func anAnswerArrivingAfterLoggingOutIsDropped() async throws {
+        defer { FeatureFlag.forgetServer() }
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        server.withState { $0.clientFeatures?.healthSync = false }
+        server.gate.hold("GET client-config")
+        let refreshing = Task { await model.refresh() }
+        await server.gate.arrival(of: "GET client-config")  // the answer is on its way
+        await model.logOut()
+        server.gate.release("GET client-config")
+        await refreshing.value
+
+        #expect(model.phase == .loggedOut)
+        #expect(FeatureFlag.healthSync.source() == .appDefault)  // not brought back
+    }
+
+    @Test func theNotificationButtonsFollowTheSwitchWhenItChanges() {
+        defer {
+            FeatureFlag.forgetServer()
+            PushRegistrar.registerCategories()
+        }
+        PushRegistrar.registerCategories()
+        #expect(PushRegistrar.registeredWithActions == true)
+
+        FeatureFlag.applyServer(ClientFeatures(notificationActions: false))
+        PushRegistrar.registerCategoriesIfChanged()
+        #expect(PushRegistrar.registeredWithActions == false)
+
+        // Logging out forgets the server's: the buttons come back, though the switch did not
+        // change during any one load.
+        FeatureFlag.forgetServer()
+        PushRegistrar.registerCategoriesIfChanged()
+        #expect(PushRegistrar.registeredWithActions == true)
+    }
+
     @Test func aServerWithoutSwitchesLeavesTheAppsDefaults() async throws {
         defer { FeatureFlag.forgetServer() }
         FeatureFlag.applyServer(ClientFeatures(healthSync: false))  // left over, as from a crash
