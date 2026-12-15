@@ -46,6 +46,20 @@ priority; **Done** is newest release first, each with the release it shipped in.
   their routes, nutrition, mindful minutes), and read back what's useful in the app. To decide
   with the server: which kinds it accepts (its `apple-health.md`), and each kind's permission,
   background delivery and batching here. The items below are parts of it.
+- [ ] **A switch for automatic uploads**: Settings › Health gets an "Upload automatically"
+  toggle, and the app follows it: on, the observer queries and their background delivery run;
+  off, they're stopped (`disableBackgroundDelivery`) and only "Upload now" sends. Gated on
+  Health's permission like Notifications is on iOS's: "Connect Apple Health" until asked, a way
+  to Health's settings once refused, the switch only once allowed. Remembered on the phone;
+  maybe on the server too, if it should apply to every phone. Tested: the switch starting and
+  stopping observers (behind the protocol in "Test `HealthSyncService`"), and the section's
+  three states. Health doesn't say whether reading was refused (only writing), so "refused"
+  may have to mean "asked, and nothing comes back".
+- [ ] **Investigate background uploads**: whether Health's background delivery (hourly at best,
+  per kind) is enough, or a `BGProcessingTask` should also upload when charging, catch up after
+  a missed wake, and send large first uploads in pieces. Measure how often iOS really wakes the
+  app, how long it may run, and what that costs in battery, then decide what the switch above
+  turns on.
 - [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
   renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
   `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
