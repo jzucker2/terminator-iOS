@@ -182,7 +182,19 @@ struct ServerNameTidyingTests {
         ("a\u{200B}b", "a\u{200B}b"),
         ("Caf\u{E9} run", "Caf\u{E9} run"),
         ("Cafe\u{301} run", "Cafe\u{301} run"),
-        ("\u{1F3C3} Long run \u{1F525}", "\u{1F3C3} Long run \u{1F525}")
+        ("\u{1F3C3} Long run \u{1F525}", "\u{1F3C3} Long run \u{1F525}"),
+        (  // Scotland's flag with a variation selector
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+        ),
+        (  // the flag alone is a name
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
+        ),
+        (  // tags after a heart: no flag
+            "Run \u{2764}\u{FE0F}\u{E0067}\u{E007F}",
+            "Run \u{2764}\u{FE0F}"
+        )
     ]
 
     @Test("Each name tidies as the server's names.tidy does", arguments: cases)
