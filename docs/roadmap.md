@@ -157,8 +157,8 @@ logs directly from the Collector.
   GitHub Pages, and documents `TerminatorKit`'s API too) or MkDocs, which the server uses (one
   look for both projects). Covers installing, running on a phone, architecture and the roadmap,
   moved from `docs/`.
-- [ ] **Badges on the README**: CI, the latest release, the iOS version, Swift version,
-  licence, and the docs site once it exists.
+- [ ] **More badges on the README**, beside CI's: the latest release, the iOS version, Swift
+  version, licence, and the docs site once it exists.
 - [ ] **Rewrite the README** once the docs site is up: a short page that says what the app is,
   shows it, and links to the site for the rest.
 
@@ -177,6 +177,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Confirm before logging out, logging out everywhere or deleting the account** (0.3.0):
+  alerts with Cancel and a destructive button; deleting asks once more after the password.
+- [x] **iOS 27 and later only** (0.3.0): the newest SDK, off what it deprecates (background
+  refresh's async `submitTaskRequest`), and CI on Xcode 27.
 - [x] **Notification settings follow iOS's permission** (0.3.0): Settings › Notifications shows
   "Allow notifications" until asked, a link to iOS Settings once refused, and the switches only
   once notifications are allowed. It reads the permission again on returning to the app.
