@@ -11,6 +11,15 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     case editActivity(activityID: UUID, edit: ActivityEdit)
     case deleteMeasurement(localID: UUID, remoteID: UUID)
     case deleteDay(day: DayKey)
+    /// One of the user's settings for an item of gear: one queued per setting.
+    case updateGear(gearID: String, change: GearChange)
+    /// Injuries and check-ins go by their local ids: one made offline has no server id until
+    /// it's sent, and what's queued after it (a check-in) finds it when that's sent in turn.
+    case addInjury(localID: UUID, fields: InjuryFields)
+    case updateInjury(localID: UUID, fields: InjuryFields)
+    case deleteInjury(localID: UUID)
+    case addCheckIn(injuryLocalID: UUID, localID: UUID, fields: CheckInFields)
+    case deleteCheckIn(injuryLocalID: UUID, localID: UUID)
 
     /// What it changes. A later change to the same thing replaces (or cancels) it.
     public var entityKey: String {
@@ -23,8 +32,41 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             Self.measurementKey(localID: localID)
         case let .deleteDay(day):
             "day:\(day.rawValue)"
+        case let .updateGear(id, change):
+            "gear:\(id):\(change.field)"
+        case let .addInjury(id, _):
+            Self.injuryKey(id) + "add"
+        case let .updateInjury(id, _):
+            Self.injuryKey(id) + "update"
+        case let .deleteInjury(id):
+            Self.injuryKey(id) + "delete"
+        case let .addCheckIn(injury, id, _):
+            Self.checkInKey(injury: injury, id) + "add"
+        case let .deleteCheckIn(injury, id):
+            Self.checkInKey(injury: injury, id) + "delete"
         }
     }
+
+    /// What kind of change it is, for a bug report: never what it's about.
+    var kind: String {
+        switch self {
+        case .renameActivity: "rename an activity"
+        case .editActivity: "change an activity"
+        case .deleteMeasurement: "delete a measurement"
+        case .deleteDay: "delete a day's totals"
+        case .updateGear: "change gear"
+        case .addInjury: "add an injury"
+        case .updateInjury: "change an injury"
+        case .deleteInjury: "delete an injury"
+        case .addCheckIn: "add a check-in"
+        case .deleteCheckIn: "delete a check-in"
+        }
+    }
+
+    /// What every operation on an injury (its check-ins' too) starts its key with.
+    static func injuryKey(_ id: UUID) -> String { "injury:\(id.uuidString):" }
+    /// What every operation on a check-in starts its key with.
+    static func checkInKey(injury: UUID, _ id: UUID) -> String { injuryKey(injury) + "checkin:\(id.uuidString):" }
 
     static func renameKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):rename" }
     static func editKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):edit" }
@@ -44,4 +86,12 @@ public enum OperationOutcome: Sendable {
     case edited(ActivityDTO)
     case deletedMeasurement(localID: UUID)
     case deletedDay(DayKey)
+    case gearUpdated(GearDTO)
+    case injuryAdded(localID: UUID, InjuryDTO)
+    case injuryUpdated(localID: UUID, InjuryDTO)
+    case injuryDeleted(localID: UUID)
+    case checkInAdded(localID: UUID, CheckInDTO)
+    case checkInDeleted(localID: UUID)
+    /// Nothing to send any more (a change to an injury that was never added): just drop it.
+    case skipped
 }

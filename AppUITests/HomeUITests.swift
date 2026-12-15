@@ -18,12 +18,15 @@ final class HomeUITests: UITestCase {
     func testARunWithoutShoesOpensEdit() throws {
         logIn()
         waitForHome()
-        // The fake server's "Tempo Tuesday" has no shoes: picking them is in Edit.
+        // The fake server's "Tempo Tuesday" has no shoes: picking them is in Edit. Its row is
+        // below the fold (after the week and the injuries), and a list makes only the rows on
+        // screen: wait for the pull (today's run, in the week), then scroll to it.
+        XCTAssertTrue(app.staticTexts["Morning Run"].firstMatch.waitForExistence(timeout: 15))
         let needs = app.buttons.matching(
             NSPredicate(format: "identifier == 'home.needs' AND label CONTAINS 'Tempo Tuesday'")
         ).firstMatch
-        XCTAssertTrue(needs.waitForExistence(timeout: 10))
         scrollTo(needs)
+        XCTAssertTrue(needs.waitForExistence(timeout: 5))
         needs.tap()
         XCTAssertTrue(app.switches["edit.commute"].waitForExistence(timeout: 10))
     }

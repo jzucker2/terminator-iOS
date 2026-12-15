@@ -137,6 +137,7 @@ struct ActivityDetailView: View {
     let units: UnitSystem
     let onRename: () -> Void
     let onEdit: () -> Void
+    @Query private var gear: [CachedGear]
 
     var body: some View {
         ScrollView {
@@ -167,6 +168,16 @@ struct ActivityDetailView: View {
                     }
                 }
 
+                if let used = gear.first(where: { $0.gearID == activity.gearID }) {
+                    Label {
+                        Text(used.displayName)
+                    } icon: {
+                        Image(ServerIcon.forGear(kind: used.kind)).resizable().scaledToFit().foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityIdentifier("activity.gear")
+                }
                 if !tags.isEmpty {
                     Text(tags.joined(separator: " · "))
                         .font(.subheadline.weight(.medium))

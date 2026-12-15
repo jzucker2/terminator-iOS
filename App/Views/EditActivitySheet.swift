@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import TerminatorKit
 
@@ -23,9 +24,8 @@ struct EditActivitySheet: View {
     @State private var original: Fields?
     /// Whether the description was known when the sheet opened.
     @State private var hadDescription = true
-    /// `nil` while loading; the gear list needs the server.
-    @State private var gear: [GearDTO]?
-    @State private var gearError = false
+    /// The cached gear, so it can be picked offline too.
+    @Query private var gear: [CachedGear]
     @State private var error: String?
 
     var body: some View {
@@ -87,26 +87,23 @@ struct EditActivitySheet: View {
                 }
             }
             .onAppear(perform: load)
-            .task { await loadGear() }
         }
         .presentationDetents([.medium, .large])
     }
 
     @ViewBuilder private var gearSection: some View {
         Section {
-            if let gear {
+            if gear.isEmpty && original?.gearID == nil {
+                Text("Your shoes and bikes appear here after a sync.")
+                    .foregroundStyle(.secondary)
+            } else {
                 Picker("Gear", selection: $fields.gearID) {
                     Text("None").tag(String?.none)
-                    ForEach(gearChoices(gear), id: \.id) { item in
+                    ForEach(gearChoices, id: \.id) { item in
                         Text(item.name).tag(Optional(item.id))
                     }
                 }
                 .accessibilityIdentifier("edit.gear")
-            } else if gearError {
-                Text("Connect to the server to choose gear.")
-                    .foregroundStyle(.secondary)
-            } else {
-                ProgressView()
             }
         } footer: {
             if original?.gearID != nil, fields.gearID == nil {
@@ -124,10 +121,11 @@ struct EditActivitySheet: View {
         return (SportType.common, rest)
     }
 
-    /// Active gear, plus the activity's own even if it's retired (or not in the list at all).
-    private func gearChoices(_ gear: [GearDTO]) -> [(id: String, name: String)] {
+    /// Gear in use, defaults first, plus the activity's own even if it's retired (or not cached).
+    private var gearChoices: [(id: String, name: String)] {
         let current = original?.gearID
-        var choices = gear.filter { $0.active || $0.id == current }.map { (id: $0.id, name: $0.displayName) }
+        var choices = GearOrder.sorted(gear.filter { $0.active || $0.gearID == current })
+            .map { (id: $0.gearID, name: $0.displayName) }
         if let current, !choices.contains(where: { $0.id == current }) {
             choices.insert((id: current, name: current), at: 0)
         }
@@ -161,14 +159,6 @@ struct EditActivitySheet: View {
         fields = opened
         original = opened
         hadDescription = activity.activityDescription != nil
-    }
-
-    private func loadGear() async {
-        do {
-            gear = try await model.gear()
-        } catch {
-            gearError = true
-        }
     }
 
     private func save() async {

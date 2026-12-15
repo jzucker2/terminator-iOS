@@ -1,0 +1,127 @@
+import SwiftData
+import SwiftUI
+import TerminatorKit
+
+/// You, your injuries and your gear, all from the cache (so offline too), with Settings in the
+/// toolbar. The workout rotation joins them later.
+struct ProfileView: View {
+    @Environment(AppModel.self) private var model
+    @Query private var profiles: [CachedProfile]
+    @Query(filter: CachedInjury.visible) private var injuries: [CachedInjury]
+    @Query(filter: CachedCheckIn.allVisible) private var checkIns: [CachedCheckIn]
+    @Query private var gear: [CachedGear]
+    @Query private var pending: [PendingOperation]
+    @State private var addingInjury = false
+
+    private var profile: CachedProfile? { profiles.first }
+    private var units: UnitSystem { profile?.unitSystem ?? .metric }
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            List {
+                youSection
+                injuriesSection
+                gearSection
+            }
+            .accessibilityIdentifier("profile.list")
+            .navigationTitle("Profile")
+            .toolbar {
+                Button("Settings", systemImage: "gearshape") { model.showsSettings = true }
+                    .accessibilityIdentifier("profile.settings")
+            }
+            .navigationDestination(isPresented: $model.showsSettings) { SettingsView() }
+            .refreshable { await model.refresh() }
+            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+            .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }
+        }
+    }
+
+    private var youSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(profile?.fullName ?? profile?.email ?? "…")
+                    .font(.title2.bold())
+                if profile?.fullName != nil, let email = profile?.email {
+                    Text(email).foregroundStyle(.secondary)
+                }
+            }
+            LabeledContent("Units", value: units == .imperial ? "Miles and feet" : "Kilometres and metres")
+            LabeledContent("Weeks start on", value: profile?.firstWeekday == 1 ? "Sunday" : "Monday")
+            if let goal = profile?.dailyStepGoal, goal > 0 {
+                LabeledContent("Daily step goal", value: "\(goal.formatted()) steps")
+            }
+        } footer: {
+            Text("These are your server's settings: change them there.")
+        }
+    }
+
+    private var injuriesSection: some View {
+        let current = injuries.filter(\.isCurrent).sorted { $0.startedOn > $1.startedOn }
+        let past = injuries.count - current.count
+        return Section("Injuries") {
+            ForEach(current) { injury in
+                NavigationLink {
+                    InjuryDetailView(injury: injury)
+                } label: {
+                    InjuryRow(injury: injury, latest: latest(of: injury))
+                }
+                .accessibilityIdentifier("profile.injury")
+            }
+            if current.isEmpty {
+                Text("No current injuries.").foregroundStyle(.secondary)
+            }
+            Button("Add an injury", systemImage: "plus") { addingInjury = true }
+                .accessibilityIdentifier("profile.addInjury")
+            if past > 0 {
+                NavigationLink("Past injuries (\(past))") { PastInjuriesView() }
+            }
+        }
+    }
+
+    private var gearSection: some View {
+        let inUse = GearOrder.sorted(gear.filter(\.active))
+        let retired = gear.count - inUse.count
+        return Section {
+            ForEach(inUse) { item in
+                NavigationLink {
+                    GearDetailView(gear: item)
+                } label: {
+                    GearRow(gear: item, units: units)
+                }
+                .accessibilityIdentifier("profile.gear")
+            }
+            if gear.isEmpty {
+                Text("Your shoes and bikes from Strava appear here after a sync.").foregroundStyle(.secondary)
+            }
+            if retired > 0 {
+                NavigationLink("Not in use (\(retired))") { RetiredGearView(units: units) }
+            }
+        } header: {
+            Text("Gear")
+        }
+    }
+
+    private func latest(of injury: CachedInjury) -> CachedCheckIn? {
+        checkIns.filter { $0.injuryLocalID == injury.localID }.max(by: CheckInOrder.isOlder)
+    }
+}
+
+/// Shoes first, then bikes, then the rest; each kind's default first, then the most recently used.
+enum GearOrder {
+    static func sorted(_ gear: [CachedGear]) -> [CachedGear] {
+        let rank = ["shoe": 0, "bike": 1]
+        return gear.sorted { lhs, rhs in
+            if lhs.kind != rhs.kind { return rank[lhs.kind, default: 2] < rank[rhs.kind, default: 2] }
+            if lhs.isDefault != rhs.isDefault { return lhs.isDefault }
+            return (lhs.lastUsedAt ?? .distantPast) > (rhs.lastUsedAt ?? .distantPast)
+        }
+    }
+}
+
+/// Check-ins in the server's order: by day, then by when they were made.
+enum CheckInOrder {
+    static func isOlder(_ lhs: CachedCheckIn, _ rhs: CachedCheckIn) -> Bool {
+        (lhs.checkedOn, lhs.createdAt) < (rhs.checkedOn, rhs.createdAt)
+    }
+}

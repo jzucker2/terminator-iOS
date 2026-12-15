@@ -5,7 +5,7 @@ final class SettingsUITests: UITestCase {
     func testAboutShowsTheVersions() throws {
         logIn()
         waitForHome()
-        openTab("Settings")
+        openSettings()
         let about = app.buttons["settings.about"]
         scrollTo(about)
         about.tap()
@@ -23,7 +23,7 @@ final class SettingsUITests: UITestCase {
     func testReportABug() throws {
         logIn()
         waitForHome()
-        openTab("Settings")
+        openSettings()
         let report = app.buttons["settings.reportBug"]
         scrollTo(report)
         report.tap()
@@ -45,7 +45,7 @@ final class SettingsUITests: UITestCase {
     func testLogOutEverywhereCanBeCancelled() throws {
         logIn()
         waitForHome()
-        openTab("Settings")
+        openSettings()
         let everywhere = app.buttons["settings.logoutEverywhere"]
         scrollTo(everywhere)
         everywhere.tap()
@@ -62,7 +62,7 @@ final class SettingsUITests: UITestCase {
     func testDeleteAccountAsksOnceMore() throws {
         logIn()
         waitForHome()
-        openTab("Settings")
+        openSettings()
         let delete = app.buttons["settings.deleteAccount"]
         scrollTo(delete)
         delete.tap()

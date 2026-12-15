@@ -22,6 +22,10 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
         public var gear: [GearDTO] = []
+        /// Each with all its check-ins (`check_ins`), newest first.
+        public var injuries: [InjuryDTO] = []
+        /// Gear `POST /gear/{id}/refresh` was asked for.
+        public var gearRefreshes: [String] = []
         /// The user's name presets: a rename with `preset: true` must be one of them.
         public var presets: [String] = ["Leg day", "Upper body", "Full body"]
         /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
@@ -50,8 +54,8 @@ public final class FakeTerminatorServer: HTTPTransport {
     private let state: Mutex<State>
     /// Holds requests until a test releases them, to act while one is under way.
     public let gate = RequestGate()
-    private let encoder = JSONCoding.makeEncoder()
-    private let decoder = JSONCoding.makeDecoder()
+    let encoder = JSONCoding.makeEncoder()
+    let decoder = JSONCoding.makeDecoder()
 
     public init(state: State = FakeTerminatorServer.sampleState()) {
         self.state = Mutex(state)
@@ -305,6 +309,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             )
             return (200, try encoder.encode(result))
         default:
+            if let answer = try routeProfile(method: method, parts: parts, body: body, state: &state) { return answer }
             return (404, try encoder.encode(["detail": "Not Found"]))
         }
     }
@@ -384,12 +389,20 @@ public extension FakeTerminatorServer {
             timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
         )
         let gear = [
-            GearDTO(id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true),
-            GearDTO(id: "g1002", kind: "shoe", name: "Race flats"),
-            GearDTO(id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster")
+            GearDTO(
+                id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true, distanceMeters: 412_300, activityCount: 48,
+                lastUsedAt: today
+            ),
+            GearDTO(id: "g1002", kind: "shoe", name: "Race flats", distanceMeters: 86_100, activityCount: 9, lastUsedAt: now - day * 2.3),
+            GearDTO(
+                id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster", isDefault: true,
+                distanceMeters: 1_250_000
+            ),
+            GearDTO(id: "g1003", kind: "shoe", name: "Old trainers", active: false, distanceMeters: 805_000, activityCount: 102)
         ]
         var state = State(user: user, activities: activities, measurements: measurements, days: days)
         state.gear = gear
+        state.injuries = sampleInjuries(now: now)
         state.activities[0].gearID = "g1001"
         return state
     }

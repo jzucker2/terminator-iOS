@@ -37,6 +37,7 @@ struct HomeView: View {
                     goal: profile?.dailyStepGoal, units: units
                 )
                 WeekSection(week: week, activities: thisWeek, units: units)
+                InjuriesHomeSection()
                 needsDoing(unfinished)
                 status
             }
@@ -92,7 +93,7 @@ struct HomeView: View {
             }
             if !issues.isEmpty {
                 Button {
-                    model.selectedTab = .settings
+                    model.openSettings()
                 } label: {
                     Label(
                         issues.count == 1 ? "1 change the server refused" : "\(issues.count) changes the server refused",

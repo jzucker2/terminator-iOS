@@ -295,48 +295,6 @@ public struct ActivityRename: Codable, Sendable, Equatable {
 
 // MARK: - Gear
 
-/// A bike or pair of shoes from `GET /gear`, most recently used first.
-public struct GearDTO: Codable, Sendable, Equatable, Identifiable {
-    /// Strava's id: `g…` for shoes, `b…` for bikes.
-    public var id: String
-    /// `shoe`, `bike` or `other`.
-    public var kind: String
-    public var name: String?
-    public var brandName: String?
-    public var modelName: String?
-    public var active: Bool
-    /// The default of its kind.
-    public var isDefault: Bool
-
-    public init(
-        id: String, kind: String, name: String?, brandName: String? = nil, modelName: String? = nil,
-        active: Bool = true, isDefault: Bool = false
-    ) {
-        self.id = id
-        self.kind = kind
-        self.name = name
-        self.brandName = brandName
-        self.modelName = modelName
-        self.active = active
-        self.isDefault = isDefault
-    }
-
-    /// Its name, or its brand and model when it has none.
-    public var displayName: String {
-        if let name, !name.isEmpty { return name }
-        let made = [brandName, modelName].compactMap(\.self).joined(separator: " ")
-        return made.isEmpty ? id : made
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case kind, name, active
-        case id = "strava_id"
-        case brandName = "brand_name"
-        case modelName = "model_name"
-        case isDefault = "default"
-    }
-}
-
 // MARK: - Apple Health
 
 public struct MeasurementDTO: Codable, Sendable, Equatable, Identifiable {

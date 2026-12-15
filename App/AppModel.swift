@@ -7,7 +7,7 @@ import UIKit
 import UserNotifications
 
 enum AppTab: Hashable {
-    case home, activities, health, settings
+    case home, activities, health, profile
 }
 
 /// What the app runs against: the real server, keychain and HealthKit, or (for UI tests and
@@ -70,6 +70,8 @@ final class AppModel {
     private(set) var isLoggingIn = false
     var selectedTab: AppTab = .home
     var selectedActivityID: UUID?
+    /// Settings is open, on top of the Profile tab.
+    var showsSettings = false
 
     let container: ModelContainer
     let api: APIClient
@@ -286,6 +288,7 @@ final class AppModel {
         lastHealthUpload = nil
         selectedActivityID = nil
         selectedTab = .home
+        showsSettings = false
         loginMessage = message
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
@@ -411,11 +414,6 @@ final class AppModel {
             }
         }
         try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
-    }
-
-    /// The user's shoes and bikes, to pick from when editing an activity.
-    func gear() async throws -> [GearDTO] {
-        try await api.send(API.gear())
     }
 
     func sendTestPush() async throws -> JobAccepted {

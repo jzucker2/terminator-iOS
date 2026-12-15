@@ -41,7 +41,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 - [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
   (`/activities/totals`) with Swift Charts.
-- [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
@@ -96,12 +95,20 @@ priority; **Done** is newest release first, each with the release it shipped in.
 - [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
   up on after five tries; waiting longer between them would spare a struggling server.
 
-### Settings and accounts
+### Profile, settings and accounts
 
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
-- [ ] **Injuries and check-ins**, and the **workout rotation**.
+- [ ] **The workout rotation** in the Profile tab (`GET /rotation`, `GET`/`PUT /rotation/rules`):
+  yesterday, today and tomorrow, and pausing workouts (`paused`), which a current injury's page
+  could suggest, as the server's web app does. Offline like injuries: rules cached, a change
+  queued.
+- [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
+  activities, narrowed to a sport or a preset, as on the server's injury page. Online only
+  unless the activities it needs are cached (the newest 600 may not reach back far enough).
+- [ ] **Check-in reminders**: a notification asking how a current injury is. The server's
+  roadmap has it ("More notifications"); the app would need its category and a Check in action.
 
 ### Metrics and logs
 
@@ -163,7 +170,6 @@ logs directly from the Collector.
 - [ ] **Measurement and daily total labels from the server's kinds lists**
   (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
   They agree today; the app's are built in.
-- [ ] **Gear icons** where gear is shown (`ServerIcon.forGear`), once there's a gear screen.
 - [ ] **Words for notification kinds** to match the server's, once Settings shows them by kind.
 - [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
   simulator can run it without Health permission: the upload stopped by a log out, running
@@ -171,13 +177,31 @@ logs directly from the Collector.
 - [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
   its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
   catching the exact moment needs a hook in `SyncEngine`.
-- [ ] **Gear names on an activity**: its page could say which shoes it was, once gear is
-  cached (see Gear above). Today the gear list loads only in the Edit sheet, and only online.
-- [ ] **Remove what adding by hand left behind** if it isn't brought back: `SyncState.pendingCreate`,
-  `MeasurementCreate` and `API.addMeasurement`.
+- [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
+  and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
+  made offline.)
+- [ ] **Each injury's check-ins in `GET /injuries`** (an `include` the server would add): today a
+  pull fetches the check-ins of each current injury, and of any whose latest changed, one
+  request each. Few people have many injuries, but it's a request per current one each sync.
+- [ ] **Check-ins deleted on the web from an injury that's over** reach the app only when its
+  latest check-in changes, since a pull doesn't fetch those injuries' check-ins otherwise.
 
 ## Done
 
+- [x] **A Profile tab** (0.7.0), in place of the Settings tab: you (name, email, units, week
+  start, step goal), your injuries and your gear, with Settings in its toolbar. All from the
+  cache, so it opens offline.
+- [x] **Gear** (0.7.0): shoes and bikes with their distance and use, each kind's default first,
+  with those not in use apart. Make one your default, retire it or mark it for runs (the
+  server's `PATCH /gear/{id}`: kept on the server, as Strava's API can't change Strava's
+  default), offline through the outbox; refresh one from Strava. An activity's page names its
+  gear, and the Edit sheet picks from the cached gear, so offline too.
+- [x] **Injuries and check-ins** (0.7.0): add, change and delete injuries (what, where, which
+  side, when it started and was over, a note) and check in on them (a pain score from 0 to 10,
+  better, the same or worse, a note), all offline: an injury and its check-ins made offline are
+  sent in order once the server can be reached. "It's over today" ends one. Home lists current
+  injuries, each opening a check-in. Health information: never logged, and bug reports and
+  refusals say only what kind of change it was.
 - [x] **What needs doing, per activity, on Home** (0.6.0): each activity from the last week
   that's missing something, as the server says (`missing`, its 0.47.0: a run's shoes and
   name, a workout's preset, yoga's name), with what it needs. Tapping one opens what fixes it

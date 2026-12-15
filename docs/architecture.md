@@ -78,7 +78,8 @@ server, but its queued changes couldn't, so a change to a stored property gets a
 and a migration stage rather than a wipe. A model that changed keeps its old shape, frozen,
 in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
 and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start); the rest are
-shared. `SyncTests` migrates a V1 store and a V2 store on disk.
+shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and check-ins) freezes
+nothing. `SyncTests` and `ProfileSyncTests` migrate stores of each older shape on disk.
 
 Home works only from the cache (`HomeSummary`): today's steps, this week's activities and
 their totals per sport, the changes waiting or refused, and when the last sync and Health
@@ -92,6 +93,18 @@ it's made and over a pull while it's queued, so Home stops asking without waitin
 the default ones still count as missing, and only the server knows which those are, so they
 clear with its answer to the edit.
 Home lists those from the last week.
+
+The Profile tab is the cache's too: the user's gear (`CachedGear`), injuries (`CachedInjury`) and
+their check-ins (`CachedCheckIn`), changed through the outbox like activities. Gear comes from
+Strava, so the app only changes the user's own settings for it (in use, for runs, their
+default); a new default replaces any other of its kind at once (`SyncStore.showQueuedGear`
+works each kind's default out as the server does). Injuries and check-ins can be made offline:
+each row has a local id, and its server id (`remoteID`) once its add has been sent. Queued
+operations name them by local id, and the engine looks the server ids up as it sends each one,
+so a check-in made offline on an injury made offline is sent after it, with its new id. A
+change to an injury not sent yet goes into its queued add, in place, so its check-ins still
+come after it. Injuries are health information: a refusal's `SyncIssue` and a bug report's
+outbox lines say what kind of change it was, never what it was about.
 
 ### The outbox
 
@@ -131,8 +144,8 @@ edit's), whatever is still queued for it (a newer rename, an edit) is shown agai
 it, and the row stays `pendingUpdate` until that's sent too.
 
 Operations on the same thing are merged: each has an `entityKey`
-(`activity:<id>:rename`, `activity:<id>:edit`, `measurement:<id>`), and a new one replaces
-any queued for that key, so two renames made offline send only the last. Edits are the
+(`activity:<id>:rename`, `activity:<id>:edit`, `measurement:<id>`, `gear:<id>:<setting>`,
+`injury:<id>:update`), and a new one replaces any queued for that key, so two renames made offline send only the last. Edits are the
 exception: each changes only some fields (sport type, gear, description, commute, trainer),
 so a new one is merged into the one queued (`ActivityEdit.merged(with:)`), and changing the
 sport and then the gear offline sends both in one `PATCH`.
@@ -147,6 +160,9 @@ the queue but before its turn is skipped.
 - **Deleted here, on something the server has:** the row is marked `pendingDelete` (hidden
   by the views' `visible` predicates) and a delete is queued. When the server confirms (a `404`
   counts: it's gone either way), the row is removed.
+- **Deleted here, never sent** (an injury or check-in made offline): the row goes, with what's
+  queued for it (an injury's check-ins too: their keys start with `injury:<id>:`), and nothing
+  is sent. If its add is being sent right then, the delete is queued after it instead.
 - **Deleted on the server** (or in another app): pulls reconcile. Each pull is the server's
   newest N rows. Any cached row in the range the pull covers that the server didn't send, and
   that has no change queued, is deleted. When the pull was the whole list, every such row is.
@@ -156,7 +172,10 @@ the queue but before its turn is skipped.
 ### Pulling
 
 A pull fetches the profile, the newest activities (pages of 200, up to 600), measurements
-(500) and daily totals (366 days), and applies each with `SyncStore.apply…`. A row with a
+(500), daily totals (366 days), all the gear and all the injuries, and applies each with
+`SyncStore.apply…`. `GET /injuries` has each injury's latest check-in only, so the rest come one
+injury at a time (`GET /injuries/{id}`), for current ones and any whose latest check-in isn't
+the one cached (`SyncStore.injuriesNeedingCheckIns`); one without check-ins needs none. A row with a
 change queued keeps it until the change is sent. Activities do it by taking the server's values
 and then showing every change still queued for them on top (`SyncStore.show`): so when one of
 two queued changes is refused, the next pull puts the server's value back for it while the

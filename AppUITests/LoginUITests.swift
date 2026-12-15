@@ -6,7 +6,7 @@ final class LoginUITests: UITestCase {
         logIn()
         waitForHome()
 
-        openTab("Settings")
+        openSettings()
         // Log out is at the end of a long form, which loads rows as they scroll into view.
         let logOut = app.buttons["settings.logout"]
         for _ in 0..<8 where !logOut.isHittable {
