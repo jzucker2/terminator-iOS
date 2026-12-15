@@ -7,7 +7,7 @@ import UIKit
 import UserNotifications
 
 enum AppTab: Hashable {
-    case home, activities, health, settings
+    case home, activities, health, profile
 }
 
 /// What the app runs against: the real server, keychain and HealthKit, or (for UI tests and
@@ -70,6 +70,11 @@ final class AppModel {
     private(set) var isLoggingIn = false
     var selectedTab: AppTab = .home
     var selectedActivityID: UUID?
+    /// Settings is open, on top of the Profile tab.
+    var showsSettings = false
+    /// Changed to start the Profile tab's navigation again from its root (opening Settings over
+    /// a page pushed there).
+    var profileStackID = UUID()
 
     let container: ModelContainer
     let api: APIClient
@@ -286,6 +291,7 @@ final class AppModel {
         lastHealthUpload = nil
         selectedActivityID = nil
         selectedTab = .home
+        showsSettings = false
         loginMessage = message
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
@@ -299,7 +305,11 @@ final class AppModel {
     private func deviceInfo() -> DeviceInfo {
         DeviceInfo(
             name: UIDevice.current.name, appVersion: Self.appVersion,
-            pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox
+            pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox,
+            // This install's id, so a login retried after a lost answer gets the same device back.
+            // Apple's own: kept while any of the developer's apps stays installed. Nil only
+            // briefly after a restart, before the first unlock, when a login then goes without.
+            clientID: UIDevice.current.identifierForVendor?.uuidString
         )
     }
 
@@ -411,11 +421,6 @@ final class AppModel {
             }
         }
         try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
-    }
-
-    /// The user's shoes and bikes, to pick from when editing an activity.
-    func gear() async throws -> [GearDTO] {
-        try await api.send(API.gear())
     }
 
     func sendTestPush() async throws -> JobAccepted {

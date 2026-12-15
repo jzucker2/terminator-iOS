@@ -120,9 +120,10 @@ struct ActivityRow: View {
     private var subtitle: String {
         var parts: [String] = []
         if let date = activity.startDate {
-            parts.append(DisplayFormat.day(date, format: .dateTime.weekday(.abbreviated).month().day()))
+            parts.append(DisplayFormat.start(date))
         }
-        if let meters = activity.distanceMeters, meters > 0 {
+        // Distance for runs only, for now: for a workout or yoga it's noise.
+        if SportType.isRun(activity.sportType), let meters = activity.distanceMeters, meters > 0 {
             parts.append(DisplayFormat.distance(meters: meters, system: units))
         }
         if let seconds = activity.movingTimeSeconds {
@@ -137,6 +138,7 @@ struct ActivityDetailView: View {
     let units: UnitSystem
     let onRename: () -> Void
     let onEdit: () -> Void
+    @Query private var gear: [CachedGear]
 
     var body: some View {
         ScrollView {
@@ -167,6 +169,16 @@ struct ActivityDetailView: View {
                     }
                 }
 
+                if let used = gear.first(where: { $0.gearID == activity.gearID }) {
+                    Label {
+                        Text(used.displayName)
+                    } icon: {
+                        Image(ServerIcon.forGear(kind: used.kind)).resizable().scaledToFit().foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityIdentifier("activity.gear")
+                }
                 if !tags.isEmpty {
                     Text(tags.joined(separator: " · "))
                         .font(.subheadline.weight(.medium))

@@ -17,7 +17,7 @@ public actor SyncStore {
     private var calendar: Calendar { .current }
     /// The operation ``SyncEngine`` is sending now. A later change never replaces or merges into
     /// it: it's queued beside it, so the answer (or a refusal) still finds the one it's for.
-    private var sending: UUID?
+    var sending: UUID?
 
     // MARK: Pulled from the server
 
@@ -223,12 +223,12 @@ public actor SyncStore {
 
     /// Queues an operation, replacing any earlier one for the same thing (two renames offline
     /// send only the last).
-    private func enqueue(_ operation: OutboxOperation) throws {
+    func enqueue(_ operation: OutboxOperation) throws {
         try removeOperations(forKey: operation.entityKey)
         modelContext.insert(try PendingOperation(operation: operation))
     }
 
-    private func removeOperations(forKey key: String) throws {
+    func removeOperations(forKey key: String) throws {
         let matching = try modelContext.fetch(
             FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key })
         )
@@ -251,27 +251,24 @@ public actor SyncStore {
     public func outboxDiagnostics() throws -> [String] {
         let descriptor = FetchDescriptor<PendingOperation>(sortBy: [SortDescriptor(\.createdAt)])
         return try modelContext.fetch(descriptor).map { row in
-            let kind = switch row.operation {
-            case .renameActivity: "rename an activity"
-            case .editActivity: "change an activity"
-            case .deleteMeasurement: "delete a measurement"
-            case .deleteDay: "delete a day's totals"
-            case nil: "unreadable"
-            }
+            let kind = row.operation?.kind ?? "unreadable"
             var line = "\(kind), queued \(row.createdAt.formatted(.iso8601)), \(row.attempts) failed tries"
             if let error = row.lastError { line += ", last error: \(Redaction.hideDetails(error))" }
             return line
         }
     }
 
-    /// Marks it as being sent, or returns false if it was replaced since it was read (a newer
-    /// change to the same thing): the engine skips it, and sends the newer one.
-    public func beginSending(_ operationID: UUID) throws -> Bool {
+    /// Marks it as being sent and returns it as it is now, or nil if it was replaced since it was
+    /// read (a newer change to the same thing): the engine skips it, and sends the newer one.
+    /// What's sent is read here, not when the queue was: a change to an injury replaces one
+    /// already queued in place (keeping its turn), which may happen after the engine read it.
+    public func beginSending(_ operationID: UUID) throws -> OutboxOperation? {
         let target = operationID
-        guard try modelContext.fetchCount(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })) > 0
-        else { return false }
+        guard let row = try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })).first,
+              let operation = row.operation
+        else { return nil }
         sending = operationID
-        return true
+        return operation
     }
 
     /// Done sending it, however it went.
@@ -303,6 +300,8 @@ public actor SyncStore {
             for row in try modelContext.fetch(FetchDescriptor<CachedDay>(predicate: #Predicate { $0.dayKey == key })) {
                 modelContext.delete(row)
             }
+        default:
+            try completeProfile(outcome)
         }
         try modelContext.save()
     }
@@ -333,6 +332,12 @@ public actor SyncStore {
                 cached.syncState = .synced
             }
             modelContext.insert(SyncIssue(message: "Couldn't delete \(day.rawValue): \(message)"))
+        case .updateGear:
+            try showQueuedGear()
+            modelContext.insert(SyncIssue(message: "Couldn't change your gear: \(message)"))
+        case let .some(operation):
+            // Injuries say nothing of what they're about: they're health information.
+            modelContext.insert(SyncIssue(message: try failInjury(operation) + ": \(message)"))
         case nil:
             modelContext.insert(SyncIssue(message: message))
         }
@@ -383,7 +388,7 @@ public actor SyncStore {
         try modelContext.delete(model: type)
     }
 
-    private func deleteOperation(_ id: UUID) throws {
+    func deleteOperation(_ id: UUID) throws {
         let target = id
         for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })) {
             modelContext.delete(row)

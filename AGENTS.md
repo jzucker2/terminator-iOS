@@ -146,6 +146,18 @@ the server sends them (`distance_m`, `moving_time_s`); convert only for display
 server sends microseconds). Each new endpoint gets a route in `FakeTerminatorServer`, with the
 server's status codes.
 
+**Sending again safely.** An answer can be lost after the server stored the request, and the
+app then sends it again. So every request that creates something on the server, one at a time
+or in bulk (an upload of many), sends an id the server finds it again by, so it isn't stored
+twice: a `client_id` (the row's local id) where the server takes one, or an id it already
+dedups on (a Health sample's UUID). Test the retry against `FakeTerminatorServer` (the request
+stored, the answer lost, sent again: one copy). If the server's API has none, don't ship a
+create without it silently: open an issue on the server's repo asking for one (as for
+measurements' `client_id`), add a roadmap item for the app's side, and say in the code and
+`docs/architecture.md` what the app does until then. The table in `docs/architecture.md`
+("Sending again safely") lists every such request and how it's safe; add a row for a new one,
+and check it again when the server changes.
+
 **SwiftData schema.** The models' versions are in `Persistence/Schema.swift` (`SchemaV1` on).
 Changing a stored property means a new schema version, the model's old shape frozen in the
 previous one, and a migration stage in `TerminatorMigrationPlan`, with a test migrating a store
@@ -154,8 +166,9 @@ predicates can't compare enums.
 
 **Tests.** Swift Testing (`@Test`, `#expect`) for unit tests, XCTest for UI tests. Use
 `FakeTerminatorServer` and `TerminatorStore.makeContainer(inMemory: true)`, never a real
-server. Suites that make SwiftData stores run `.serialized` (Core Data can crash when
-in-memory stores are set up in parallel). Avoid sleeps; await the engine instead
+server. Suites that make SwiftData stores go in an `extension StoreSuites`, which runs them one at a
+time (Core Data can crash when in-memory stores are set up in parallel, and `.serialized` on a
+suite keeps only its own tests apart, not two suites). Avoid sleeps; await the engine instead
 (`await engine.sync()` waits for any sync already running). To act while a request is under
 way, hold it at the fake server (`server.gate.hold`, `await server.gate.arrival(of:)`,
 `server.gate.release`) rather than guessing how long it takes: a sleep long enough on a Mac

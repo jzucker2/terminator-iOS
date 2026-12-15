@@ -41,6 +41,19 @@ class UITestCase: XCTestCase {
         XCTAssertTrue(title.exists, "the \(name) tab didn't open")
     }
 
+    /// Opens Settings, from the Profile tab's toolbar, and checks it opened.
+    func openSettings() {
+        openTab("Profile")
+        let title = app.navigationBars["Settings"]
+        let button = app.buttons["profile.settings"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !title.exists {
+            button.tap()
+            _ = title.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(title.exists, "Settings didn't open")
+    }
+
     /// Scrolls a form until the element is on screen: forms load rows as they appear.
     func scrollTo(_ element: XCUIElement) {
         for _ in 0..<8 where !element.isHittable {

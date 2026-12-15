@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 import TerminatorKit
 
+/// Settings, opened from the Profile tab's toolbar (inside its navigation stack).
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
@@ -16,58 +17,56 @@ struct SettingsView: View {
     private var profile: CachedProfile? { profiles.first }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                accountSection
-                syncSection
-                NotificationSettingsSection(message: $message)
-                healthSection
-                Section {
-                    NavigationLink("Devices") { DevicesView() }
-                    NavigationLink("About") { AboutView() }
-                        .accessibilityIdentifier("settings.about")
-                    Button("Report a bug…") { reportingBug = true }
-                        .accessibilityIdentifier("settings.reportBug")
-                    NavigationLink("Developer") { DeveloperSettingsView() }
-                }
-                if let message {
-                    Section { Text(message).foregroundStyle(.secondary) }
-                }
-                Section {
-                    Button("Log out", role: .destructive) { confirmingLogOut = true }
-                        .accessibilityIdentifier("settings.logout")
-                    Button("Log out everywhere", role: .destructive) { confirmingLogOutEverywhere = true }
-                        .accessibilityIdentifier("settings.logoutEverywhere")
-                    Button("Delete account…", role: .destructive) { deletingAccount = true }
-                        .accessibilityIdentifier("settings.deleteAccount")
-                } footer: {
-                    Text("Terminator \(AppModel.appVersion)")
-                }
+        Form {
+            accountSection
+            syncSection
+            NotificationSettingsSection(message: $message)
+            healthSection
+            Section {
+                NavigationLink("Devices") { DevicesView() }
+                NavigationLink("About") { AboutView() }
+                    .accessibilityIdentifier("settings.about")
+                Button("Report a bug…") { reportingBug = true }
+                    .accessibilityIdentifier("settings.reportBug")
+                NavigationLink("Developer") { DeveloperSettingsView() }
             }
-            .navigationTitle("Settings")
-            // Alerts, with Cancel spelled out: a confirmation dialog shows as a popover on iPad,
-            // which has no Cancel button.
-            .alert("Log out?", isPresented: $confirmingLogOut) {
-                Button("Cancel", role: .cancel) {}
-                Button("Log out", role: .destructive) { Task { await model.logOut() } }
-                    .accessibilityIdentifier("settings.logout.confirm")
-            } message: {
-                Text(logOutWarning)
+            if let message {
+                Section { Text(message).foregroundStyle(.secondary) }
             }
-            .alert("Log out everywhere?", isPresented: $confirmingLogOutEverywhere) {
-                Button("Cancel", role: .cancel) {}
-                Button("Log out everywhere", role: .destructive) {
-                    Task {
-                        do { try await model.logOutEverywhere() } catch { message = error.localizedDescription }
-                    }
-                }
-                .accessibilityIdentifier("settings.logoutEverywhere.confirm")
-            } message: {
-                Text("Ends every login you have: other phones, browsers and API tokens. API keys aren't affected.")
+            Section {
+                Button("Log out", role: .destructive) { confirmingLogOut = true }
+                    .accessibilityIdentifier("settings.logout")
+                Button("Log out everywhere", role: .destructive) { confirmingLogOutEverywhere = true }
+                    .accessibilityIdentifier("settings.logoutEverywhere")
+                Button("Delete account…", role: .destructive) { deletingAccount = true }
+                    .accessibilityIdentifier("settings.deleteAccount")
+            } footer: {
+                Text("Terminator \(AppModel.appVersion)")
             }
-            .sheet(isPresented: $deletingAccount) { DeleteAccountSheet() }
-            .sheet(isPresented: $reportingBug) { BugReportView() }
         }
+        .navigationTitle("Settings")
+        // Alerts, with Cancel spelled out: a confirmation dialog shows as a popover on iPad,
+        // which has no Cancel button.
+        .alert("Log out?", isPresented: $confirmingLogOut) {
+            Button("Cancel", role: .cancel) {}
+            Button("Log out", role: .destructive) { Task { await model.logOut() } }
+                .accessibilityIdentifier("settings.logout.confirm")
+        } message: {
+            Text(logOutWarning)
+        }
+        .alert("Log out everywhere?", isPresented: $confirmingLogOutEverywhere) {
+            Button("Cancel", role: .cancel) {}
+            Button("Log out everywhere", role: .destructive) {
+                Task {
+                    do { try await model.logOutEverywhere() } catch { message = error.localizedDescription }
+                }
+            }
+            .accessibilityIdentifier("settings.logoutEverywhere.confirm")
+        } message: {
+            Text("Ends every login you have: other phones, browsers and API tokens. API keys aren't affected.")
+        }
+        .sheet(isPresented: $deletingAccount) { DeleteAccountSheet() }
+        .sheet(isPresented: $reportingBug) { BugReportView() }
     }
 
     private var logOutWarning: String {
@@ -84,6 +83,7 @@ struct SettingsView: View {
             }
             LabeledContent("Server", value: model.serverURL?.absoluteString ?? "…")
             LabeledContent("Units", value: profile?.units.capitalized ?? "…")
+            LabeledContent("Weeks start on", value: profile.map { $0.firstWeekday == 1 ? "Sunday" : "Monday" } ?? "…")
         }
     }
 

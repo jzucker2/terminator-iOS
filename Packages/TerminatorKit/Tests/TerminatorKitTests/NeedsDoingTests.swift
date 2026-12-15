@@ -56,6 +56,24 @@ struct NeedsDoingTests {
         #expect(DisplayFormat.day(lateYesterday, format: .dateTime.month().day(), now: now, calendar: calendar) != "Today")
     }
 
+    @Test func aStartSaysItsDayAndTimeInThePhonesZone() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 9)))
+        let early = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 7, minute: 42)))
+        var time = Date.FormatStyle.dateTime.hour().minute()
+        time.timeZone = calendar.timeZone
+        #expect(DisplayFormat.start(early, now: now, calendar: calendar) == "Today " + early.formatted(time))
+        let lastWeek = early.addingTimeInterval(-86400 * 3)
+        #expect(!DisplayFormat.start(lastWeek, now: now, calendar: calendar).hasPrefix("Today"))
+        #expect(DisplayFormat.start(lastWeek, now: now, calendar: calendar).hasSuffix(lastWeek.formatted(time)))
+    }
+
+    @Test func onlyRunsAreRuns() {
+        #expect(SportType.isRun("Run") && SportType.isRun("TrailRun") && SportType.isRun("VirtualRun"))
+        #expect(!SportType.isRun("Walk") && !SportType.isRun("WeightTraining") && !SportType.isRun(nil))
+    }
+
     @Test func stravaLinksToTheActivity() {
         #expect(StravaLink.activity(1_234_567).absoluteString == "https://www.strava.com/activities/1234567")
     }

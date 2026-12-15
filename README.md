@@ -35,15 +35,19 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   delete your account, and point the app at any server (a picker plus any address you type).
 - **Home:** today's steps toward your goal, this week's activities and totals per sport, what
   needs doing (a run without shoes or a name, a workout without a preset, changes waiting or
-  refused), and when it last synced. Worked out from the cache,
+  refused), current injuries to check in on, and when it last synced. Worked out from the cache,
   so it opens at once and offline.
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava
   too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
+- **Profile:** you and your injuries, a Gear screen, and Settings in its toolbar. Add an injury
+  (what, where, which side, when) and check in on it (a pain score, better or worse, a note).
+  See each pair of shoes' or bike's distance and use, make it your default, retire it, or mark
+  it for runs. All of it works offline.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  edits, deletes) show at once, are queued, and are sent in order when the server can be
+  edits, deletes, gear settings, injuries and check-ins) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. See [Architecture](docs/architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
@@ -182,7 +186,7 @@ The UI tests launch the app with `-ui-testing`, which does the same. You can too
 
 ```text
 App/                    The app target: SwiftUI views, AppModel, HealthKit, push
-  Views/                Login, Activities, Health, Settings (with Developer)
+  Views/                Login, Home, Activities, Health, Profile (gear, injuries), Settings (with Developer)
   Health/               HealthSyncService: anchored queries, daily totals, background delivery
   Push/                 Notification permission, categories and the APNs token
   Diagnostics/          About's facts, bug reports, and the logs kept for them

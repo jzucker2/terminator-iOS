@@ -74,6 +74,38 @@ public actor SyncEngine {
         kick()
     }
 
+    public func changeGear(_ id: String, _ change: GearChange) async throws {
+        try await store.changeGear(id, change)
+        kick()
+    }
+
+    @discardableResult
+    public func addInjury(_ fields: InjuryFields) async throws -> UUID {
+        let id = try await store.addInjury(fields)
+        kick()
+        return id
+    }
+
+    public func updateInjury(_ localID: UUID, _ fields: InjuryFields) async throws {
+        try await store.updateInjury(localID, fields)
+        kick()
+    }
+
+    public func deleteInjury(_ localID: UUID) async throws {
+        try await store.deleteInjury(localID)
+        kick()
+    }
+
+    public func checkIn(_ injuryLocalID: UUID, _ fields: CheckInFields) async throws {
+        try await store.checkIn(injuryLocalID, fields)
+        kick()
+    }
+
+    public func deleteCheckIn(_ localID: UUID) async throws {
+        try await store.deleteCheckIn(localID)
+        kick()
+    }
+
     /// Sends queued changes soon, without the caller waiting.
     private func kick() {
         Task(priority: .utility) { await self.sync(pull: false) }
@@ -192,9 +224,9 @@ public actor SyncEngine {
         var sent = 0
         for queued in try await store.pendingOperations() {
             try Task.checkCancellation()
-            guard try await store.beginSending(queued.id) else { continue }
+            guard let operation = try await store.beginSending(queued.id) else { continue }
             do {
-                let outcome = try await send(queued.operation)
+                let outcome = try await send(operation)
                 try await store.complete(queued.id, outcome: outcome)
                 sent += 1
             } catch let error as APIError where error.isOffline || error == .unauthorized || error == .notLoggedIn {
@@ -237,6 +269,52 @@ public actor SyncEngine {
                 _ = try await api.send(API.deleteDay(day))
             } catch APIError.http(status: 404, _) {}
             return .deletedDay(day)
+        case let .updateGear(id, change):
+            return .gearUpdated(try await api.send(API.updateGear(id, change)))
+        default:
+            return try await sendInjury(operation)
+        }
+    }
+
+    /// A change to an injury or check-in. The server ids are looked up as it's sent: an injury
+    /// added offline has one only once its add has been sent, just before.
+    private func sendInjury(_ operation: OutboxOperation) async throws -> OperationOutcome {
+        switch operation {
+        case let .addInjury(localID, fields):
+            // Its local id is its client id: if an earlier try was stored and its answer lost,
+            // the server answers with that one rather than adding another.
+            return .injuryAdded(localID: localID, try await api.send(API.addInjury(fields, clientID: localID)))
+        case let .updateInjury(localID, fields):
+            guard let remote = try await store.injuryRemoteID(localID) else { return .skipped }
+            return .injuryUpdated(localID: localID, try await api.send(API.updateInjury(remote, fields)))
+        case let .deleteInjury(localID):
+            if let remote = try await store.injuryRemoteID(localID) {
+                do {
+                    _ = try await api.send(API.deleteInjury(remote))
+                } catch APIError.http(status: 404, _) {}
+            }
+            return .injuryDeleted(localID: localID)
+        default:
+            return try await sendCheckIn(operation)
+        }
+    }
+
+    private func sendCheckIn(_ operation: OutboxOperation) async throws -> OperationOutcome {
+        switch operation {
+        case let .addCheckIn(injuryLocalID, localID, fields):
+            guard let remote = try await store.injuryRemoteID(injuryLocalID) else {
+                throw InjuryRules.Problem(message: "its injury isn't on the server")
+            }
+            return .checkInAdded(localID: localID, try await api.send(API.addCheckIn(remote, fields, clientID: localID)))
+        case let .deleteCheckIn(injuryLocalID, localID):
+            if let injury = try await store.injuryRemoteID(injuryLocalID), let checkIn = try await store.checkInRemoteID(localID) {
+                do {
+                    _ = try await api.send(API.deleteCheckIn(injury, checkIn))
+                } catch APIError.http(status: 404, _) {}
+            }
+            return .checkInDeleted(localID: localID)
+        default:
+            return .skipped
         }
     }
 
@@ -264,5 +342,20 @@ public actor SyncEngine {
         let days = try await api.send(API.days(limit: limits.days))
         try Task.checkCancellation()
         try await store.applyDays(days, complete: days.count < limits.days)
+
+        let gear = try await api.send(API.gear())
+        try Task.checkCancellation()
+        try await store.applyGear(gear)
+
+        // The list has each injury's latest check-in only: the rest come one injury at a time,
+        // for those that may have changed.
+        let injuries = try await api.send(API.injuries())
+        var checkIns: [UUID: [CheckInDTO]] = [:]
+        for id in try await store.injuriesNeedingCheckIns(injuries) {
+            try Task.checkCancellation()
+            checkIns[id] = try await api.send(API.injury(id)).checkIns ?? []
+        }
+        try Task.checkCancellation()
+        try await store.applyInjuries(injuries, checkIns: checkIns)
     }
 }

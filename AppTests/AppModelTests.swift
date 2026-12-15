@@ -398,12 +398,33 @@ struct AppModelTests {
         }
     }
 
+    @Test func settingsOpensOnTheProfileTabAndClosesAtLogOut() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let stack = model.profileStackID
+        model.openSettings()
+        #expect(model.selectedTab == .profile && model.showsSettings)
+        #expect(model.profileStackID != stack)  // from Profile's root, over whatever was pushed
+        await model.logOut()
+        #expect(model.selectedTab == .home && !model.showsSettings)
+    }
+
+    @Test func aCheckInMadeHereReachesTheServer() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let calf = try #require(try model.container.mainContext.fetch(FetchDescriptor<CachedInjury>()).first { $0.isCurrent })
+        try await model.checkIn(calf.localID, CheckInFields(checkedOn: DayKey(date: .now), pain: 2, feeling: .better))
+        await model.refresh()
+        let onServer = server.withState { $0.injuries.first { $0.name == "Sore calf" }?.checkIns ?? [] }
+        #expect(onServer.map(\.pain) == [2, 3])
+    }
+
     @Test func tappingANotificationOpensTheActivity() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let id = UUID()
         let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "activity_id": id.uuidString]]))
-        model.selectedTab = .settings
+        model.selectedTab = .profile
         await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
         #expect(model.selectedTab == .activities)
         #expect(model.selectedActivityID == id)

@@ -21,7 +21,13 @@ public final class FakeTerminatorServer: HTTPTransport {
         )
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
+        /// Each install's device, by the `client_id` its login sent.
+        public var deviceClientIDs: [String: UUID] = [:]
         public var gear: [GearDTO] = []
+        /// Each with all its check-ins (`check_ins`), newest first.
+        public var injuries: [InjuryDTO] = []
+        /// Gear `POST /gear/{id}/refresh` was asked for.
+        public var gearRefreshes: [String] = []
         /// The user's name presets: a rename with `preset: true` must be one of them.
         public var presets: [String] = ["Leg day", "Upper body", "Full body"]
         /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
@@ -50,8 +56,8 @@ public final class FakeTerminatorServer: HTTPTransport {
     private let state: Mutex<State>
     /// Holds requests until a test releases them, to act while one is under way.
     public let gate = RequestGate()
-    private let encoder = JSONCoding.makeEncoder()
-    private let decoder = JSONCoding.makeDecoder()
+    let encoder = JSONCoding.makeEncoder()
+    let decoder = JSONCoding.makeDecoder()
 
     public init(state: State = FakeTerminatorServer.sampleState()) {
         self.state = Mutex(state)
@@ -124,15 +130,9 @@ public final class FakeTerminatorServer: HTTPTransport {
                 return (401, try encoder.encode(["detail": "Incorrect email or password"]))
             }
             let tokens = issueTokens(&state)
-            let device = DeviceDTO(
-                id: UUID(), name: login.device.name, platform: "ios", appVersion: login.device.appVersion,
-                hasPushToken: login.device.pushToken != nil, pushSandbox: login.device.pushSandbox,
-                createdAt: .now, lastSeenAt: .now, current: true
-            )
-            state.devices.append(device)
-            state.payloadVersions[device.id] = login.device.pushPayloadVersion
+            let device = register(login.device, in: &state)
             return (201, try encoder.encode(DeviceTokens(
-                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device
             )))
         case ("POST", "auth/device-pair"):
             let pair = try decoder.decode(DevicePairRequest.self, from: body ?? Data())
@@ -140,15 +140,9 @@ public final class FakeTerminatorServer: HTTPTransport {
                 return (401, try encoder.encode(["detail": "That code is wrong, used or expired"]))
             }
             let tokens = issueTokens(&state)
-            let device = DeviceDTO(
-                id: UUID(), name: pair.device.name, platform: "ios", appVersion: pair.device.appVersion,
-                hasPushToken: pair.device.pushToken != nil, pushSandbox: pair.device.pushSandbox,
-                createdAt: .now, lastSeenAt: .now, current: true
-            )
-            state.devices.append(device)
-            state.payloadVersions[device.id] = pair.device.pushPayloadVersion
+            let device = register(pair.device, in: &state)
             return (201, try encoder.encode(DeviceTokens(
-                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device
             )))
         case ("POST", "auth/refresh"):
             let refresh = try decoder.decode([String: String].self, from: body ?? Data())
@@ -305,6 +299,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             )
             return (200, try encoder.encode(result))
         default:
+            if let answer = try routeProfile(method: method, parts: parts, body: body, state: &state) { return answer }
             return (404, try encoder.encode(["detail": "Not Found"]))
         }
     }
@@ -322,6 +317,27 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (422, "That isn't one of your shoes or bikes.")
         }
         return nil
+    }
+
+    /// A login's device, as the server's `devices.register`: one already made with the install's
+    /// `client_id` is used again, updated with what was sent; otherwise a new one.
+    private func register(_ info: DeviceInfo, in state: inout State) -> UUID {
+        var device = DeviceDTO(
+            id: UUID(), name: info.name, platform: "ios", appVersion: info.appVersion,
+            hasPushToken: info.pushToken != nil, pushSandbox: info.pushSandbox,
+            createdAt: .now, lastSeenAt: .now, current: true
+        )
+        if let clientID = info.clientID, let known = state.deviceClientIDs[clientID],
+           let index = state.devices.firstIndex(where: { $0.id == known }) {
+            device.id = known
+            device.createdAt = state.devices[index].createdAt
+            state.devices[index] = device
+        } else {
+            state.devices.append(device)
+            if let clientID = info.clientID { state.deviceClientIDs[clientID] = device.id }
+        }
+        state.payloadVersions[device.id] = info.pushPayloadVersion
+        return device.id
     }
 
     private func issueTokens(_ state: inout State) -> (access: String, refresh: String) {
@@ -384,12 +400,20 @@ public extension FakeTerminatorServer {
             timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
         )
         let gear = [
-            GearDTO(id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true),
-            GearDTO(id: "g1002", kind: "shoe", name: "Race flats"),
-            GearDTO(id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster")
+            GearDTO(
+                id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true, distanceMeters: 412_300, activityCount: 48,
+                lastUsedAt: today
+            ),
+            GearDTO(id: "g1002", kind: "shoe", name: "Race flats", distanceMeters: 86_100, activityCount: 9, lastUsedAt: now - day * 2.3),
+            GearDTO(
+                id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster", isDefault: true,
+                distanceMeters: 1_250_000
+            ),
+            GearDTO(id: "g1003", kind: "shoe", name: "Old trainers", active: false, distanceMeters: 805_000, activityCount: 102)
         ]
         var state = State(user: user, activities: activities, measurements: measurements, days: days)
         state.gear = gear
+        state.injuries = sampleInjuries(now: now)
         state.activities[0].gearID = "g1001"
         return state
     }

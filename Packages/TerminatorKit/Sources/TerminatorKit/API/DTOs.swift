@@ -39,10 +39,13 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
     /// back from this phone rather than sending what it would ignore (its 0.46.0; an older
     /// server ignores it).
     public var pushPayloadVersion: Int?
+    /// This install's id (`client_id`, the server's 0.49.0), so a login retried after a lost answer
+    /// gets the same device back rather than a second one.
+    public var clientID: String?
 
     public init(
         name: String, appVersion: String?, pushToken: String? = nil, pushSandbox: Bool, platform: String = "ios",
-        pushPayloadVersion: Int? = PushPayload.supportedVersion
+        pushPayloadVersion: Int? = PushPayload.supportedVersion, clientID: String? = nil
     ) {
         self.name = name
         self.platform = platform
@@ -50,6 +53,7 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
         self.pushToken = pushToken
         self.pushSandbox = pushSandbox
         self.pushPayloadVersion = pushPayloadVersion
+        self.clientID = clientID
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -58,6 +62,7 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
         case pushToken = "push_token"
         case pushSandbox = "push_sandbox"
         case pushPayloadVersion = "push_payload_version"
+        case clientID = "client_id"
     }
 }
 
@@ -294,48 +299,6 @@ public struct ActivityRename: Codable, Sendable, Equatable {
 }
 
 // MARK: - Gear
-
-/// A bike or pair of shoes from `GET /gear`, most recently used first.
-public struct GearDTO: Codable, Sendable, Equatable, Identifiable {
-    /// Strava's id: `g…` for shoes, `b…` for bikes.
-    public var id: String
-    /// `shoe`, `bike` or `other`.
-    public var kind: String
-    public var name: String?
-    public var brandName: String?
-    public var modelName: String?
-    public var active: Bool
-    /// The default of its kind.
-    public var isDefault: Bool
-
-    public init(
-        id: String, kind: String, name: String?, brandName: String? = nil, modelName: String? = nil,
-        active: Bool = true, isDefault: Bool = false
-    ) {
-        self.id = id
-        self.kind = kind
-        self.name = name
-        self.brandName = brandName
-        self.modelName = modelName
-        self.active = active
-        self.isDefault = isDefault
-    }
-
-    /// Its name, or its brand and model when it has none.
-    public var displayName: String {
-        if let name, !name.isEmpty { return name }
-        let made = [brandName, modelName].compactMap(\.self).joined(separator: " ")
-        return made.isEmpty ? id : made
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case kind, name, active
-        case id = "strava_id"
-        case brandName = "brand_name"
-        case modelName = "model_name"
-        case isDefault = "default"
-    }
-}
 
 // MARK: - Apple Health
 

@@ -51,4 +51,14 @@ public enum DisplayFormat {
     ) -> String {
         isToday(date, now: now, calendar: calendar) ? "Today" : date.formatted(format)
     }
+
+    /// When something started, in the phone's time zone and clock: "Today 7:42 AM", or
+    /// "Mon, Dec 14 7:42 AM" (as the locale writes them).
+    public static func start(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        var time = Date.FormatStyle.dateTime.hour().minute()
+        time.timeZone = calendar.timeZone
+        var dayFormat = Date.FormatStyle.dateTime.weekday(.abbreviated).month().day()
+        dayFormat.timeZone = calendar.timeZone
+        return day(date, format: dayFormat, now: now, calendar: calendar) + " " + date.formatted(time)
+    }
 }

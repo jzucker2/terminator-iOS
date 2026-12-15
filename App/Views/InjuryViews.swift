@@ -1,0 +1,394 @@
+import SwiftData
+import SwiftUI
+import TerminatorKit
+
+/// Words for injuries and check-ins.
+enum InjuryWords {
+    static let dayFormat = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
+
+    /// "Since Mon, Dec 9", or "Dec 1 – Dec 20" once it's over.
+    static func dates(_ injury: CachedInjury) -> String {
+        let start = injury.startDay?.date().map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? injury.startedOn
+        guard let end = injury.endDay?.date() else { return "Since \(start)" }
+        return "\(start) – \(end.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+
+    /// "Pain 3/10 · Better · Today".
+    static func checkIn(_ checkIn: CachedCheckIn, withDay: Bool = true) -> String {
+        var parts: [String] = []
+        if let pain = checkIn.pain { parts.append("Pain \(pain)/10") }
+        if let feeling = checkIn.feeling { parts.append(feeling.rawValue.capitalized) }
+        if withDay, let date = checkIn.day?.date() { parts.append(DisplayFormat.day(date, format: dayFormat)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct InjuryRow: View {
+    let injury: CachedInjury
+    let latest: CachedCheckIn?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(injury.name)
+            Text([injury.place, InjuryWords.dates(injury)].compactMap(\.self).joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let latest {
+                Text("Last check-in: " + InjuryWords.checkIn(latest))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An injury: its details, a check-in button, and its check-ins, newest first.
+struct InjuryDetailView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let injury: CachedInjury
+    @Query private var checkIns: [CachedCheckIn]
+    @State private var checkingIn = false
+    @State private var editing = false
+    @State private var confirmingDelete = false
+    @State private var message: String?
+
+    init(injury: CachedInjury) {
+        self.injury = injury
+        _checkIns = Query(
+            filter: CachedCheckIn.visible(of: injury.localID),
+            sort: [SortDescriptor(\.checkedOn, order: .reverse), SortDescriptor(\.createdAt, order: .reverse)]
+        )
+    }
+
+    var body: some View {
+        if injury.isDeleted || injury.modelContext == nil {
+            ContentUnavailableView("This injury is gone", systemImage: "bandage")
+        } else {
+            details
+        }
+    }
+
+    private var details: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(injury.name).font(.title2.bold())
+                    if let place = injury.place { Text(place).foregroundStyle(.secondary) }
+                    Text(injury.isCurrent ? InjuryWords.dates(injury) : "Over: " + InjuryWords.dates(injury))
+                        .foregroundStyle(.secondary)
+                }
+                if let note = injury.note { Text(note) }
+                if injury.syncState != .synced {
+                    Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                Button("Check in", systemImage: "plus.circle.fill") { checkingIn = true }
+                    .accessibilityIdentifier("injury.checkIn")
+                if injury.isCurrent {
+                    Button("It's over today", systemImage: "checkmark.circle") { endToday() }
+                        .accessibilityIdentifier("injury.overToday")
+                }
+                if let message { Text(message).foregroundStyle(.red) }
+            }
+            Section("Check-ins") {
+                ForEach(checkIns) { checkIn in
+                    CheckInRow(checkIn: checkIn)
+                }
+                .onDelete { offsets in
+                    let ids = offsets.map { checkIns[$0].localID }
+                    Task { for id in ids { try? await model.deleteCheckIn(id) } }
+                }
+                if checkIns.isEmpty {
+                    Text("No check-ins yet.").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier("injury.list")
+        .navigationTitle(injury.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button("Edit", systemImage: "pencil") { editing = true }
+                .accessibilityIdentifier("injury.edit")
+            Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+        }
+        .sheet(isPresented: $checkingIn) { CheckInSheet(injury: injury) }
+        .sheet(isPresented: $editing) { InjuryFormSheet(injury: injury) }
+        .alert("Delete this injury?", isPresented: $confirmingDelete) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { delete() }
+        } message: {
+            Text("Its check-ins go with it.")
+        }
+    }
+
+    private func endToday() {
+        var fields = injury.fields
+        fields.endedOn = DayKey(date: .now)
+        Task {
+            do { try await model.updateInjury(injury.localID, fields) } catch { message = error.localizedDescription }
+        }
+    }
+
+    private func delete() {
+        let id = injury.localID
+        dismiss()
+        Task { try? await model.deleteInjury(id) }
+    }
+}
+
+struct CheckInRow: View {
+    let checkIn: CachedCheckIn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(checkIn.day?.date().map { DisplayFormat.day($0, format: InjuryWords.dayFormat) } ?? checkIn.checkedOn)
+                Spacer()
+                if checkIn.syncState != .synced {
+                    Image(systemName: "icloud.and.arrow.up")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Not sent yet")
+                }
+            }
+            let summary = InjuryWords.checkIn(checkIn, withDay: false)
+            if !summary.isEmpty { Text(summary).font(.subheadline).foregroundStyle(.secondary) }
+            if let note = checkIn.note { Text(note).font(.subheadline) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Injuries that are over, latest end first.
+struct PastInjuriesView: View {
+    @Query(filter: CachedInjury.visible) private var injuries: [CachedInjury]
+
+    var body: some View {
+        let past = injuries.filter { !$0.isCurrent }.sorted { ($0.endedOn ?? "") > ($1.endedOn ?? "") }
+        List(past) { injury in
+            NavigationLink {
+                InjuryDetailView(injury: injury)
+            } label: {
+                InjuryRow(injury: injury, latest: nil)
+            }
+        }
+        .navigationTitle("Past injuries")
+    }
+}
+
+/// Adds an injury, or changes one.
+struct InjuryFormSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let injury: CachedInjury?
+
+    @State private var name = ""
+    @State private var bodyPart = ""
+    @State private var side: InjurySide?
+    @State private var startedOn = Date.now
+    @State private var isOver = false
+    @State private var endedOn = Date.now
+    @State private var note = ""
+    @State private var loaded = false
+    @State private var error: String?
+
+    /// Suggestions only: any text will do, as on the server.
+    private static let places = [
+        "Foot", "Heel", "Achilles", "Ankle", "Shin", "Calf", "Knee", "Hamstring", "Quad", "Hip", "Groin", "Lower back",
+        "Back", "Neck", "Shoulder", "Elbow", "Wrist"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What it is (Sprained ankle)", text: $name)
+                        .accessibilityIdentifier("injury.name")
+                    HStack {
+                        TextField("Where (optional)", text: $bodyPart)
+                        Menu {
+                            ForEach(Self.places, id: \.self) { place in Button(place) { bodyPart = place } }
+                        } label: {
+                            Image(systemName: "list.bullet").accessibilityLabel("Common places")
+                        }
+                    }
+                    Picker("Side", selection: $side) {
+                        Text("None").tag(InjurySide?.none)
+                        ForEach(InjurySide.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                    }
+                }
+                Section {
+                    DatePicker("Started", selection: $startedOn, in: ...Date.now, displayedComponents: .date)
+                    Toggle("It's over", isOn: $isOver)
+                    if isOver {
+                        DatePicker("Over on", selection: $endedOn, in: startedOn...max(startedOn, .now), displayedComponents: .date)
+                    }
+                }
+                Section {
+                    TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
+                } footer: {
+                    Text("Only you can see your injuries: they're never sent anywhere else.")
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle(injury == nil ? "Add an injury" : "Edit injury")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("injury.save")
+                }
+            }
+            .onAppear(perform: load)
+        }
+    }
+
+    private func load() {
+        guard !loaded, let injury else { return }
+        loaded = true
+        name = injury.name
+        bodyPart = injury.bodyPart ?? ""
+        side = injury.side
+        startedOn = injury.startDay?.date() ?? .now
+        isOver = !injury.isCurrent
+        endedOn = injury.endDay?.date() ?? .now
+        note = injury.note ?? ""
+    }
+
+    private func save() async {
+        let fields = InjuryFields(
+            name: name, bodyPart: bodyPart, side: side, startedOn: DayKey(date: startedOn),
+            endedOn: isOver ? DayKey(date: max(endedOn, startedOn)) : nil, note: note
+        )
+        do {
+            if let injury {
+                try await model.updateInjury(injury.localID, fields)
+            } else {
+                try await model.addInjury(fields)
+            }
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// How an injury is on a day: a pain score, how it feels, a note (any of them).
+struct CheckInSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let injury: CachedInjury
+
+    @State private var day = Date.now
+    @State private var scoresPain = true
+    @State private var pain = 3.0
+    @State private var feeling: CheckInFeeling?
+    @State private var note = ""
+    @State private var error: String?
+
+    private var hasSomething: Bool {
+        scoresPain || feeling != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Pain score", isOn: $scoresPain)
+                    if scoresPain {
+                        VStack(alignment: .leading) {
+                            Text("\(Int(pain)) of 10").font(.headline.monospacedDigit())
+                            Slider(value: $pain, in: 0...10, step: 1) {
+                                Text("Pain")
+                            } minimumValueLabel: {
+                                Text("0")
+                            } maximumValueLabel: {
+                                Text("10")
+                            }
+                            .accessibilityIdentifier("checkIn.pain")
+                        }
+                    }
+                } footer: {
+                    Text("0 is no pain, 10 the worst.")
+                }
+                Section("Since the last check-in") {
+                    Picker("Feels", selection: $feeling) {
+                        Text("—").tag(CheckInFeeling?.none)
+                        ForEach(CheckInFeeling.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section {
+                    TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
+                    // Never a backwards range, which would crash: a start the phone thinks is after
+                    // today (a server ahead of the phone's clock) still allows today.
+                    let now = Date.now
+                    let start = min(injury.startDay?.date() ?? .distantPast, now)
+                    DatePicker("Day", selection: $day, in: start...now, displayedComponents: .date)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Check in")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(!hasSomething)
+                        .accessibilityIdentifier("checkIn.save")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() async {
+        let fields = CheckInFields(
+            checkedOn: DayKey(date: day), pain: scoresPain ? Int(pain) : nil, feeling: feeling, note: note
+        )
+        do {
+            try await model.checkIn(injury.localID, fields)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Home's current injuries, each opening a check-in, as the server's home page has them.
+struct InjuriesHomeSection: View {
+    @Query(filter: CachedInjury.visible) private var injuries: [CachedInjury]
+    @Query(filter: CachedCheckIn.allVisible) private var checkIns: [CachedCheckIn]
+    @State private var checkingIn: CachedInjury?
+
+    var body: some View {
+        let current = injuries.filter(\.isCurrent).sorted { $0.startedOn > $1.startedOn }
+        if !current.isEmpty {
+            Section("Injuries") {
+                ForEach(current) { injury in
+                    Button {
+                        checkingIn = injury
+                    } label: {
+                        LabeledContent {
+                            Text("Check in").foregroundStyle(.tint)
+                        } label: {
+                            InjuryRow(
+                                injury: injury,
+                                latest: checkIns.filter { $0.injuryLocalID == injury.localID }.max(by: CheckInOrder.isOlder)
+                            )
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityIdentifier("home.injury")
+                }
+            }
+            .sheet(item: $checkingIn) { CheckInSheet(injury: $0) }
+        }
+    }
+}

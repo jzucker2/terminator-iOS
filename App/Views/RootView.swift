@@ -45,8 +45,8 @@ struct MainTabView: View {
             Tab("Health", systemImage: "heart.text.square", value: AppTab.health) {
                 HealthView()
             }
-            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
-                SettingsView()
+            Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
+                ProfileView()
             }
         }
         .tabViewStyle(.sidebarAdaptable)
