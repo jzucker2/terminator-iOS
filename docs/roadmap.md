@@ -182,7 +182,7 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Rename names tidied and checked as the server does** (0.3.1): every rename (the
+- [x] **New names tidied and checked as the server does** (0.3.1): every rename (the
   Rename sheet, a name typed into a notification, a preset) loses its padding and runs of
   spaces and line breaks before it's queued, and a blank or too long one is refused, so the
   outbox never holds one the server would refuse (`ActivityName`).
