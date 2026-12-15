@@ -19,24 +19,21 @@ public enum SportType {
     /// The ones most activities are, shown first when picking.
     public static let common: [String] = ["Run", "TrailRun", "Walk", "Hike", "Ride", "Swim", "WeightTraining", "Workout", "Yoga"]
 
-    /// "TrailRun" as "Trail run". Strava's names are camel case, so a space goes before each
-    /// capital that starts a word.
-    public static func displayName(_ sport: String) -> String {
-        switch sport {
-        case "EBikeRide": return "E-bike ride"
-        case "EMountainBikeRide": return "E-mountain bike ride"
-        case "HighIntensityIntervalTraining": return "HIIT"
-        default: break
-        }
-        var words: [String] = []
-        for character in sport {
-            if character.isUppercase || words.isEmpty {
-                words.append(String(character))
-            } else {
-                words[words.count - 1].append(character)
+    /// "TrailRun" as "Trail Run", as the server's web app writes it (`charts.sport_label`): a
+    /// space between a lower-case letter and a capital, and before a capital that starts a word
+    /// after capitals ("EBikeRide" as "E Bike Ride").
+    public static func displayName(_ sport: String?) -> String {
+        guard let sport, !sport.isEmpty else { return "Other" }
+        let letters = Array(sport)
+        var name = ""
+        for (index, letter) in letters.enumerated() {
+            if index > 0, letter.isUppercase {
+                let before = letters[index - 1]
+                let startsWord = before.isUppercase && index + 1 < letters.count && letters[index + 1].isLowercase
+                if before.isLowercase || startsWord { name.append(" ") }
             }
+            name.append(letter)
         }
-        guard let first = words.first else { return sport }
-        return ([first] + words.dropFirst().map { $0.lowercased() }).joined(separator: " ")
+        return name
     }
 }

@@ -97,13 +97,6 @@ struct CodingTests {
         #expect(gear.first?.displayName == "Example Trainer 2")
         #expect(gear.first?.isDefault == true)
     }
-
-    @Test("Sport types read as words", arguments: [
-        ("TrailRun", "Trail run"), ("Run", "Run"), ("EBikeRide", "E-bike ride"), ("WeightTraining", "Weight training")
-    ])
-    func sportTypeNames(raw: String, shown: String) {
-        #expect(SportType.displayName(raw) == shown)
-    }
 }
 
 @Suite("Activity names")

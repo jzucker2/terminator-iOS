@@ -4,8 +4,8 @@ import XCTest
 final class SettingsUITests: UITestCase {
     func testAboutShowsTheVersions() throws {
         logIn()
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
-        app.buttons["Settings"].firstMatch.tap()
+        waitForHome()
+        openTab("Settings")
         let about = app.buttons["settings.about"]
         scrollTo(about)
         about.tap()
@@ -22,8 +22,8 @@ final class SettingsUITests: UITestCase {
 
     func testReportABug() throws {
         logIn()
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
-        app.buttons["Settings"].firstMatch.tap()
+        waitForHome()
+        openTab("Settings")
         let report = app.buttons["settings.reportBug"]
         scrollTo(report)
         report.tap()
@@ -44,8 +44,8 @@ final class SettingsUITests: UITestCase {
 
     func testLogOutEverywhereCanBeCancelled() throws {
         logIn()
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
-        app.buttons["Settings"].firstMatch.tap()
+        waitForHome()
+        openTab("Settings")
         let everywhere = app.buttons["settings.logoutEverywhere"]
         scrollTo(everywhere)
         everywhere.tap()
@@ -61,8 +61,8 @@ final class SettingsUITests: UITestCase {
 
     func testDeleteAccountAsksOnceMore() throws {
         logIn()
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
-        app.buttons["Settings"].firstMatch.tap()
+        waitForHome()
+        openTab("Settings")
         let delete = app.buttons["settings.deleteAccount"]
         scrollTo(delete)
         delete.tap()

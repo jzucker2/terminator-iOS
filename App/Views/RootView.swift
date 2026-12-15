@@ -36,6 +36,9 @@ struct MainTabView: View {
         @Bindable var model = model
         // Tabs on iPhone; a sidebar on iPad and Mac, which the user can switch to tabs.
         TabView(selection: $model.selectedTab) {
+            Tab("Home", systemImage: "house", value: AppTab.home) {
+                HomeView()
+            }
             Tab("Activities", systemImage: "figure.run", value: AppTab.activities) {
                 ActivitiesView()
             }

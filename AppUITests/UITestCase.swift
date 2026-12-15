@@ -25,6 +25,22 @@ class UITestCase: XCTestCase {
         app.buttons["login.submit"].tap()
     }
 
+    /// Waits for Home, the first tab after logging in: its title is always there, whatever the
+    /// cache holds.
+    func waitForHome() {
+        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 15))
+    }
+
+    /// Opens a tab and checks it opened, by its title: a tap can be lost on a busy machine.
+    func openTab(_ name: String) {
+        let title = app.navigationBars[name]
+        for _ in 0..<3 where !title.exists {
+            app.buttons[name].firstMatch.tap()
+            _ = title.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(title.exists, "the \(name) tab didn't open")
+    }
+
     /// Scrolls a form until the element is on screen: forms load rows as they appear.
     func scrollTo(_ element: XCUIElement) {
         for _ in 0..<8 where !element.isHittable {

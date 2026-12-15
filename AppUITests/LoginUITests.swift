@@ -4,9 +4,9 @@ import XCTest
 final class LoginUITests: UITestCase {
     func testLogInSeeActivitiesAndLogOut() throws {
         logIn()
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        waitForHome()
 
-        app.buttons["Settings"].firstMatch.tap()
+        openTab("Settings")
         // Log out is at the end of a long form, which loads rows as they scroll into view.
         let logOut = app.buttons["settings.logout"]
         for _ in 0..<8 where !logOut.isHittable {
@@ -39,7 +39,7 @@ final class LoginUITests: UITestCase {
         code.typeText("k7q2 m9xd 4tpa")  // as typed: case and spaces don't matter
         app.buttons["pair.submit"].tap()
 
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        waitForHome()
     }
 
     func testReportABugBeforeLoggingIn() throws {

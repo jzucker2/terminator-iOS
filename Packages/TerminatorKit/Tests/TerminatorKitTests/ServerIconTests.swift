@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+
+@testable import TerminatorKit
+
+/// The server web app's icon tables (`app/web/icons.py`) and sport labels (`charts.sport_label`,
+/// run on every sport type the app knows), as the server has them. When the server changes
+/// them, copy them here, then change `ServerIcon` and `SportType` to match (and copy any new SVG
+/// from its `static/icons.svg`).
+@Suite("The server's icons and words")
+struct ServerIconTests {
+    static let sportIcons: [String: String] = [
+        "AlpineSki": "snow",
+        "BackcountrySki": "snow",
+        "Canoeing": "paddle",
+        "Crossfit": "weights",
+        "EBikeRide": "ride",
+        "EMountainBikeRide": "ride",
+        "GravelRide": "ride",
+        "Handcycle": "ride",
+        "HighIntensityIntervalTraining": "workout",
+        "Hike": "hike",
+        "Kayaking": "paddle",
+        "MountainBikeRide": "ride",
+        "NordicSki": "snow",
+        "Pilates": "yoga",
+        "Ride": "ride",
+        "RockClimbing": "hike",
+        "Rowing": "paddle",
+        "Run": "run",
+        "Snowboard": "snow",
+        "Snowshoe": "snow",
+        "StandUpPaddling": "paddle",
+        "Swim": "swim",
+        "TrailRun": "run",
+        "Velomobile": "ride",
+        "VirtualRide": "ride",
+        "VirtualRow": "paddle",
+        "VirtualRun": "run",
+        "Walk": "walk",
+        "WeightTraining": "weights",
+        "Workout": "workout",
+        "Yoga": "yoga"
+    ]
+
+    static let gearIcons: [String: String] = [
+        "bike": "ride",
+        "other": "gear-other",
+        "shoe": "shoe"
+    ]
+
+    static let presetIcons: [String: String] = [
+        "Back & Bis": "curl",
+        "Chest & Tris": "bench",
+        "Leg Day": "squat",
+        "Planks & Abs": "plank",
+        "Post Run Stretch": "stretch"
+    ]
+
+    static let labels: [String: String] = [
+        "AlpineSki": "Alpine Ski",
+        "BackcountrySki": "Backcountry Ski",
+        "Badminton": "Badminton",
+        "Basketball": "Basketball",
+        "Canoeing": "Canoeing",
+        "Cricket": "Cricket",
+        "Crossfit": "Crossfit",
+        "Dance": "Dance",
+        "EBikeRide": "E Bike Ride",
+        "EMountainBikeRide": "E Mountain Bike Ride",
+        "Elliptical": "Elliptical",
+        "Golf": "Golf",
+        "GravelRide": "Gravel Ride",
+        "Handcycle": "Handcycle",
+        "HighIntensityIntervalTraining": "High Intensity Interval Training",
+        "Hike": "Hike",
+        "IceSkate": "Ice Skate",
+        "InlineSkate": "Inline Skate",
+        "Kayaking": "Kayaking",
+        "Kitesurf": "Kitesurf",
+        "MountainBikeRide": "Mountain Bike Ride",
+        "NordicSki": "Nordic Ski",
+        "Padel": "Padel",
+        "PhysicalTherapy": "Physical Therapy",
+        "Pickleball": "Pickleball",
+        "Pilates": "Pilates",
+        "Racquetball": "Racquetball",
+        "Ride": "Ride",
+        "RockClimbing": "Rock Climbing",
+        "RollerSki": "Roller Ski",
+        "Rowing": "Rowing",
+        "Run": "Run",
+        "Sail": "Sail",
+        "Skateboard": "Skateboard",
+        "Snowboard": "Snowboard",
+        "Snowshoe": "Snowshoe",
+        "Soccer": "Soccer",
+        "Squash": "Squash",
+        "StairStepper": "Stair Stepper",
+        "StandUpPaddling": "Stand Up Paddling",
+        "Surfing": "Surfing",
+        "Swim": "Swim",
+        "TableTennis": "Table Tennis",
+        "Tennis": "Tennis",
+        "TrailRun": "Trail Run",
+        "Velomobile": "Velomobile",
+        "VirtualRide": "Virtual Ride",
+        "VirtualRow": "Virtual Row",
+        "VirtualRun": "Virtual Run",
+        "Volleyball": "Volleyball",
+        "Walk": "Walk",
+        "WeightTraining": "Weight Training",
+        "Wheelchair": "Wheelchair",
+        "Windsurf": "Windsurf",
+        "Workout": "Workout",
+        "Yoga": "Yoga"
+    ]
+
+    @Test func eachSportGetsTheServersIcon() {
+        #expect(ServerIcon.sports == Self.sportIcons)
+        #expect(ServerIcon.generic == "activity")
+        #expect(ServerIcon.forSport("Badminton") == "ServerIcon/activity")  // not listed
+        #expect(ServerIcon.forSport(nil) == "ServerIcon/activity")
+    }
+
+    @Test func eachGearKindAndPresetGetsTheServersIcon() {
+        #expect(ServerIcon.gear == Self.gearIcons)
+        #expect(ServerIcon.presets == Self.presetIcons)
+        #expect(ServerIcon.forGear(kind: "unknown") == "ServerIcon/gear-other")
+        #expect(ServerIcon.forPreset("My own preset") == nil)
+    }
+
+    @Test func everyIconUsedIsInTheCatalogList() {
+        let used = Set(ServerIcon.sports.values).union(ServerIcon.gear.values).union(ServerIcon.presets.values)
+            .union([ServerIcon.generic])
+        #expect(used.isSubset(of: Set(ServerIcon.all)))
+    }
+
+    @Test func aWorkoutNamedLikeAPresetGetsThePresetsIcon() {
+        #expect(ServerIcon.forActivity(sport: "Workout", presetName: "Leg Day", name: "Squats") == "ServerIcon/squat")
+        #expect(ServerIcon.forActivity(sport: "Workout", presetName: nil, name: "Back & Bis") == "ServerIcon/curl")
+        #expect(ServerIcon.forActivity(sport: "Workout", presetName: nil, name: "Evening Workout") == "ServerIcon/workout")
+        #expect(ServerIcon.forActivity(sport: "Run", presetName: nil, name: "Morning Run") == "ServerIcon/run")
+    }
+
+    @Test func sportTypesReadAsTheServerWritesThem() {
+        for sport in SportType.all {
+            #expect(SportType.displayName(sport) == Self.labels[sport], "\(sport)")
+        }
+        #expect(SportType.displayName(nil) == "Other")
+        #expect(SportType.displayName("") == "Other")
+    }
+}

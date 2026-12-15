@@ -38,6 +38,7 @@ struct SyncTests {
         #expect(try fetch(CachedMeasurement.self).count == 2)
         #expect(try fetch(CachedDay.self).count == 5)
         #expect(try fetch(CachedProfile.self).first?.email == "ada@example.com")
+        #expect(try fetch(CachedProfile.self).first?.weekStart == "monday")
     }
 
     @Test func deletionsOnTheServerReachTheCache() async throws {
@@ -320,6 +321,32 @@ struct SyncTests {
         #expect(queued.first?.operation == .renameActivity(activityID: id, name: "Mine", onStrava: false))
     }
 
+    @Test func aVersion2StoreOnDiskMigratesAndKeepsItsProfileAndQueuedChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Terminator.store")
+        let user = UUID()
+        let activity = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV2.self)
+            let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let context = ModelContext(old)
+            context.insert(SchemaV2.CachedProfile(userID: user, email: "ada@example.com", units: "imperial"))
+            context.insert(try PendingOperation(operation: .renameActivity(activityID: activity, name: "Mine", onStrava: false)))
+            try context.save()
+        }
+
+        let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
+        let profile = try #require(try migrated.fetch(FetchDescriptor<CachedProfile>()).first)
+        #expect(profile.userID == user)
+        #expect(profile.unitSystem == .imperial)
+        #expect(profile.weekStart == nil)
+        #expect(profile.firstWeekday == 2)  // Monday, as the server, until a pull says
+        let queued = try migrated.fetch(FetchDescriptor<PendingOperation>())
+        #expect(queued.first?.operation == .renameActivity(activityID: activity, name: "Mine", onStrava: false))
+    }
+
     @Test func aRenameQueuedBeforePresetsExistedStillDecodes() throws {
         let id = UUID()
         let old = Data("""
@@ -338,5 +365,35 @@ struct SyncTests {
         let renamed = try #require(server.withState { $0.activities.first })
         #expect(renamed.localName == "Leg day")
         #expect(renamed.presetName == "Leg day")
+    }
+
+    @Test func aRenameWaitingOfflineLinksOrClearsThePresetAsTheServerWill() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        server.isOffline = true
+        func cached() throws -> CachedActivity? { try fetch(CachedActivity.self).first { $0.remoteID == activity.id } }
+
+        try await engine.renameActivity(activity.id, to: "Leg day", onStrava: false, preset: true)
+        #expect(try cached()?.presetName == "Leg day")  // its icon is the preset's at once
+
+        try await engine.renameActivity(activity.id, to: "Squats", onStrava: false)
+        #expect(try cached()?.presetName == nil)  // renamed away from it: no preset's icon
+
+        // A pull while it's still queued (the server failing it for now) shows the queued
+        // change over the server's values, which still have a preset.
+        server.withState {
+            $0.activities[0].presetName = "Upper body"
+            $0.failingRoutes["POST activities/"] = 503
+        }
+        server.isOffline = false
+        await engine.sync()
+        #expect(try cached()?.presetName == nil)
+        #expect(try cached()?.displayName == "Squats")
+
+        server.withState { $0.failingRoutes = [:] }
+        await engine.sync()
+        #expect(server.withState { $0.activities[0].presetName } == nil)
+        #expect(try cached()?.presetName == nil)
     }
 }

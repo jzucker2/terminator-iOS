@@ -7,7 +7,7 @@ import UIKit
 import UserNotifications
 
 enum AppTab: Hashable {
-    case activities, health, settings
+    case home, activities, health, settings
 }
 
 /// What the app runs against: the real server, keychain and HealthKit, or (for UI tests and
@@ -68,7 +68,7 @@ final class AppModel {
     /// request: once logged in, the first pull and push setup run without it, so logging out
     /// during them leaves a login screen that works.
     private(set) var isLoggingIn = false
-    var selectedTab: AppTab = .activities
+    var selectedTab: AppTab = .home
     var selectedActivityID: UUID?
 
     let container: ModelContainer
@@ -282,7 +282,7 @@ final class AppModel {
         lastReport = nil
         lastHealthUpload = nil
         selectedActivityID = nil
-        selectedTab = .activities
+        selectedTab = .home
         loginMessage = message
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently

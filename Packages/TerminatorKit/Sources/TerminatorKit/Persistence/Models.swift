@@ -196,8 +196,14 @@ public final class CachedProfile {
     public var notifyAlways: Bool
     public var dailyStepGoal: Int?
     public var lastSyncedAt: Date?
+    /// `monday` or `sunday`: the day the user's weeks start (nil until the first pull after 0.5.0).
+    public var weekStart: String?
 
     public var unitSystem: UnitSystem { UnitSystem(rawValue: units) ?? .metric }
+
+    /// The first day of the user's week, as `Calendar.firstWeekday` numbers it (Sunday 1,
+    /// Monday 2). Monday, as on the server, until it has said.
+    public var firstWeekday: Int { weekStart == "sunday" ? 1 : 2 }
 
     init(dto: UserDTO) {
         userID = dto.id
@@ -215,6 +221,7 @@ public final class CachedProfile {
         notifyNewActivities = dto.notifyNewActivities
         notifyAlways = dto.notifyAlways
         dailyStepGoal = dto.dailyStepGoal
+        weekStart = dto.weekStart
     }
 }
 
