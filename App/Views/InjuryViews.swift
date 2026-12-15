@@ -25,20 +25,17 @@ enum InjuryWords {
 
 struct InjuryRow: View {
     let injury: CachedInjury
-    /// Its check-ins (any order), for the latest and whether one is waiting to be sent.
-    var checkIns: [CachedCheckIn] = []
+    /// Its check-ins (any order), for the latest and whether one is waiting to be sent. No
+    /// default, so no list can leave them out and miss a check-in waiting to be sent.
+    let checkIns: [CachedCheckIn]
 
     private var latest: CachedCheckIn? { checkIns.max(by: CheckInOrder.isOlder) }
-    /// Its own change, or a check-in on it, still waiting to be sent.
-    private var state: SyncState {
-        injury.syncState == .synced && checkIns.contains { $0.syncState != .synced } ? .pendingUpdate : injury.syncState
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(injury.name)
-                NotSentIcon(state: state)
+                NotSentIcon(state: injury.rowState(checkIns: checkIns))
             }
             Text([injury.place, InjuryWords.dates(injury)].compactMap(\.self).joined(separator: " · "))
                 .font(.caption)
@@ -172,6 +169,7 @@ struct CheckInRow: View {
 /// Injuries that are over, latest end first.
 struct PastInjuriesView: View {
     @Query(filter: CachedInjury.visible) private var injuries: [CachedInjury]
+    @Query(filter: CachedCheckIn.allVisible) private var checkIns: [CachedCheckIn]
 
     var body: some View {
         let past = injuries.filter { !$0.isCurrent }.sorted { ($0.endedOn ?? "") > ($1.endedOn ?? "") }
@@ -179,7 +177,7 @@ struct PastInjuriesView: View {
             NavigationLink {
                 InjuryDetailView(injury: injury)
             } label: {
-                InjuryRow(injury: injury)
+                InjuryRow(injury: injury, checkIns: checkIns.filter { $0.injuryLocalID == injury.localID })
             }
         }
         .navigationTitle("Past injuries")

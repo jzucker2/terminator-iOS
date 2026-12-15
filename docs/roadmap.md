@@ -200,6 +200,11 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Why a new run got its rename notification but no shoes one** (seen on 0.7.0). The
+  server skips the shoes one when the run already has shoes that aren't a default, when it can't
+  write to Strava (`activity:write`), or when no shoe is both "In use" and "For runs" (its
+  `push.py`). A sample run (Settings › Notifications, 0.8.0) shows whether it can be sent at
+  all; then check that run's shoes and the Gear screen. Likely nothing to change in the app.
 - [ ] **Measurement and daily total labels from the server's kinds lists**
   (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
   They agree today; the app's are built in.
@@ -221,6 +226,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Edit's gear in the server's order** (0.8.0): for a run, gear for runs first; then the
+  defaults; each most recently used first, as the server's web app offers it (its
+  `gear.for_edit`). Before, shoes always came first, and a run didn't look at "For runs"
+  ([#10](https://github.com/jzucker2/terminator-iOS/issues/10)).
 - [x] **Sample notifications** (0.8.0): Settings › Notifications › Send a sample sends the
   newest run's, workout's or yoga session's own notifications, every button offered, to try
   them without a new activity (the server's 0.49.0). Its buttons change that activity; with no

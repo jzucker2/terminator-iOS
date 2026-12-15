@@ -121,10 +121,12 @@ struct EditActivitySheet: View {
         return (SportType.common, rest)
     }
 
-    /// Gear in use, defaults first, plus the activity's own even if it's retired (or not cached).
+    /// Gear in use, plus the activity's own even if it's retired (or not cached), in the server's
+    /// order: for a run (as the sport is picked here), gear for runs first; then defaults.
     private var gearChoices: [(id: String, name: String)] {
         let current = original?.gearID
-        var choices = GearOrder.sorted(gear.filter { $0.active || $0.gearID == current })
+        let sport = fields.sport.isEmpty ? original?.sport : fields.sport
+        var choices = EditGearOrder.sorted(gear.filter { $0.active || $0.gearID == current }, sportType: sport)
             .map { (id: $0.gearID, name: $0.displayName) }
         if let current, !choices.contains(where: { $0.id == current }) {
             choices.insert((id: current, name: current), at: 0)
