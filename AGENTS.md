@@ -24,8 +24,10 @@ says, and follow it over this repo's code, docs or memory:
 
 When the server changes (a new payload version, a split category, a new field), change the app
 to match it and support only the current version, unless a change is meant to keep old ones
-working. If the server's docs and code disagree, or the app needs something the server
-doesn't have, say so rather than guessing: the fix may belong in the server.
+working. A change to its notifications also means copying its docs' new examples into
+`ServerPayloadTests`, as they are. If the server's docs and code disagree, or the app needs
+something the server doesn't have, say so rather than guessing: the fix may belong in the
+server.
 
 ## Commands
 

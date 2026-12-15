@@ -43,6 +43,11 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
+- [ ] **Tell the server which payload version the app reads**: send it with the device
+  (`push_payload_version`, say, on `POST /auth/device-login` and `PATCH /devices/current`), so
+  the server knows per phone rather than from its docs, can show it in Admin, and could hold a
+  new version back from phones that don't read it yet. Needs the server's side first
+  ([terminator#54](https://github.com/jzucker2/terminator/issues/54) suggests it).
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -188,6 +193,8 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Tested against the server's own example notifications** (0.3.1): its docs' payloads,
+  as they are, in `ServerPayloadTests`.
 - [x] **Docs-only changes skip the app's CI job** (0.3.0): a pull request whose changes since
   its last passing commit are only Markdown and `docs/` skips the 15-minute build and tests.
 - [x] **Confirm before logging out, logging out everywhere or deleting the account** (0.3.0):
