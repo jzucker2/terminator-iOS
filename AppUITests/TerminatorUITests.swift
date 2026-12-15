@@ -74,15 +74,26 @@ final class TerminatorUITests: XCTestCase {
         scrollTo(report)
         report.tap()
 
+        expectReportCollected()
         let summary = app.textViews["bugReport.summary"].exists
             ? app.textViews["bugReport.summary"] : app.textFields["bugReport.summary"]
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         summary.tap()
         summary.typeText("The list didn't refresh.")
-        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["bugReport.share"].waitForExistence(timeout: 5))
+        XCTAssertEqual(summary.value as? String, "The list didn't refresh.")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
+    }
+
+    /// Waits for the bug report's facts, then checks the preview shows them, before anything is
+    /// typed. Share is in the toolbar, always on screen, and appears once they're collected (reading
+    /// the logs can take a while on CI). The preview is lower in the form: with the keyboard up it
+    /// can be off screen, and a form doesn't make rows it isn't showing.
+    private func expectReportCollected() {
+        XCTAssertTrue(app.buttons["bugReport.share"].waitForExistence(timeout: 30))
+        let preview = app.staticTexts["bugReport.preview"]
+        scrollTo(preview)
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
     }
 
     func testReportABugBeforeLoggingIn() throws {
@@ -92,8 +103,7 @@ final class TerminatorUITests: XCTestCase {
         scrollTo(report)
         XCTAssertTrue(report.waitForExistence(timeout: 5))
         report.tap()
-        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["bugReport.share"].exists)
+        expectReportCollected()
     }
 
     func testAWrongPasswordSaysSo() throws {

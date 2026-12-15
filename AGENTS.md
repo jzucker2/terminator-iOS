@@ -148,6 +148,21 @@ in-memory stores are set up in parallel). Avoid sleeps; await the engine instead
 (`await engine.sync()` waits for any sync already running). UI elements tests use get an
 `accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
 
+**UI tests must not be flaky.** They're the most brittle tests: a slower CI machine, a smaller
+simulator or the keyboard coming up can break one that passes on your Mac, and a flaky test
+teaches everyone to ignore red. So test logic in unit tests, and keep UI tests to a few paths
+through the screens. In a UI test:
+
+- Wait for something that's always on screen (a toolbar button, a title) before looking for
+  what depends on it, with timeouts long enough for CI (logs and pulls are slower there).
+- Forms and lists only make the rows they show. Scroll to a row (`scrollTo`) before checking
+  it, and check rows lower in a form before typing, since the keyboard covers them.
+- Check what a tap did (a switch's value, a button becoming enabled) before going on; a tap
+  can be lost on a busy machine.
+- Never use sleeps or fixed waits. When one fails on CI only, fix the cause, and run it a few
+  times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
+  again.
+
 **Style.** SwiftLint's config is `.swiftlint.yml`; 140 columns. Comments say why, in plain
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows
 its `attribution`, as Garmin requires.
