@@ -212,7 +212,10 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(ActivityPage(items: items, total: sorted.count, limit: limit, offset: offset)))
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "rename":
             let id = parts[1]
-            let rename = try decoder.decode(ActivityRename.self, from: body ?? Data())
+            var rename = try decoder.decode(ActivityRename.self, from: body ?? Data())
+            // As the server: tidied (strava.tidy_name), and a blank one refused.
+            rename.name = ActivityName.tidy(rename.name)
+            if rename.name.isEmpty { return (422, try encoder.encode(["detail": "The name is blank"])) }
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
                 return (404, try encoder.encode(["detail": "Activity not found"]))
             }

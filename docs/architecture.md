@@ -102,6 +102,11 @@ and ten callers at once (each Health observer firing, say) cost two syncs, not t
 - in a background refresh (`BGAppRefreshTask`, about hourly as iOS allows),
 - after a Health upload, and from a notification's Rename action.
 
+A new name is tidied as the server tidies it (single spaces, no line breaks or padding) before
+it's queued, and a blank or too long one is refused there (`ActivityName`, in
+`SyncStore.renameActivity`), whichever screen or notification it came from: the outbox never
+holds a rename the server would refuse.
+
 A rename or edit is queued even for an activity that isn't cached yet: a notification's
 Rename action usually arrives before the app has pulled the new activity. The pull that
 brings it shows the queued changes. And when an activity's answer arrives (a rename's or an

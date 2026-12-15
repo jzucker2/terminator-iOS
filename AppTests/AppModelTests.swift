@@ -132,6 +132,24 @@ struct AppModelTests {
         #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
     }
 
+    @Test func aNameTypedIntoANotificationIsTidiedAndABlankOneIgnored() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        let original = activity.localName
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "event": "activity.created", "activity_id": activity.id.uuidString, "rename_on_strava": false
+        ]]))
+        for blank in ["", "   ", " \n "] {
+            await model.handleNotification(payload, action: PushCategory.renameAction, text: blank)
+        }
+        #expect(!server.requests.contains { $0.hasSuffix("/rename") })
+        #expect(server.withState { $0.activities.first?.localName } == original)
+
+        await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats   \n")
+        #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
     @Test func shoesPickedFromANotificationAreSent() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

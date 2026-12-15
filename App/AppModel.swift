@@ -426,7 +426,8 @@ final class AppModel {
         await start()  // may be launching right now: wait for it
         switch PushAction(identifier: action, text: text, payload: payload) {
         case let .rename(name):
-            guard FeatureFlag.notificationActions.isEnabled(), !name.isEmpty else { return }
+            // Nothing typed, or only spaces: nothing to do (the store would refuse it anyway).
+            guard FeatureFlag.notificationActions.isEnabled(), ActivityName.isValid(name) else { return }
             try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
         case let .shoes(gearID):
             guard FeatureFlag.notificationActions.isEnabled() else { return }

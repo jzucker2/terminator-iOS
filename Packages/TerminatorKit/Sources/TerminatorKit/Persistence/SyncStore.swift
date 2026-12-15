@@ -119,8 +119,11 @@ public actor SyncStore {
 
     /// Renames it here at once, and queues the rename for the server. An activity that isn't
     /// cached yet (a notification for one just made on the server) is renamed all the same: the
-    /// rename is queued, and a pull that brings the activity shows the new name.
+    /// rename is queued, and a pull that brings the activity shows the new name. The name is
+    /// tidied first, and a blank or too long one is refused (``ActivityName``) before anything
+    /// changes.
     public func renameActivity(_ id: UUID, to name: String, onStrava: Bool, preset: Bool = false) throws {
+        let name = try ActivityName.validated(name)
         let target = id
         if let row = try modelContext.fetch(
             FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })

@@ -105,3 +105,40 @@ struct CodingTests {
         #expect(SportType.displayName(raw) == shown)
     }
 }
+
+@Suite("Activity names")
+struct ActivityNameTests {
+    @Test("Tidied as the server tidies them", arguments: [
+        ("Hill repeats", "Hill repeats"),
+        ("Hill repeats   ", "Hill repeats"),
+        ("  Hill repeats", "Hill repeats"),
+        ("Hill   repeats", "Hill repeats"),
+        ("Hill\trepeats\n", "Hill repeats"),
+        ("Hill\nrepeats", "Hill repeats"),
+        ("Hill\u{00A0}repeats\u{2003}", "Hill repeats")  // no-break and em spaces, as Python's split()
+    ])
+    func tidies(name: String, tidied: String) throws {
+        #expect(ActivityName.tidy(name) == tidied)
+        #expect(try ActivityName.validated(name) == tidied)
+    }
+
+    @Test("Blank names are refused", arguments: ["", " ", "   ", "\t", "\n", " \n\t ", "\u{00A0}"])
+    func refusesBlank(name: String) {
+        #expect(throws: ActivityNameError.blank) { try ActivityName.validated(name) }
+        #expect(!ActivityName.isValid(name))
+    }
+
+    @Test func refusesTooLong() throws {
+        #expect(try ActivityName.validated(String(repeating: "a", count: 255)).count == 255)
+        #expect(throws: ActivityNameError.tooLong) { try ActivityName.validated(String(repeating: "a", count: 256)) }
+        // Padding doesn't count: it's tidied away first.
+        #expect(ActivityName.isValid(String(repeating: "a", count: 255) + "   "))
+    }
+
+    @Test func aRenameTypedIntoANotificationIsTidied() throws {
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "rename": true]]))
+        #expect(PushAction(identifier: "rename", text: "  Hill   repeats \n", payload: payload) == .rename("Hill repeats"))
+        #expect(PushAction(identifier: "rename", text: "   ", payload: payload) == .rename(""))
+        #expect(PushAction(identifier: "rename", text: nil, payload: payload) == .rename(""))
+    }
+}

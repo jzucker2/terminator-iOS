@@ -138,8 +138,9 @@ public enum PushAction: Equatable, Sendable {
     /// `text` is what was typed into a text button; `payload` names the presets.
     public init(identifier: String, text: String?, payload: PushPayload) {
         if identifier == PushCategory.renameAction {
-            // Empty when nothing was typed: the app ignores it.
-            self = .rename(text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+            // Tidied as the server tidies names; empty when nothing (or only spaces) was typed,
+            // which the app ignores.
+            self = .rename(ActivityName.tidy(text ?? ""))
         } else if identifier.hasPrefix(PushCategory.shoesActionPrefix) {
             let gear = String(identifier.dropFirst(PushCategory.shoesActionPrefix.count))
             self = gear.isEmpty ? .open : .shoes(gearID: gear)

@@ -193,6 +193,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Rename names tidied and checked as the server does** (0.3.1): every rename (the
+  Rename sheet, a name typed into a notification, a preset) loses its padding and runs of
+  spaces and line breaks before it's queued, and a blank or too long one is refused, so the
+  outbox never holds one the server would refuse (`ActivityName`).
 - [x] **Tested against the server's own example notifications** (0.3.1): its docs' payloads,
   as they are, in `ServerPayloadTests`.
 - [x] **Docs-only changes skip the app's CI job** (0.3.0): a pull request whose changes since

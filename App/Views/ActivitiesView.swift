@@ -271,7 +271,7 @@ struct RenameActivitySheet: View {
                     Button("Save") {
                         Task { await save() }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!ActivityName.isValid(name))  // blank, only spaces, or too long
                     .accessibilityIdentifier("rename.save")
                 }
             }
@@ -282,9 +282,8 @@ struct RenameActivitySheet: View {
 
     private func save() async {
         do {
-            try await model.rename(
-                activity: activity.remoteID, to: name.trimmingCharacters(in: .whitespaces), onStrava: onStrava
-            )
+            // The store tidies it (ActivityName), as the server would.
+            try await model.rename(activity: activity.remoteID, to: name, onStrava: onStrava)
             dismiss()
         } catch {
             self.error = error.localizedDescription
