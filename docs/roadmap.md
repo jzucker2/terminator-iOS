@@ -20,6 +20,22 @@ priority; **Done** is newest release first, each with the release it shipped in.
   sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
 - [ ] **Quick actions on lists**: swipe actions and context menus for what's done most (rename,
   edit, pick shoes, delete), so an activity needn't be opened first.
+- [ ] **Highlight today** on every activity and measurement list: today's rows marked (a tinted
+  row or a "Today" section header), so what's new is easy to find. Uses the phone's calendar
+  and time zone, as the lists' dates already do.
+- [ ] **Show the change on measurements** (after "Highlight today"): beside each value, its
+  change since the one before (or a week or month ago), as a direction and a percentage, coloured
+  by whether it's good for that kind (weight down is green when losing, steps up is green), never
+  by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
+  what "good" means for each kind, and whether the user sets their goal (losing, gaining,
+  keeping) or the server knows it.
+- [ ] **Say what's missing today, and why** (after "Highlight today"): when today has nothing
+  from a source, say which and what it likely means, instead of an empty list. No activity yet
+  (none recorded, or Strava hasn't sent it: the server's webhook or its last sync), no Health
+  data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
+  unlocked: Health is locked until then), no weight today (not measured, which is fine), a
+  sync that's failing or offline. Each with what to do, if anything (connect, upload now,
+  check Strava on the server). Needs the server to say when it last heard from Strava.
 - [ ] **A Home tab**: the first tab, a summary at a glance: today's steps and the week's
   activities and totals, what needs doing (a run without shoes, an unnamed workout, changes not
   sent), the last sync and Health upload, and shortcuts to the rest. To decide with the server:
