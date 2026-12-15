@@ -97,7 +97,18 @@ struct NotificationSettingsSection: View {
 
     private func readPermission() async {
         // UI tests and previews don't use push: show the switches, which talk to the server.
-        permission = model.usesPush ? await PushPermission.current() : .allowed
+        guard model.usesPush else {
+            permission = .allowed
+            return
+        }
+        let previous = permission
+        permission = await PushPermission.current()
+        if PushPermission.becameAllowed(from: previous, to: permission)
+            || (permission == .allowed && PushRegistrar.lastToken == nil) {
+            // Turned on in iOS Settings (or just now), or allowed with no token yet: register with
+            // APNs, so this phone gets a token, and the server it, without waiting for a launch.
+            await PushRegistrar.registerIfAuthorized()
+        }
     }
 
     private func askForPermission() async {

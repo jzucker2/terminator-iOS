@@ -14,4 +14,12 @@ struct PushPermissionTests {
     func followsWhatIOSAllows(status: UNAuthorizationStatus, permission: PushPermission) {
         #expect(PushPermission(status) == permission)
     }
+
+    @Test func registersWhenTurnedOnWhileWatching() {
+        #expect(PushPermission.becameAllowed(from: .denied, to: .allowed))
+        #expect(PushPermission.becameAllowed(from: .notAsked, to: .allowed))
+        #expect(!PushPermission.becameAllowed(from: nil, to: .allowed))  // launch registered
+        #expect(!PushPermission.becameAllowed(from: .allowed, to: .allowed))
+        #expect(!PushPermission.becameAllowed(from: .notAsked, to: .denied))
+    }
 }

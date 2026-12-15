@@ -18,6 +18,12 @@ enum PushPermission: Equatable {
         }
     }
 
+    /// Whether notifications went from not allowed to allowed while the app was watching (back
+    /// from iOS Settings, or after its prompt). Not on first reading: launch registers then.
+    static func becameAllowed(from previous: PushPermission?, to current: PushPermission?) -> Bool {
+        current == .allowed && (previous == .notAsked || previous == .denied)
+    }
+
     static func current() async -> PushPermission {
         PushPermission(await UNUserNotificationCenter.current().notificationSettings().authorizationStatus)
     }
