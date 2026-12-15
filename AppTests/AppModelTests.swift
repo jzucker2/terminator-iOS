@@ -195,6 +195,25 @@ struct AppModelTests {
         #expect(model.notice?.contains("12 letters and digits") == true)
     }
 
+    @Test func loggingOutDuringTheFirstPullLeavesALoginThatWorks() async throws {
+        await model.start()
+        server.withState { $0.responseDelay = .milliseconds(100) }  // the first pull takes a while
+        let first = Task {
+            try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        }
+        while model.phase != .loggedIn {  // wake when the phase changes; no sleeps
+            await withCheckedContinuation { changed in
+                withObservationTracking { _ = model.phase } onChange: { changed.resume() }
+            }
+        }
+        #expect(!model.isLoggingIn)  // the first pull is still running, without the login's lock
+
+        await model.logOut()
+        try await model.logIn(pairing: PairingLink(server: "http://localhost:8847", code: FakeTerminatorServer.samplePairingCode))
+        #expect(model.phase == .loggedIn)
+        try await first.value
+    }
+
     private static func succeeds(_ body: @MainActor () async throws -> Void) async -> Bool {
         do {
             try await body()

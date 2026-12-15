@@ -64,7 +64,9 @@ final class AppModel {
     var notice: String?
     /// A login is under way (a password, a scanned or typed code, or a link from the Camera
     /// app). The login screen waits while it is, and a second one is refused: two at once would
-    /// leave whichever finished last, and an extra device on the server.
+    /// leave whichever finished last, and an extra device on the server. It covers only the
+    /// request: once logged in, the first pull and push setup run without it, so logging out
+    /// during them leaves a login screen that works.
     private(set) var isLoggingIn = false
     var selectedTab: AppTab = .activities
     var selectedActivityID: UUID?
@@ -141,9 +143,21 @@ final class AppModel {
         guard let url = ServerPreset.normalizedURL(server) else {
             throw APIError.transport("Enter the server's address, like \(Self.defaultServer).")
         }
+        try await logIn(to: url) {
+            try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
+        }
+    }
+
+    /// Runs one login's request, if no other is running and nobody is logged in, then starts
+    /// the session.
+    private func logIn(to url: URL, request: () async throws -> Void) async throws {
         try beginLogIn()
-        defer { isLoggingIn = false }
-        try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
+        do {
+            try await request()
+        } catch {
+            isLoggingIn = false
+            throw error
+        }
         await didLogIn(to: url)
     }
 
@@ -156,16 +170,15 @@ final class AppModel {
 
     /// Logs in with a QR code's pairing code (scanned, opened from the Camera app, or typed).
     func logIn(pairing: PairingLink) async throws {
-        try beginLogIn()
-        defer { isLoggingIn = false }
-        do {
-            try await api.logIn(pairing: pairing, device: deviceInfo())
-        } catch APIError.unauthorized {
-            throw APIError.transport("That code didn't work: it may have been used or run out. Show a new one on the server.")
-        } catch APIError.http(status: 429, _) {
-            throw APIError.transport("Too many wrong codes. Wait a few minutes, then try again.")
+        try await logIn(to: pairing.server) {
+            do {
+                try await api.logIn(pairing: pairing, device: deviceInfo())
+            } catch APIError.unauthorized {
+                throw APIError.transport("That code didn't work: it may have been used or run out. Show a new one on the server.")
+            } catch APIError.http(status: 429, _) {
+                throw APIError.transport("Too many wrong codes. Wait a few minutes, then try again.")
+            }
         }
-        await didLogIn(to: pairing.server)
     }
 
     /// A `terminator://` link: the server's QR code, opened by the Camera app.
@@ -205,6 +218,7 @@ final class AppModel {
         UserDefaults.standard.set(url.absoluteString, forKey: LoginView.serverKey)
         loginMessage = nil
         phase = .loggedIn
+        isLoggingIn = false  // in the same step as the phase, so no second login slips between
         await refresh()
         await startHealthObservers()
         if usesPush { await PushRegistrar.registerIfAuthorized() }
