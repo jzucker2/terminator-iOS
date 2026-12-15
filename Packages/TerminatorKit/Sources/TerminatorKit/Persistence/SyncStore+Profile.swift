@@ -161,7 +161,9 @@ extension SyncStore {
     /// it is, the change sent after it: an add whose answer was lost is found again by what it
     /// first sent (`SyncEngine`), so that mustn't change. A change already queued (and not being
     /// sent) is replaced where it is, keeping its place: a check-in queued after it may depend on
-    /// it (a start moved earlier), and must still be sent after it.
+    /// it (a start moved earlier), and must still be sent after it. It takes the place of the
+    /// oldest such change, as new (no failed tries), and any later ones go: one may have been
+    /// queued beside the oldest while that was being sent, and must not follow with older details.
     public func updateInjury(_ localID: UUID, _ fields: InjuryFields, today: DayKey = DayKey(date: .now)) throws {
         guard let row = try injury(localID) else { return }
         let first = try checkIns(of: localID).filter { $0.syncState != .pendingDelete }.compactMap(\.day).min()
@@ -169,8 +171,12 @@ extension SyncStore {
         row.apply(tidy)
         if row.syncState != .pendingCreate { row.syncState = .pendingUpdate }
         let change = OutboxOperation.updateInjury(localID: localID, fields: tidy)
-        if let queued = try operations(withPrefix: change.entityKey).first(where: { $0.id != sending }) {
-            queued.payload = try JSONCoding.makeEncoder().encode(change)  // the engine reads it as it sends
+        let queued = try operations(withPrefix: change.entityKey).filter { $0.entityKey == change.entityKey && $0.id != sending }
+        if let oldest = queued.first {
+            oldest.payload = try JSONCoding.makeEncoder().encode(change)  // the engine reads it as it sends
+            oldest.attempts = 0
+            oldest.lastError = nil
+            queued.dropFirst().forEach(modelContext.delete)
         } else {
             try enqueue(change)
         }

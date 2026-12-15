@@ -283,8 +283,31 @@ struct ProfileSyncTests {
         #expect(try fetch(PendingOperation.self).isEmpty)
     }
 
-    // MARK: Review fixes
+    // MARK: Migration
 
+    @Test func aVersion4StoreOnDiskMigratesAndKeepsItsQueuedChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Terminator.store")
+        let id = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV4.self)
+            let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let context = ModelContext(old)
+            context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
+            try context.save()
+        }
+        let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
+        #expect(try migrated.fetch(FetchDescriptor<PendingOperation>()).first?.operation
+            == .renameActivity(activityID: id, name: "Mine", onStrava: false))
+        #expect(try migrated.fetch(FetchDescriptor<CachedInjury>()).isEmpty)
+        #expect(try migrated.fetch(FetchDescriptor<CachedGear>()).isEmpty)
+    }
+}
+
+/// Sync's edge cases found in review: races with a send, refusals, lost answers.
+extension ProfileSyncTests {
     @Test func anEditedInjuryWhoseAddsAnswerWasLostIsntMadeTwice() async throws {
         let engine = try await makeEngine()
         await engine.sync()
@@ -418,25 +441,25 @@ struct ProfileSyncTests {
         await store.endSending()
     }
 
-    // MARK: Migration
-
-    @Test func aVersion4StoreOnDiskMigratesAndKeepsItsQueuedChanges() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appending(path: "Terminator.store")
-        let id = UUID()
-        do {
-            let schema = Schema(versionedSchema: SchemaV4.self)
-            let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
-            let context = ModelContext(old)
-            context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
-            try context.save()
+    @Test func aChangeReplacedWhereItIsStartsItsTriesAgainAndLeavesNoOlderCopy() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let store = engine.store
+        let calf = try #require(try injury("Sore calf"))
+        func note(_ text: String) -> InjuryFields {
+            var fields = calf.fields
+            fields.note = text
+            return fields
         }
-        let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
-        #expect(try migrated.fetch(FetchDescriptor<PendingOperation>()).first?.operation
-            == .renameActivity(activityID: id, name: "Mine", onStrava: false))
-        #expect(try migrated.fetch(FetchDescriptor<CachedInjury>()).isEmpty)
-        #expect(try migrated.fetch(FetchDescriptor<CachedGear>()).isEmpty)
+        try await store.updateInjury(calf.localID, note("first"))
+        let first = try #require(try await store.pendingOperations().first)
+        _ = try await store.beginSending(first.id)
+        try await store.updateInjury(calf.localID, note("second"))  // queued beside the one being sent
+        try await store.recordAttempt(first.id, error: "timed out")  // which stays, to try again
+        await store.endSending()
+        try await store.updateInjury(calf.localID, note("third"))
+        let queued = try await store.pendingOperations()
+        #expect(queued.map(\.operation) == [.updateInjury(localID: calf.localID, fields: note("third"))])
+        #expect(queued.first?.attempts == 0)
     }
 }
