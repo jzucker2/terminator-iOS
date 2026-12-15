@@ -78,6 +78,9 @@ final class AppModel {
     let usesPush: Bool
     /// Goes up each time a session ends, so an answer that arrives after can tell it's stale.
     private(set) var sessionNumber = 0
+    /// The user's name presets, read with each refresh for the Rename sheet. Kept only in
+    /// memory: offline before the first answer, the sheet offers none.
+    var namePresets: NamePresets?
     private(set) var engine: SyncEngine?
     /// The server of the current login.
     private(set) var serverURL: URL?
@@ -286,6 +289,7 @@ final class AppModel {
         loginMessage = message
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
+        namePresets = nil
         applyFeatureSwitches()
         sessionNumber += 1
         phase = .loggedOut
@@ -312,9 +316,12 @@ final class AppModel {
         guard phase == .loggedIn, let engine else { return }
         isSyncing = true
         defer { isSyncing = false }
-        async let config: Void = loadClientConfig()  // beside the sync: neither waits for the other
+        // Beside the sync: neither waits for the other.
+        async let config: Void = loadClientConfig()
+        async let presets: Void = loadNamePresets()
         let report = await engine.sync()
         await config
+        await presets
         lastReport = report
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")

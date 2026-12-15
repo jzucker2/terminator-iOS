@@ -16,8 +16,9 @@ public enum SyncState: String, Codable, Sendable {
 
 /// An activity, as the server last sent it, plus any rename or edit not sent yet.
 ///
-/// Its shape is ``SchemaV2``'s; ``SchemaV1/CachedActivity`` is the shape before (without the
-/// description, commute and trainer).
+/// Its shape is ``SchemaV4``'s; ``SchemaV3/CachedActivity`` is the shape before (without what
+/// it's missing), and ``SchemaV1/CachedActivity`` the one before that (without the description,
+/// commute and trainer).
 @Model
 public final class CachedActivity {
     #Index<CachedActivity>([\.startDate])
@@ -43,10 +44,19 @@ public final class CachedActivity {
     public var attribution: String?
     public var isGenericName: Bool
     public var syncStateRaw: String
+    /// What it's missing (``ActivityGap``), comma-separated as predicates need plain values;
+    /// nil from a server before 0.47.0.
+    public var missingRaw: String?
 
     public var syncState: SyncState {
         get { SyncState(rawValue: syncStateRaw) ?? .synced }
         set { syncStateRaw = newValue.rawValue }
+    }
+
+    /// What it's missing, in the server's order; what the app doesn't know is left out.
+    public var missing: [ActivityGap] {
+        get { (missingRaw ?? "").split(separator: ",").compactMap { ActivityGap(rawValue: String($0)) } }
+        set { missingRaw = newValue.isEmpty ? nil : newValue.map(\.rawValue).joined(separator: ",") }
     }
 
     init(dto: ActivityDTO) {
@@ -75,11 +85,24 @@ public final class CachedActivity {
         trainer = dto.trainer
         attribution = dto.attribution
         isGenericName = dto.genericName ?? false
+        missingRaw = dto.missing.flatMap { $0.isEmpty ? nil : $0.joined(separator: ",") }
+    }
+
+    /// Shows a rename before the server has it: a preset's name links it, any other name clears
+    /// the link, as the server does. What the rename gives it is no longer missing (a name; a
+    /// preset, when it's one), so Home stops asking at once.
+    func applyRename(_ name: String, preset: Bool) {
+        displayName = name
+        isGenericName = false
+        presetName = preset ? name : nil
+        missing.removeAll { $0 == .name || (preset && $0 == .preset) }
     }
 
     /// Shows an edit before the server has it.
     func apply(_ edit: ActivityEdit) {
         if let sport = edit.sportType { sportType = sport }
+        // Shoes picked don't clear `shoes` here: the default ones still count as missing, and
+        // only the server knows which those are. Its answer to the edit says.
         if let gear = edit.gearID { gearID = gear }
         if edit.removeGear { gearID = nil }
         if let text = edit.description { activityDescription = text }

@@ -34,11 +34,13 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   in the keychain. Logging out stops this phone's notifications. Also: log out everywhere,
   delete your account, and point the app at any server (a picker plus any address you type).
 - **Home:** today's steps toward your goal, this week's activities and totals per sport, what
-  needs doing (changes waiting or refused), and when it last synced. Worked out from the cache,
+  needs doing (a run without shoes or a name, a workout without a preset, changes waiting or
+  refused), and when it last synced. Worked out from the cache,
   so it opens at once and offline.
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava
   too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
-  Sports, gear and name presets have the server web app's icons and names.
+  Sports, gear and name presets have the server web app's icons and names. Rename offers
+  your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
   edits, deletes) show at once, are queued, and are sent in order when the server can be

@@ -128,10 +128,7 @@ public actor SyncStore {
         if let row = try modelContext.fetch(
             FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })
         ).first {
-            row.displayName = name
-            row.isGenericName = false
-            // As the server does: a preset's name links it, any other name clears the link.
-            row.presetName = preset ? name : nil
+            row.applyRename(name, preset: preset)
             row.syncState = .pendingUpdate
         }
         try enqueue(.renameActivity(activityID: id, name: name, onStrava: onStrava, preset: preset ? true : nil))
@@ -189,9 +186,7 @@ public actor SyncStore {
         for operation in operations {
             switch operation {
             case let .renameActivity(_, name, _, preset):
-                row.displayName = name
-                row.isGenericName = false
-                row.presetName = preset == true ? name : nil
+                row.applyRename(name, preset: preset == true)
             case let .editActivity(_, edit):
                 row.apply(edit)
             default:

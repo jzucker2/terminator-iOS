@@ -347,6 +347,56 @@ struct SyncTests {
         #expect(queued.first?.operation == .renameActivity(activityID: activity, name: "Mine", onStrava: false))
     }
 
+    @Test func aVersion3StoreOnDiskMigratesAndKeepsItsActivitiesAndQueuedChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Terminator.store")
+        let id = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV3.self)
+            let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let context = ModelContext(old)
+            context.insert(SchemaV3.CachedActivity(
+                remoteID: id, stravaID: 42, displayName: "Morning Run", sportType: "Run", startDate: .now
+            ))
+            context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
+            try context.save()
+        }
+
+        let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
+        let activity = try #require(try migrated.fetch(FetchDescriptor<CachedActivity>()).first)
+        #expect(activity.remoteID == id)
+        #expect(activity.sportType == "Run")
+        #expect(activity.missing.isEmpty)  // until the next pull says
+        let queued = try migrated.fetch(FetchDescriptor<PendingOperation>())
+        #expect(queued.first?.operation == .renameActivity(activityID: id, name: "Mine", onStrava: false))
+    }
+
+    @Test func whatEachActivityIsMissingArrivesWithAPullAndAChangeHereClearsIt() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        func cached(_ name: String) throws -> CachedActivity? { try fetch(CachedActivity.self).first { $0.displayName == name } }
+        // The fake server's: a run on the default shoes with Strava's name, and one without shoes.
+        #expect(try cached("Morning Run")?.missing == [.shoes, .name])
+        #expect(try cached("Tempo Tuesday")?.missing == [.shoes])
+        #expect(try cached("Leg Day")?.missing.isEmpty == true)  // named like a preset
+
+        // Shoes are the server's to judge (the default ones still count as missing), so an edit
+        // waiting offline doesn't clear them; the server's answer does.
+        let tempo = try #require(try cached("Tempo Tuesday")?.remoteID)
+        server.isOffline = true
+        try await engine.editActivity(tempo, ActivityEdit(gearID: "g1001"))  // the default shoes
+        #expect(try cached("Tempo Tuesday")?.missing == [.shoes])
+        server.isOffline = false
+        await engine.sync()
+        #expect(try cached("Tempo Tuesday")?.missing == [.shoes])  // still, as the server says
+
+        try await engine.editActivity(tempo, ActivityEdit(gearID: "g1002"))
+        await engine.sync()
+        #expect(try cached("Tempo Tuesday")?.missing.isEmpty == true)
+    }
+
     @Test func aRenameQueuedBeforePresetsExistedStillDecodes() throws {
         let id = UUID()
         let old = Data("""

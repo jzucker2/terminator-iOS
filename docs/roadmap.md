@@ -13,16 +13,13 @@ priority; **Done** is newest release first, each with the release it shipped in.
   sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
 - [ ] **Quick actions on lists**: swipe actions and context menus for what's done most (rename,
   edit, pick shoes, delete), so an activity needn't be opened first.
-- [ ] **Highlight today** on every activity and measurement list: today's rows marked (a tinted
-  row or a "Today" section header), so what's new is easy to find. Uses the phone's calendar
-  and time zone, as the lists' dates already do.
-- [ ] **Show the change on measurements** (after "Highlight today"): beside each value, its
+- [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
   by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
   what "good" means for each kind, and whether the user sets their goal (losing, gaining,
   keeping) or the server knows it.
-- [ ] **Say what's missing today, and why** (after "Highlight today"): when today has nothing
+- [ ] **Say what's missing today, and why**: when today has nothing
   from a source, say which and what it likely means, instead of an empty list. No activity yet
   (none recorded, or Strava hasn't sent it: the server's webhook or its last sync), no Health
   data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
@@ -42,12 +39,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Activities
 
-- [ ] **A link to the activity on Strava** from its detail view: "View on Strava", opening
-  `https://www.strava.com/activities/<strava id>` (the cache keeps `stravaID`), which opens the
-  Strava app when it's installed (a universal link) and Safari otherwise. Follow Strava's brand
-  guidelines for the link's words and look, as the server's web app does with its Strava
-  logos. To decide: where it sits (the toolbar, or under the stats), and whether the rows' context
-  menu gets it too.
 - [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
   (`/activities/totals`) with Swift Charts.
 - [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
@@ -158,13 +149,17 @@ logs directly from the Collector.
   version, licence, and the docs site once it exists.
 - [ ] **Rewrite the README** once the docs site is up: a short page that says what the app is,
   shows it, and links to the site for the rest.
+- [ ] **A dev and a prod app, side by side**: two builds with different bundle ids, names and
+  icons (a "Dev" badge), so a development build can live on the same phone as the one used
+  every day, each with its own login, cache and keychain. How is to be worked out then: a
+  build configuration per app (Debug and Release, each with its own id suffix), or separate
+  targets or schemes. Everything keyed to the bundle id needs both: the extension's id, the
+  app group and keychain group, the URL scheme for pairing, the background task id, and APNs,
+  since a push's topic is the bundle id (the server's `APNS_TOPIC` names one app, so it may
+  need to know which app a device registered from, or a sandbox and production split).
 
 ### Smaller follow-ups
 
-- [ ] **What needs doing, per activity, on Home**: a run without shoes, an unnamed run or
-  yoga, a workout that isn't a preset. The server decides what's missing (`push.missing`);
-  [terminator#56](https://github.com/jzucker2/terminator/issues/56) asks it to say so on each
-  activity. Then Home lists them, each opening the activity's Rename or Edit.
 - [ ] **Measurement and daily total labels from the server's kinds lists**
   (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
   They agree today; the app's are built in.
@@ -183,11 +178,22 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **What needs doing, per activity, on Home** (0.6.0): each activity from the last week
+  that's missing something, as the server says (`missing`, its 0.47.0: a run's shoes and
+  name, a workout's preset, yoga's name), with what it needs. Tapping one opens what fixes it
+  (Edit for shoes, Rename for the rest). A rename made here clears it at once; shoes clear with
+  the server's answer, since the default ones still count as missing. The Rename
+  sheet offers the user's presets for that sport (`GET /users/me/name-presets`), and a name
+  typed that's a preset is sent as one. The detail view says what's missing too.
+- [x] **View on Strava** (0.6.0): on each activity's detail view, in Strava's words and orange,
+  opening it in the Strava app or on its site; also in a row's context menu.
+- [x] **Highlight today** (0.6.0): today's activities, measurements and daily totals are tinted,
+  and say "Today" in place of their date, so it's never by colour alone.
 - [x] **A Home tab** (0.5.0): the first tab, with today's steps toward the goal, this week's
   activities and totals per sport (the week starting on the user's `week_start`), the changes
   waiting or refused, and when the last sync and Health upload were. Worked out from the cache,
   so it opens at once and offline; an activity opens on the Activities tab. What each activity
-  is missing waits for the server (Smaller follow-ups).
+  is missing followed in 0.6.0.
 - [x] **The server web app's icons and words** (0.5.0): its own line icons, in the asset
   catalog, for sport types, gear kinds and its default name presets, with a workout named like a
   preset showing the preset's icon; and sport types written as it writes them ("Trail Run").

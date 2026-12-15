@@ -221,7 +221,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             let limit = query.first { $0.name == "limit" }?.value.flatMap(Int.init) ?? 50
             let offset = query.first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
             let sorted = state.activities.sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
-            let items = Array(sorted.dropFirst(offset).prefix(limit))
+            let items = sorted.dropFirst(offset).prefix(limit).map { Self.served($0, state: state) }
             return (200, try encoder.encode(ActivityPage(items: items, total: sorted.count, limit: limit, offset: offset)))
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "rename":
             let id = parts[1]
@@ -243,7 +243,7 @@ public final class FakeTerminatorServer: HTTPTransport {
                 state.activities[index].localName = rename.name
             }
             state.activities[index].genericName = false
-            return (200, try encoder.encode(state.activities[index]))
+            return (200, try encoder.encode(Self.served(state.activities[index], state: state)))
         case ("PATCH", _) where parts.count == 2 && parts[0] == "activities":
             let id = parts[1]
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
@@ -266,9 +266,11 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let commute = edit.commute { activity.commute = commute }
             if let trainer = edit.trainer { activity.trainer = trainer }
             state.activities[index] = activity
-            return (200, try encoder.encode(activity))
+            return (200, try encoder.encode(Self.served(activity, state: state)))
         case ("GET", "gear"):
             return (200, try encoder.encode(state.gear))
+        case ("GET", "users/me/name-presets"):
+            return (200, try encoder.encode(NamePresets(presets: ["Workout": state.presets], defaults: false)))
         case ("GET", "apple-health/measurements"):
             return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
         case ("POST", "apple-health/measurements"):
@@ -390,6 +392,32 @@ public extension FakeTerminatorServer {
         state.gear = gear
         state.activities[0].gearID = "g1001"
         return state
+    }
+}
+
+extension FakeTerminatorServer {
+    /// An activity as the server answers with it: with what it's missing (`push.missing`'s rules).
+    static func served(_ activity: ActivityDTO, state: State) -> ActivityDTO {
+        var served = activity
+        served.missing = missing(of: activity, state: state)
+        return served
+    }
+
+    static func missing(of activity: ActivityDTO, state: State) -> [String] {
+        let generic = activity.genericName == true
+        switch activity.sportType {
+        case "Run", "TrailRun", "VirtualRun":
+            let onDefault = state.gear.contains { $0.id == activity.gearID && $0.isDefault }
+            return (activity.gearID == nil || onDefault ? ["shoes"] : []) + (generic ? ["name"] : [])
+        case "Workout", "WeightTraining":
+            let key = { (name: String) in ActivityName.tidy(name).lowercased() }
+            let isPreset = activity.presetName != nil || state.presets.contains { key($0) == key(activity.displayName) }
+            return isPreset ? [] : ["preset"]
+        case "Yoga":
+            return generic ? ["name"] : []
+        default:
+            return []
+        }
     }
 }
 

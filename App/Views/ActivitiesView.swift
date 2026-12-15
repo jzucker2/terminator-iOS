@@ -31,6 +31,7 @@ struct ActivitiesView: View {
                         ActivityRow(activity: activity, units: units)
                     }
                     .tag(activity.remoteID)
+                    .todayHighlight(activity.startDate)
                     .swipeActions {
                         Button("Rename", systemImage: "pencil") { renaming = activity }
                             .tint(.accentColor)
@@ -39,6 +40,9 @@ struct ActivitiesView: View {
                     .contextMenu {
                         Button("Rename", systemImage: "pencil") { renaming = activity }
                         Button("Edit", systemImage: "slider.horizontal.3") { editing = activity }
+                        Link(destination: StravaLink.activity(activity.stravaID)) {
+                            Label("View on Strava", systemImage: "arrow.up.right.square")
+                        }
                     }
                 }
             }
@@ -116,7 +120,7 @@ struct ActivityRow: View {
     private var subtitle: String {
         var parts: [String] = []
         if let date = activity.startDate {
-            parts.append(date.formatted(.dateTime.weekday(.abbreviated).month().day()))
+            parts.append(DisplayFormat.day(date, format: .dateTime.weekday(.abbreviated).month().day()))
         }
         if let meters = activity.distanceMeters, meters > 0 {
             parts.append(DisplayFormat.distance(meters: meters, system: units))
@@ -172,6 +176,12 @@ struct ActivityDetailView: View {
                 if let text = activity.activityDescription, !text.isEmpty {
                     Text(text)
                 }
+                if !activity.missing.isEmpty {
+                    Label(ActivityGap.summary(activity.missing), systemImage: "exclamationmark.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("activity.missing")
+                }
 
                 if activity.syncState == .pendingUpdate {
                     Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
@@ -184,6 +194,7 @@ struct ActivityDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                ViewOnStravaLink(stravaID: activity.stravaID)
             }
             .padding()
             .frame(maxWidth: 800, alignment: .leading)
@@ -262,6 +273,25 @@ struct RenameActivitySheet: View {
             Form {
                 TextField("Name", text: $name)
                     .accessibilityIdentifier("rename.name")
+                let presets = model.namePresets?.forSport(activity.sportType) ?? []
+                if !presets.isEmpty {
+                    Section("Your presets") {
+                        ForEach(presets, id: \.self) { preset in
+                            Button {
+                                Task { await save(preset, preset: true) }
+                            } label: {
+                                Label {
+                                    Text(preset)
+                                } icon: {
+                                    if let icon = ServerIcon.forPreset(preset) {
+                                        Image(icon).resizable().scaledToFit().accessibilityHidden(true)
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("rename.preset")
+                        }
+                    }
+                }
                 Section {
                     Toggle("Rename on Strava too", isOn: $onStrava)
                 } footer: {
@@ -280,7 +310,9 @@ struct RenameActivitySheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        Task { await save() }
+                        // A name typed that's a preset is sent as one, as the server would read it.
+                        let preset = model.namePresets?.find(name)
+                        Task { await save(preset ?? name, preset: preset != nil) }
                     }
                     .disabled(!ActivityName.isValid(name))  // blank, only spaces, or too long
                     .accessibilityIdentifier("rename.save")
@@ -291,10 +323,10 @@ struct RenameActivitySheet: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func save() async {
+    private func save(_ name: String, preset: Bool) async {
         do {
             // The store tidies it (ActivityName), as the server would.
-            try await model.rename(activity: activity.remoteID, to: name, onStrava: onStrava)
+            try await model.rename(activity: activity.remoteID, to: name, onStrava: onStrava, preset: preset)
             dismiss()
         } catch {
             self.error = error.localizedDescription

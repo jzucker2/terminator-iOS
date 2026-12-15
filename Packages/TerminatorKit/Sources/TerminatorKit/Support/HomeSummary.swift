@@ -13,6 +13,9 @@ public enum HomeSummary {
             ?? DateInterval(start: calendar.startOfDay(for: date), duration: 7 * 24 * 3600)
     }
 
+    /// How far back Home looks for activities missing something (shoes, a name, a preset).
+    public static let needsDoingDays = 7.0
+
     /// Whether a start falls in the week. Not `DateInterval.contains`, which counts the end:
     /// the next week's first moment.
     public static func isIn(_ week: DateInterval, start: Date?) -> Bool {

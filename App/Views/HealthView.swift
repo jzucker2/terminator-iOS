@@ -43,6 +43,7 @@ struct HealthView: View {
                     Section("Daily totals") {
                         ForEach(days.prefix(14)) { day in
                             DayRow(day: day, units: units, goal: profile?.dailyStepGoal)
+                                .todayHighlight(day.date)
                         }
                         .onDelete { offsets in
                             let keys = offsets.compactMap { DayKey(rawValue: Array(days.prefix(14))[$0].dayKey) }
@@ -56,6 +57,7 @@ struct HealthView: View {
                         let rows = measurements.filter { $0.kind == kind.rawValue }
                         ForEach(rows.prefix(10)) { measurement in
                             MeasurementRow(measurement: measurement, kind: kind, units: units)
+                                .todayHighlight(measurement.measuredAt)
                         }
                         .onDelete { offsets in
                             let ids = offsets.map { Array(rows.prefix(10))[$0].localID }
@@ -94,7 +96,7 @@ struct DayRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(day.date.formatted(.dateTime.weekday(.wide).month().day()))
+                Text(DisplayFormat.day(day.date, format: .dateTime.weekday(.wide).month().day()))
                 Text(details)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -150,7 +152,7 @@ struct MeasurementRow: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Not sent yet")
             }
-            Text(measurement.measuredAt.formatted(date: .abbreviated, time: .omitted))
+            Text(DisplayFormat.day(measurement.measuredAt, format: .dateTime.year().month(.abbreviated).day()))
                 .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
