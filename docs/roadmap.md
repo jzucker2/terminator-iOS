@@ -173,6 +173,17 @@ logs directly from the Collector.
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
+- [ ] **Faster app tests in CI.** The app job's Test step has grown from about 15 minutes to 20
+  (0.7.0), most of the time building and running the UI tests on one simulator. First measure
+  where it goes (build, unit tests, each UI test, from the result bundle's timings), then try,
+  one at a time and measured as the 0.4.0 tries were:
+  - building once (`build-for-testing`) and running the unit and UI tests as two jobs at once
+    (`test-without-building`), sharing the build;
+  - caching the build between runs (DerivedData, keyed on `project.yml`, the package's sources
+    and the Xcode version), so a change to the app doesn't rebuild `TerminatorKit`;
+  - fewer, longer UI tests (one launch walking several screens), since each launch and login
+    costs time, keeping them stable as AGENTS.md asks;
+  - parallel UI tests again on a runner with more cores.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
 
