@@ -128,16 +128,16 @@ struct ProfileSyncTests {
         let engine = try await makeEngine()
         await engine.sync()
         server.isOffline = true
-        // On the store, so no sync is trying to send the add when the change comes (then the
-        // change is queued beside it, as `aCheckInMadeWhileItsInjuryIsBeingAddedWaitsForIt` checks).
         let store = engine.store
         let id = try await store.addInjury(InjuryFields(name: "  Shin splints ", bodyPart: "Shin", startedOn: today))
         try await store.checkIn(id, CheckInFields(checkedOn: today, pain: 5, feeling: .worse))
-        // A change before it's ever sent goes into what's queued to add it.
+        // A change before it's ever sent is queued after its add, which keeps what it first sent.
         try await store.updateInjury(id, InjuryFields(name: "Shin splints", bodyPart: "Shin", side: .both, startedOn: today))
         let made = try #require(try injury("Shin splints"))  // tidied
         #expect(made.syncState == .pendingCreate && made.side == .both)
-        #expect(try fetch(PendingOperation.self).count == 2)
+        let queued = try await store.pendingOperations().map(\.operation)
+        #expect(queued.first == .addInjury(localID: id, fields: InjuryFields(name: "Shin splints", bodyPart: "Shin", startedOn: today)))
+        #expect(queued.count == 3)
 
         server.isOffline = false
         await engine.sync()
@@ -147,7 +147,7 @@ struct ProfileSyncTests {
         #expect(try injury("Shin splints")?.remoteID == onServer.id)
         #expect(try injury("Shin splints")?.syncState == .synced)
         #expect(try checkIns(of: injury("Shin splints")).first?.syncState == .synced)
-        #expect(!server.requests.contains { $0.hasPrefix("PATCH injuries") })
+        #expect(try fetch(PendingOperation.self).isEmpty)
     }
 
     @Test func aCheckInMadeWhileItsInjuryIsBeingAddedWaitsForIt() async throws {
@@ -285,16 +285,21 @@ struct ProfileSyncTests {
 
     // MARK: Review fixes
 
-    @Test func aChangeFoldedIntoAQueuedAddIsSentEvenIfTheQueueWasReadBefore() async throws {
+    @Test func anEditedInjuryWhoseAddsAnswerWasLostIsntMadeTwice() async throws {
         let engine = try await makeEngine()
         await engine.sync()
-        server.isOffline = true
-        let id = try await engine.store.addInjury(InjuryFields(name: "Shin splints", startedOn: today))
-        let read = try #require(try await engine.store.pendingOperations().first)  // a sync reads the queue
-        try await engine.store.updateInjury(id, InjuryFields(name: "Shin splints", side: .both, startedOn: today))
-        let sent = try await engine.store.beginSending(read.id)  // then its turn comes
-        #expect(sent == .addInjury(localID: id, fields: InjuryFields(name: "Shin splints", side: .both, startedOn: today)))
-        await engine.store.endSending()
+        let store = engine.store
+        let first = InjuryFields(name: "Shin splints", startedOn: today)
+        let id = try await store.addInjury(first)
+        // An earlier try reached the server with its answer lost; then it was edited here.
+        let made = UUID()
+        server.withState { $0.injuries.append(InjuryDTO(id: made, fields: first, createdAt: .now, checkIns: [])) }
+        try await store.updateInjury(id, InjuryFields(name: "Shin splints", side: .left, startedOn: today))
+        await engine.sync()
+        #expect(server.withState { $0.injuries.count(where: { $0.name == "Shin splints" }) } == 1)
+        #expect(server.withState { $0.injuries.first { $0.id == made }?.side } == .left)  // the edit, on that one
+        #expect(try injury("Shin splints")?.remoteID == made)
+        #expect(try injury("Shin splints")?.syncState == .synced)
     }
 
     @Test func aRefusedDeleteTakesBackWhatWasDroppedWithIt() async throws {
