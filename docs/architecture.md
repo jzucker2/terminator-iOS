@@ -13,6 +13,7 @@ How the app is put together, and how offline mode works. For the server's side s
   - [Deletes](#deletes)
   - [Pulling](#pulling)
   - [When the server refuses a change](#when-the-server-refuses-a-change)
+  - [Sending again safely](#sending-again-safely)
 - [Logging in](#logging-in)
 - [Apple Health](#apple-health)
 - [Push notifications](#push-notifications)
@@ -199,6 +200,24 @@ it). The operation is dropped, its change is undone here (a rename or edit is re
 next pull, a deleted measurement comes back), and a
 `SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
 time the app is opened, not as a notification.
+
+### Sending again safely
+
+A request can reach the server and its answer be lost (a timeout, the connection dropping), and
+the app then sends it again. So every request that stores something new on the server, one
+change or a batch, carries an id the server finds it again by: the client's own (`client_id`,
+the row's local id) or one it already has (a Health sample's UUID). Requests that set a value
+(a rename, a gear setting, a PATCH) are already safe to repeat. Audited for 0.7.0:
+
+| Request | Sent again |
+| --- | --- |
+| `POST /apple-health/samples` (batches) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
+| `POST /apple-health/measurements` | Safe once used: takes a `client_id` (the server's 0.41.0); the app doesn't add measurements by hand yet |
+| `POST /injuries`, `POST /injuries/{id}/check-ins` | Not yet: the engine looks for an identical one first; `client_id` coming in the server's 0.49.0 ([terminator#61](https://github.com/jzucker2/terminator/pull/61)) |
+| `POST /auth/device-login`, `/auth/device-pair` | Not yet: a retry adds a second device; `client_id` coming in the server's 0.49.0 |
+| `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
+| `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
+| `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
 
 ## Logging in
 
