@@ -101,12 +101,11 @@ struct NotificationSettingsSection: View {
             permission = .allowed
             return
         }
-        let previous = permission
         permission = await PushPermission.current()
-        if PushPermission.becameAllowed(from: previous, to: permission)
-            || (permission == .allowed && PushRegistrar.lastToken == nil) {
-            // Turned on in iOS Settings (or just now), or allowed with no token yet: register with
-            // APNs, so this phone gets a token, and the server it, without waiting for a launch.
+        if permission == .allowed {
+            // Register every time it's seen allowed, rather than guessing whether launch did
+            // (it doesn't when notifications were off then, and a token can change): APNs answers
+            // from its cache, and the app sends the server the token it gets.
             await PushRegistrar.registerIfAuthorized()
         }
     }
