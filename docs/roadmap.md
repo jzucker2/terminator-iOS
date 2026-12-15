@@ -184,7 +184,7 @@ logs directly from the Collector.
   activities and totals per sport (the week starting on the user's `week_start`), the changes
   waiting or refused, and when the last sync and Health upload were. Worked out from the cache,
   so it opens at once and offline; an activity opens on the Activities tab. What each activity
-  is missing waits for the server (Smaller follow-ups).
+  is missing followed in 0.6.0.
 - [x] **The server web app's icons and words** (0.5.0): its own line icons, in the asset
   catalog, for sport types, gear kinds and its default name presets, with a workout named like a
   preset showing the preset's icon; and sport types written as it writes them ("Trail Run").
