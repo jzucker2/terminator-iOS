@@ -72,8 +72,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install SwiftLint
-        run: brew install swiftlint
+      - name: Install the pinned tools
+        run: scripts/install-tools.sh >> "$GITHUB_PATH"
       - name: Lint
         run: swiftlint lint --strict --reporter github-actions-logging
 
@@ -104,25 +104,54 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate the project
-        run: xcodegen generate
       - name: Pick a simulator
         id: sim
-        run: echo "destination=$(scripts/simulator-destination.sh)" >> "$GITHUB_OUTPUT"
-      - name: Test
+        run: |
+          destination=$(scripts/simulator-destination.sh)
+          echo "destination=$destination" >> "$GITHUB_OUTPUT"
+          echo "udid=${destination##*id=}" >> "$GITHUB_OUTPUT"
+      # A fresh runner's simulator takes minutes to boot. Start it now, so it boots while the
+      # tools install and the app builds; the unit tests wait for it below.
+      - name: Start booting the simulator
+        run: xcrun simctl boot '${{ steps.sim.outputs.udid }}'
+      - name: Install the pinned tools
+        run: scripts/install-tools.sh >> "$GITHUB_PATH"
+      - name: Generate the project
+        run: xcodegen generate
+      - name: Build for testing
         run: |
           set -o pipefail
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project Terminator.xcodeproj -scheme Terminator \
             -destination '${{ steps.sim.outputs.destination }}' \
             -derivedDataPath build/DerivedData \
-            -resultBundlePath build/Tests.xcresult \
             CODE_SIGNING_ALLOWED=NO
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus '${{ steps.sim.outputs.udid }}' -b
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Terminator.xcodeproj -scheme Terminator \
+            -destination '${{ steps.sim.outputs.destination }}' \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UnitTests.xcresult \
+            -only-testing:TerminatorTests
+      # On two clones of the simulator at once. The unit tests stay one at a time (their
+      # SwiftData stores; see AGENTS.md).
+      - name: UI tests, two at a time
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project Terminator.xcodeproj -scheme Terminator \
+            -destination '${{ steps.sim.outputs.destination }}' \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/UITests.xcresult \
+            -only-testing:TerminatorUITests \
+            -parallel-testing-enabled YES -parallel-testing-worker-count 2
       - name: Keep the test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: build/Tests.xcresult
+          path: build/*.xcresult

@@ -8,6 +8,7 @@ App/Terminator.entitlements
 xcuserdata/
 DerivedData/
 build/
+.tools/
 *.xcresult
 
 # SwiftPM
