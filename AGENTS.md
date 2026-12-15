@@ -43,6 +43,11 @@ Use the Makefile (`make help` lists everything).
 | Scan every commit for secrets (Docker) | `make secrets-check` |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
 
+CI skips the app's build and tests on a pull request when everything since its last passing
+commit is Markdown or `docs/` (`scripts/ci-changes.sh`), since nothing builds or tests those.
+If a build or test ever reads such a file (a sample payload a test loads, say), stop the script
+counting it as docs in the same change, or CI will pass without testing it.
+
 Before you finish a change, run `make lint` and the tests that cover it (`make test-kit` for
 package changes; `make test` for app changes), and make sure they pass. Judge "passed" from the
 exit status (`make check; echo "exit $?"`), not from filtered output: `xcodebuild` prints
