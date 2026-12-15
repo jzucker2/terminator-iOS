@@ -92,10 +92,11 @@ jobs:
 
   app:
     name: App build, unit and UI tests
-    # Skipped when only docs changed since the last passing commit (the changes job). A skipped
-    # job counts as passing for a required check, so it can stay required.
+    # Skipped only when the changes job said, in so many words, that only docs changed since the
+    # last passing commit. A skipped job counts as passing for a required check, so anything
+    # else runs it: the changes job failing, or saying nothing (!cancelled() runs it even then).
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: xcode-27  # the iOS 27 SDK (see the package job)
     timeout-minutes: 45
     steps:
