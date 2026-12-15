@@ -78,13 +78,20 @@ struct ActivitiesView: View {
 struct ActivityRow: View {
     let activity: CachedActivity
     let units: UnitSystem
+    @ScaledMetric(relativeTo: .title3) private var iconSize = 26.0
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: DisplayFormat.symbol(forSport: activity.sportType))
-                .font(.title3)
+            // The server's icons, as its web app shows them: a preset's, or else the sport's.
+            Image(ServerIcon.forActivity(
+                sport: activity.sportType, presetName: activity.presetName, name: activity.displayName
+            ))
+                .resizable()
+                .scaledToFit()
+                .frame(width: iconSize, height: iconSize)
                 .foregroundStyle(.tint)
                 .frame(width: 32)
+                .accessibilityHidden(true)  // the sport is written beside it
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(activity.displayName)
@@ -131,10 +138,14 @@ struct ActivityDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(
-                        activity.sportType.map(SportType.displayName) ?? "Activity",
-                        systemImage: DisplayFormat.symbol(forSport: activity.sportType)
-                    )
+                    Label {
+                        Text(SportType.displayName(activity.sportType))
+                    } icon: {
+                        Image(ServerIcon.forSport(activity.sportType))
+                            .resizable()
+                            .scaledToFit()
+                            .accessibilityHidden(true)
+                    }
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Text(activity.displayName)

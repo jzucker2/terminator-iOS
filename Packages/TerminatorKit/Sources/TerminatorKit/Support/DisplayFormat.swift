@@ -38,17 +38,4 @@ public enum DisplayFormat {
         let perUnit = Int((Double(seconds) / (meters / unitMeters)).rounded())
         return "\(duration(seconds: perUnit)) /\(system == .metric ? "km" : "mi")"
     }
-
-    /// An SF Symbol for a Strava sport type.
-    public static func symbol(forSport sport: String?) -> String {
-        switch sport {
-        case "Run", "TrailRun", "VirtualRun": "figure.run"
-        case "Ride", "VirtualRide", "GravelRide", "MountainBikeRide", "EBikeRide": "figure.outdoor.cycle"
-        case "Walk", "Hike": "figure.walk"
-        case "Swim": "figure.pool.swim"
-        case "Yoga": "figure.yoga"
-        case "WeightTraining", "Workout", "Crossfit": "dumbbell"
-        default: "figure.mixed.cardio"
-        }
-    }
 }
