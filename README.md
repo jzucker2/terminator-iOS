@@ -57,8 +57,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **Push notifications:** new runs, workouts and yoga from the server. Pick a run's shoes or a
   workout's name preset, or rename it, straight from its notification (a Notification Content
   Extension builds the buttons), or tap to open it. Settings asks for notifications first (or,
-  once refused, links to iOS Settings) and shows their switches and a test notification once
-  they're allowed.
+  once refused, links to iOS Settings) and, once they're allowed, shows their switches, a test
+  notification, and samples of your newest run's, workout's or yoga's notifications.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, and the

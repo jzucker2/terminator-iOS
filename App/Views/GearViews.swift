@@ -16,7 +16,10 @@ struct GearRow: View {
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(gear.displayName)
+                HStack(spacing: 6) {
+                    Text(gear.displayName)
+                    NotSentIcon(state: gear.syncState)
+                }
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)

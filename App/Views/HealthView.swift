@@ -147,11 +147,7 @@ struct MeasurementRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if measurement.syncState != .synced {
-                Image(systemName: "icloud.and.arrow.up")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Not sent yet")
-            }
+            NotSentIcon(state: measurement.syncState)
             Text(DisplayFormat.day(measurement.measuredAt, format: .dateTime.year().month(.abbreviated).day()))
                 .foregroundStyle(.secondary)
         }

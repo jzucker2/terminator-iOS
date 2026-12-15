@@ -25,11 +25,21 @@ enum InjuryWords {
 
 struct InjuryRow: View {
     let injury: CachedInjury
-    let latest: CachedCheckIn?
+    /// Its check-ins (any order), for the latest and whether one is waiting to be sent.
+    var checkIns: [CachedCheckIn] = []
+
+    private var latest: CachedCheckIn? { checkIns.max(by: CheckInOrder.isOlder) }
+    /// Its own change, or a check-in on it, still waiting to be sent.
+    private var state: SyncState {
+        injury.syncState == .synced && checkIns.contains { $0.syncState != .synced } ? .pendingUpdate : injury.syncState
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(injury.name)
+            HStack(spacing: 6) {
+                Text(injury.name)
+                NotSentIcon(state: state)
+            }
             Text([injury.place, InjuryWords.dates(injury)].compactMap(\.self).joined(separator: " · "))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -116,7 +126,7 @@ struct InjuryDetailView: View {
                 .accessibilityIdentifier("injury.edit")
             Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
         }
-        .sheet(isPresented: $checkingIn) { CheckInSheet(injury: injury) }
+        .sheet(isPresented: $checkingIn) { CheckInSheet(injury: injury, previous: checkIns) }
         .sheet(isPresented: $editing) { InjuryFormSheet(injury: injury) }
         .alert("Delete this injury?", isPresented: $confirmingDelete) {
             Button("Cancel", role: .cancel) {}
@@ -149,11 +159,7 @@ struct CheckInRow: View {
             HStack {
                 Text(checkIn.day?.date().map { DisplayFormat.day($0, format: InjuryWords.dayFormat) } ?? checkIn.checkedOn)
                 Spacer()
-                if checkIn.syncState != .synced {
-                    Image(systemName: "icloud.and.arrow.up")
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Not sent yet")
-                }
+                NotSentIcon(state: checkIn.syncState)
             }
             let summary = InjuryWords.checkIn(checkIn, withDay: false)
             if !summary.isEmpty { Text(summary).font(.subheadline).foregroundStyle(.secondary) }
@@ -173,7 +179,7 @@ struct PastInjuriesView: View {
             NavigationLink {
                 InjuryDetailView(injury: injury)
             } label: {
-                InjuryRow(injury: injury, latest: nil)
+                InjuryRow(injury: injury)
             }
         }
         .navigationTitle("Past injuries")
@@ -287,10 +293,17 @@ struct CheckInSheet: View {
 
     @State private var day = Date.now
     @State private var scoresPain = true
-    @State private var pain = 3.0
+    @State private var pain: Double
     @State private var feeling: CheckInFeeling?
     @State private var note = ""
     @State private var error: String?
+
+    /// Its earlier check-ins (any order): the pain starts where the last one scored left it.
+    init(injury: CachedInjury, previous: [CachedCheckIn]) {
+        self.injury = injury
+        let newestFirst = previous.sorted { CheckInOrder.isOlder($1, $0) }
+        _pain = State(initialValue: Double(InjuryRules.startingPain(after: newestFirst.map(\.pain))))
+    }
 
     private var hasSomething: Bool {
         scoresPain || feeling != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -378,17 +391,16 @@ struct InjuriesHomeSection: View {
                         LabeledContent {
                             Text("Check in").foregroundStyle(.tint)
                         } label: {
-                            InjuryRow(
-                                injury: injury,
-                                latest: checkIns.filter { $0.injuryLocalID == injury.localID }.max(by: CheckInOrder.isOlder)
-                            )
+                            InjuryRow(injury: injury, checkIns: checkIns.filter { $0.injuryLocalID == injury.localID })
                         }
                     }
                     .foregroundStyle(.primary)
                     .accessibilityIdentifier("home.injury")
                 }
             }
-            .sheet(item: $checkingIn) { CheckInSheet(injury: $0) }
+            .sheet(item: $checkingIn) { injury in
+                CheckInSheet(injury: injury, previous: checkIns.filter { $0.injuryLocalID == injury.localID })
+            }
         }
     }
 }

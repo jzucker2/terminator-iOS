@@ -7,6 +7,14 @@ public enum InjuryRules {
     public static let bodyPartMax = 50
     public static let noteMax = 2000
     public static let painRange = 0...10
+    /// A first check-in's pain: the middle of the range, so it moves either way.
+    public static let firstPain = 5
+
+    /// Where a new check-in's pain starts: the last one scored (pains newest first, nil for a
+    /// check-in without a score), or ``firstPain`` when none was.
+    public static func startingPain(after pains: [Int?]) -> Int {
+        pains.lazy.compactMap(\.self).first.map { min(max($0, painRange.lowerBound), painRange.upperBound) } ?? firstPain
+    }
 
     public struct Problem: LocalizedError, Equatable {
         public var message: String

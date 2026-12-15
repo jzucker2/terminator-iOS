@@ -61,7 +61,7 @@ struct ProfileView: View {
                 NavigationLink {
                     InjuryDetailView(injury: injury)
                 } label: {
-                    InjuryRow(injury: injury, latest: latest(of: injury))
+                    InjuryRow(injury: injury, checkIns: checkIns.filter { $0.injuryLocalID == injury.localID })
                 }
                 .accessibilityIdentifier("profile.injury")
             }
@@ -83,7 +83,10 @@ struct ProfileView: View {
             } label: {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Gear")
+                        HStack(spacing: 6) {
+                            Text("Gear")
+                            NotSentIcon(state: gear.contains { $0.syncState != .synced } ? .pendingUpdate : .synced)
+                        }
                         Text(gearSummary).font(.caption).foregroundStyle(.secondary)
                     }
                 } icon: {
@@ -101,10 +104,6 @@ struct ProfileView: View {
         let inUse = gear.filter(\.active).count
         let shoes = gear.first { $0.kind == "shoe" && $0.isDefault }
         return (["\(inUse) in use"] + [shoes?.displayName].compactMap(\.self)).joined(separator: " · ")
-    }
-
-    private func latest(of injury: CachedInjury) -> CachedCheckIn? {
-        checkIns.filter { $0.injuryLocalID == injury.localID }.max(by: CheckInOrder.isOlder)
     }
 }
 

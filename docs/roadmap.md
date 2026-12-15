@@ -35,13 +35,12 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
-- [ ] **Send a sample run, workout or yoga notification** from Settings › Notifications, beside
-  the test one, to check the buttons (the shoes and presets, and the server's
-  `notification_actions` switch) without a new activity from Strava. The server's 0.49.0
-  ([terminator#61](https://github.com/jzucker2/terminator/pull/61)) has it:
-  `POST /devices/current/test-push` with `{"kind": "run" | "workout" | "yoga"}` sends the
-  newest activity of that sport's notifications, every button offered, titled "Sample: ", with
-  `sample: true` (which the app can ignore). `404` when there's no such activity: say so.
+- [ ] **A switch for each follow-up notification** in Settings › Notifications: a run's shoes,
+  a run's name, a workout's presets and yoga's name, each with when that kind was last sent to
+  you. Today there's only "New activities" (all or none) and "For every activity". Needs the
+  server first: a preference per kind on `PATCH /users/me/preferences`, and when each kind was
+  last sent ([terminator#64](https://github.com/jzucker2/terminator/issues/64)). `missing`, and
+  so Home's "what needs doing", stays as it is with a kind turned off.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -222,6 +221,15 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Sample notifications** (0.8.0): Settings › Notifications › Send a sample sends the
+  newest run's, workout's or yoga session's own notifications, every button offered, to try
+  them without a new activity (the server's 0.49.0). Its buttons change that activity; with no
+  such activity the server says so.
+- [x] **Waiting changes show on rows** (0.8.0): the not-sent mark is on every list's rows, not
+  only an item's page: injuries (one with a check-in waiting too), gear, Profile's Gear row,
+  check-ins, activities and measurements.
+- [x] **A check-in starts at the last pain** (0.8.0): the slider starts where the injury's last
+  scored check-in left it, or at 5, the middle, for its first.
 - [x] **Sent again safely** (0.7.0): new injuries and check-ins send their local id as
   `client_id`, and a login sends the install's (`identifierForVendor`), so a request whose answer
   was lost and is sent again finds what the first stored instead of adding a second injury,

@@ -1,4 +1,5 @@
 import SwiftUI
+import TerminatorKit
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
@@ -50,6 +51,22 @@ struct MainTabView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+    }
+}
+
+/// On a row whose change is still waiting to be sent (or to be refused): the same mark on every
+/// list, so what's waiting shows without opening it.
+struct NotSentIcon: View {
+    let state: SyncState
+
+    var body: some View {
+        if state != .synced {
+            Image(systemName: "icloud.and.arrow.up")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Not sent yet")
+                .accessibilityIdentifier("row.notSent")
+        }
     }
 }
 

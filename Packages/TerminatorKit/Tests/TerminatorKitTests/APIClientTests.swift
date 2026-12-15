@@ -30,6 +30,20 @@ struct APIClientTests {
         #expect(body.contains(#""client_id":"6F1C2B9E-0A4D-4E7B-8C3F-5D2A9B1E7C40""#))
     }
 
+    @Test func aSampleSaysWhichSportAndIsRefusedWithoutOne() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let body = API.testPush(sample: .run).body.flatMap { String(data: $0, encoding: .utf8) }
+        #expect(body == #"{"kind":"run"}"#)
+        #expect(API.testPush().body == nil)  // the plain test: no body
+        _ = try await api.send(API.testPush(sample: .yoga))
+        #expect(server.withState { $0.samplesSent } == ["yoga"])
+        server.withState { $0.activities.removeAll { $0.sportType == "Yoga" } }
+        await #expect(throws: APIError.http(status: 404, detail: "No yoga to send a sample of.")) {
+            try await api.send(API.testPush(sample: .yoga))
+        }
+    }
+
     @Test func wrongPasswordIsAnHTTPErrorWithTheServersMessage() async throws {
         await #expect(throws: APIError.unauthorized) {
             try await client.logIn(server: serverURL, email: "ada@example.com", password: "nope", device: device)

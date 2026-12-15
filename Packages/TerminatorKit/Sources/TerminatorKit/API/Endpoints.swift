@@ -99,8 +99,11 @@ public enum API {
         Endpoint(.delete, "devices/\(id.uuidString.lowercased())")
     }
 
-    public static func testPush() -> Endpoint<JobAccepted> {
-        Endpoint(.post, "devices/current/test-push")
+    /// A test notification, or with `sample` a sample of the newest activity of that sport's own
+    /// notifications, every button offered (the server's 0.49.0): `404` when there's none.
+    public static func testPush(sample: SampleKind? = nil) -> Endpoint<JobAccepted> {
+        guard let sample else { return Endpoint(.post, "devices/current/test-push") }
+        return Endpoint(.post, "devices/current/test-push", json: ["kind": sample.rawValue])
     }
 
     public static func activities(limit: Int, offset: Int) -> Endpoint<ActivityPage> {

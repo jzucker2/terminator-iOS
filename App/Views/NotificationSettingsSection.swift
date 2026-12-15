@@ -70,14 +70,26 @@ struct NotificationSettingsSection: View {
             }
         ))
         .disabled(profile?.notifyNewActivities != true)
-        Button("Send a test notification") {
-            Task {
-                do {
-                    let job = try await model.sendTestPush()
-                    message = "Test notification queued (\(job.status))."
-                } catch {
-                    message = error.localizedDescription
-                }
+        Button("Send a test notification") { send(nil) }
+        // A real activity's notifications, every button offered, to try them without a new one.
+        Menu("Send a sample") {
+            ForEach(SampleKind.allCases) { kind in
+                Button("Sample \(kind.rawValue)") { send(kind) }
+            }
+        }
+        .accessibilityIdentifier("settings.notifications.sample")
+    }
+
+    private func send(_ sample: SampleKind?) {
+        Task {
+            do {
+                let job = try await model.sendTestPush(sample: sample)
+                let what = sample.map { "Sample \($0.rawValue) notification" } ?? "Test notification"
+                message = job.alreadyQueued
+                    ? "A test or sample is already on its way: wait for it, then try again."
+                    : "\(what) queued: it should arrive in a moment."
+            } catch {
+                message = error.localizedDescription
             }
         }
     }
@@ -91,7 +103,8 @@ struct NotificationSettingsSection: View {
             "Notifications are off for Terminator in iOS Settings. Turn them on there to choose which ones you get."
         case .allowed, nil:
             "When a run, workout or yoga session arrives: pick its shoes or rename it from the notification. "
-                + "Off “For every activity”, only when something is missing. Needs the network."
+                + "Off “For every activity”, only when something is missing. A sample sends your newest one's "
+                + "notifications, every button offered: what you pick there changes that activity. Needs the network."
         }
     }
 

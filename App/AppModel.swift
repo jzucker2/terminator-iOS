@@ -423,8 +423,9 @@ final class AppModel {
         try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
     }
 
-    func sendTestPush() async throws -> JobAccepted {
-        try await api.send(API.testPush())
+    /// A test notification, or a sample of the newest run's, workout's or yoga session's.
+    func sendTestPush(sample: SampleKind? = nil) async throws -> JobAccepted {
+        try await api.send(API.testPush(sample: sample))
     }
 
     // MARK: Push

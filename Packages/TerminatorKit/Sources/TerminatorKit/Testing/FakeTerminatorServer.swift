@@ -21,6 +21,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         )
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
+        /// The samples asked for (`run`, `workout`, `yoga`), in order.
+        public var samplesSent: [String] = []
         /// Each install's device, by the `client_id` its login sent.
         public var deviceClientIDs: [String: UUID] = [:]
         public var gear: [GearDTO] = []
@@ -208,6 +210,14 @@ public final class FakeTerminatorServer: HTTPTransport {
             let id = last
             state.devices.removeAll { $0.id.uuidString.lowercased() == id }
             return (204, nil)
+        case ("POST", "devices/current/test-push") where body != nil:
+            // A sample: of the newest activity of its sport, or 404 without one.
+            let kind = try decoder.decode([String: String].self, from: body ?? Data())["kind"].flatMap(SampleKind.init)
+            guard let kind, state.activities.contains(where: { kind.sportTypes.contains($0.sportType ?? "") }) else {
+                return (404, try encoder.encode(["detail": "No \(kind?.rawValue ?? "activity") to send a sample of."]))
+            }
+            state.samplesSent.append(kind.rawValue)
+            return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
         case ("POST", "devices/current/test-push"):
             return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
         case ("GET", "activities"):
