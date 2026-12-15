@@ -149,6 +149,14 @@ logs directly from the Collector.
   version, licence, and the docs site once it exists.
 - [ ] **Rewrite the README** once the docs site is up: a short page that says what the app is,
   shows it, and links to the site for the rest.
+- [ ] **A dev and a prod app, side by side**: two builds with different bundle ids, names and
+  icons (a "Dev" badge), so a development build can live on the same phone as the one used
+  every day, each with its own login, cache and keychain. How is to be worked out then: a
+  build configuration per app (Debug and Release, each with its own id suffix), or separate
+  targets or schemes. Everything keyed to the bundle id needs both: the extension's id, the
+  app group and keychain group, the URL scheme for pairing, the background task id, and APNs,
+  since a push's topic is the bundle id (the server's `APNS_TOPIC` names one app, so it may
+  need to know which app a device registered from, or a sandbox and production split).
 
 ### Smaller follow-ups
 
