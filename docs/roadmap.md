@@ -55,6 +55,16 @@ priority; **Done** is newest release first, each with the release it shipped in.
   stopping observers (behind the protocol in "Test `HealthSyncService`"), and the section's
   three states. Health doesn't say whether reading was refused (only writing), so "refused"
   may have to mean "asked, and nothing comes back".
+- [ ] **Backfill Health history**: send older data on request, in steps of 6 months, 1 year,
+  2 years or everything, from Settings › Health. Measurements already go back to the start
+  (their first anchored query has no anchor); daily totals go back only seven days, so a
+  backfill is mostly theirs, and each new kind's (sleep, heart rate) once the app sends more.
+  Sent oldest first in the server's batches (at most 1000 entries an upload, about 200 days of
+  every daily kind), with progress shown, resumable after being stopped or going offline, and
+  safe to run again (the server replaces a day's totals). Rate-limited on both sides: a pause
+  between batches here, honouring 429 and `Retry-After`, and run while charging or in a
+  `BGProcessingTask` for "everything". To decide with the server: whether it wants its own
+  limit for backfills, and whether to send the range first so it can say how much it'll take.
 - [ ] **Investigate background uploads**: whether Health's background delivery (hourly at best,
   per kind) is enough, or a `BGProcessingTask` should also upload when charging, catch up after
   a missed wake, and send large first uploads in pieces. Measure how often iOS really wakes the
