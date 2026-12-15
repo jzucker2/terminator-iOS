@@ -173,7 +173,8 @@ logs directly from the Collector.
 - [x] **What needs doing, per activity, on Home** (0.6.0): each activity from the last week
   that's missing something, as the server says (`missing`, its 0.47.0: a run's shoes and
   name, a workout's preset, yoga's name), with what it needs. Tapping one opens what fixes it
-  (Edit for shoes, Rename for the rest), and a change made here clears it at once. The Rename
+  (Edit for shoes, Rename for the rest). A rename made here clears it at once; shoes clear with
+  the server's answer, since the default ones still count as missing. The Rename
   sheet offers the user's presets for that sport (`GET /users/me/name-presets`), and a name
   typed that's a preset is sent as one. The detail view says what's missing too.
 - [x] **View on Strava** (0.6.0): on each activity's detail view, in Strava's words and orange,

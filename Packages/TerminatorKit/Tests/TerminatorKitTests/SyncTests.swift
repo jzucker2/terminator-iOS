@@ -382,14 +382,19 @@ struct SyncTests {
         #expect(try cached("Tempo Tuesday")?.missing == [.shoes])
         #expect(try cached("Leg Day")?.missing.isEmpty == true)  // named like a preset
 
+        // Shoes are the server's to judge (the default ones still count as missing), so an edit
+        // waiting offline doesn't clear them; the server's answer does.
         let tempo = try #require(try cached("Tempo Tuesday")?.remoteID)
         server.isOffline = true
-        try await engine.editActivity(tempo, ActivityEdit(gearID: "g1002"))
-        #expect(try cached("Tempo Tuesday")?.missing.isEmpty == true)  // at once, offline
-
+        try await engine.editActivity(tempo, ActivityEdit(gearID: "g1001"))  // the default shoes
+        #expect(try cached("Tempo Tuesday")?.missing == [.shoes])
         server.isOffline = false
         await engine.sync()
-        #expect(try cached("Tempo Tuesday")?.missing.isEmpty == true)  // and as the server says
+        #expect(try cached("Tempo Tuesday")?.missing == [.shoes])  // still, as the server says
+
+        try await engine.editActivity(tempo, ActivityEdit(gearID: "g1002"))
+        await engine.sync()
+        #expect(try cached("Tempo Tuesday")?.missing.isEmpty == true)
     }
 
     @Test func aRenameQueuedBeforePresetsExistedStillDecodes() throws {

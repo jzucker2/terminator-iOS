@@ -29,8 +29,10 @@ struct NeedsDoingTests {
         cached.applyRename("Leg Day", preset: true)
         #expect(cached.missing == [.shoes])
         #expect(cached.presetName == "Leg Day")
+        // Shoes are the server's to judge: the default ones still count as missing.
         cached.apply(ActivityEdit(gearID: "g1002"))
-        #expect(cached.missing.isEmpty)
+        #expect(cached.missing == [.shoes])
+        cached.missing = []
         #expect(cached.missingRaw == nil)
     }
 

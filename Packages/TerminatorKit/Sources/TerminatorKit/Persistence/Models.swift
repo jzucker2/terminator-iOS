@@ -101,10 +101,9 @@ public final class CachedActivity {
     /// Shows an edit before the server has it.
     func apply(_ edit: ActivityEdit) {
         if let sport = edit.sportType { sportType = sport }
-        if let gear = edit.gearID {
-            gearID = gear
-            missing.removeAll { $0 == .shoes }  // picked: the server only asks for the default ones
-        }
+        // Shoes picked don't clear `shoes` here: the default ones still count as missing, and
+        // only the server knows which those are. Its answer to the edit says.
+        if let gear = edit.gearID { gearID = gear }
         if edit.removeGear { gearID = nil }
         if let text = edit.description { activityDescription = text }
         if let commute = edit.commute { self.commute = commute }
