@@ -37,9 +37,11 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 - [ ] **Send a sample run, workout or yoga notification** from Settings › Notifications, beside
   the test one, to check the buttons (the shoes and presets, and the server's
-  `notification_actions` switch) without a new activity from Strava. Needs the server to send
-  one built from the newest real activity of that sport
-  ([terminator#58](https://github.com/jzucker2/terminator/issues/58)).
+  `notification_actions` switch) without a new activity from Strava. The server's 0.49.0
+  ([terminator#61](https://github.com/jzucker2/terminator/pull/61), not merged yet) adds it:
+  `POST /devices/current/test-push` with `{"kind": "run" | "workout" | "yoga"}` sends the
+  newest activity of that sport's notifications, every button offered, titled "Sample: ", with
+  `sample: true` (which the app can ignore). `404` when there's no such activity: say so.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -118,6 +120,12 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Profile, settings and accounts
 
+- [ ] **Send an install id when logging in** once the server's 0.49.0 merges
+  ([terminator#61](https://github.com/jzucker2/terminator/pull/61)): `client_id` in the device
+  of `POST /auth/device-login` and `/auth/device-pair`, so a login retried after a lost answer
+  gets the same device back rather than a second one in Settings › Devices. One id per install,
+  kept in the keychain (or app storage, if a reinstall should count as a new device: to
+  decide).
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
@@ -201,10 +209,13 @@ logs directly from the Collector.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
-- [ ] **A client id for injuries and check-ins** on the server (as measurements have, its
-  0.41.0; [terminator#60](https://github.com/jzucker2/terminator/issues/60)), so an add sent again after a lost answer isn't stored twice. Until then the app
-  looks for an identical one it doesn't know before adding (one more request each), which
-  would also take one made identically on the web since the last pull.
+- [ ] **Send a client id with each new injury and check-in** once the server's 0.49.0 merges
+  ([terminator#61](https://github.com/jzucker2/terminator/pull/61), for
+  [terminator#60](https://github.com/jzucker2/terminator/issues/60)): `client_id` on
+  `POST /injuries` and `POST /injuries/{id}/check-ins`, answered `200` with the stored one when
+  it's been sent before, `201` otherwise. Send each row's local id, then drop the lookup the
+  engine does before an add today (one more request each, which would also take one made
+  identically on the web since the last pull), and its tests.
 - [ ] **Each injury's check-ins in `GET /injuries`** (an `include` the server would add): today a
   pull fetches the check-ins of each current injury, and of any whose latest changed, one
   request each. Few people have many injuries, but it's a request per current one each sync.
