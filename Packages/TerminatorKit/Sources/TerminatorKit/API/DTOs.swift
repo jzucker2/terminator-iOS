@@ -60,6 +60,12 @@ struct DeviceLoginRequest: Encodable, Sendable {
     var device: DeviceInfo
 }
 
+/// `POST /auth/device-pair`: a QR code's pairing code, with this phone.
+struct DevicePairRequest: Codable, Sendable {
+    var code: String
+    var device: DeviceInfo
+}
+
 struct RefreshRequest: Encodable, Sendable {
     var refreshToken: String
 
@@ -220,6 +226,11 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     public var elevationGainMeters: Double?
     public var averageHeartrate: Double?
     public var gearID: String?
+    /// Only known once the server has fetched the activity's full details; `nil` until then,
+    /// even when Strava has one.
+    public var description: String?
+    public var commute: Bool?
+    public var trainer: Bool?
     public var attribution: String?
     public var genericName: Bool?
 
@@ -229,7 +240,7 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, attribution
+        case id, name, attribution, description, commute, trainer
         case stravaID = "strava_id"
         case localName = "local_name"
         case presetName = "preset_name"
@@ -263,6 +274,50 @@ public struct ActivityRename: Codable, Sendable, Equatable {
         self.name = name
         self.strava = strava
         self.preset = preset
+    }
+}
+
+// MARK: - Gear
+
+/// A bike or pair of shoes from `GET /gear`, most recently used first.
+public struct GearDTO: Codable, Sendable, Equatable, Identifiable {
+    /// Strava's id: `g…` for shoes, `b…` for bikes.
+    public var id: String
+    /// `shoe`, `bike` or `other`.
+    public var kind: String
+    public var name: String?
+    public var brandName: String?
+    public var modelName: String?
+    public var active: Bool
+    /// The default of its kind.
+    public var isDefault: Bool
+
+    public init(
+        id: String, kind: String, name: String?, brandName: String? = nil, modelName: String? = nil,
+        active: Bool = true, isDefault: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.brandName = brandName
+        self.modelName = modelName
+        self.active = active
+        self.isDefault = isDefault
+    }
+
+    /// Its name, or its brand and model when it has none.
+    public var displayName: String {
+        if let name, !name.isEmpty { return name }
+        let made = [brandName, modelName].compactMap(\.self).joined(separator: " ")
+        return made.isEmpty ? id : made
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, name, active
+        case id = "strava_id"
+        case brandName = "brand_name"
+        case modelName = "model_name"
+        case isDefault = "default"
     }
 }
 

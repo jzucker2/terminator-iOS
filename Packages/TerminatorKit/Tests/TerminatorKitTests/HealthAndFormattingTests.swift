@@ -38,25 +38,36 @@ struct HealthAndFormattingTests {
         #expect(HealthUploadBatcher.batches(HealthUpload()).isEmpty)
     }
 
-    @Test func readsTheRunPushPayload() throws {
+    @Test func readsARunsShoesPayload() throws {
         let userInfo: [AnyHashable: Any] = [
-            "aps": ["category": "terminator.run"],
+            "aps": ["category": "terminator.run.shoes"],
             "terminator": [
-                "v": 1, "event": "activity.created", "activity_id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f",
+                "v": 2, "event": "activity.created", "activity_id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f",
                 "sport_type": "Run", "missing": ["shoes", "name"], "rename_on_strava": true,
-                "shoes": [["id": "g1", "name": "Pegasus 41", "current": true]], "rename": true, "future_key": 3
+                "shoes": [["id": "g1", "name": "Daily trainers", "current": true]], "future_key": 3
             ]
         ]
         let payload = try #require(PushPayload.from(userInfo: userInfo))
         #expect(payload.activityID?.uuidString.lowercased() == "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f")
-        #expect(payload.shoes.first?.name == "Pegasus 41")
-        #expect(payload.renameOnStrava)
-        #expect(payload.presets.isEmpty)
+        #expect(payload.shoes.first?.name == "Daily trainers")
+        #expect(payload.missing == ["shoes", "name"])  // all that's missing, not only the shoes
+        #expect(!payload.rename)  // the name comes in the run's other notification
+        #expect(payload.choices.map(\.identifier) == ["shoes:g1"])
     }
 
-    @Test func ignoresPayloadsFromANewerVersion() {
-        #expect(PushPayload.from(userInfo: ["terminator": ["v": 2]]) == nil)
+    @Test func readsOnlyVersion2Payloads() {
+        #expect(PushPayload.from(userInfo: ["terminator": ["v": 1]]) == nil)  // before the run's split
+        #expect(PushPayload.from(userInfo: ["terminator": ["v": 3]]) == nil)
+        #expect(PushPayload.from(userInfo: ["terminator": ["v": 2]]) != nil)
         #expect(PushPayload.from(userInfo: [:]) == nil)
+    }
+
+    @Test func namesAnActivitysDeliveredNotificationsAsTheServerDoes() throws {
+        let id = try #require(UUID(uuidString: "6F0C1D2E-8A4B-4C3D-9E5F-1A2B3C4D5E6F"))
+        #expect(DeliveredNotification.shoes(id) == ["6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f:shoes"])
+        #expect(DeliveredNotification.naming(id) == [
+            "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f:rename", "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f"
+        ])
     }
 
     @Test func formatsPushTokensAsHex() {
@@ -95,5 +106,41 @@ struct AppSettingsTests {
         #expect(!FeatureFlag.verboseLogging.isEnabled(in: defaults))
         FeatureFlag.healthSync.set(false, in: defaults)
         #expect(!FeatureFlag.healthSync.isEnabled(in: defaults))
+    }
+
+    // MARK: Notification buttons
+
+    private func payload(_ fields: [String: Any]) throws -> PushPayload {
+        try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "activity_id": UUID().uuidString].merging(fields) { $1 }]))
+    }
+
+    @Test func aRunOffersItsShoesThenRenaming() throws {
+        let run = try payload([
+            "shoes": [["id": "g1", "name": "Daily trainers", "current": true], ["id": "g2", "name": "Race flats", "current": false]],
+            "rename": true
+        ])
+        #expect(run.choices == [
+            NotificationChoice(identifier: "shoes:g1", title: "Daily trainers ✓", takesText: false),
+            NotificationChoice(identifier: "shoes:g2", title: "Race flats", takesText: false),
+            NotificationChoice(identifier: "rename", title: "Rename", takesText: true)
+        ])
+    }
+
+    @Test func aWorkoutOffersItsPresets() throws {
+        let workout = try payload(["presets": ["Leg day", "Upper body"]])
+        #expect(workout.choices.map(\.identifier) == ["preset:0", "preset:1"])
+        #expect(workout.choices.map(\.title) == ["Leg day", "Upper body"])
+        #expect(try payload([:]).choices.isEmpty)
+    }
+
+    @Test func readsTheButtonTapped() throws {
+        let workout = try payload(["presets": ["Leg day"]])
+        #expect(PushAction(identifier: "shoes:g2", text: nil, payload: workout) == .shoes(gearID: "g2"))
+        #expect(PushAction(identifier: "preset:0", text: nil, payload: workout) == .preset("Leg day"))
+        #expect(PushAction(identifier: "rename", text: "  Hills ", payload: workout) == .rename("Hills"))
+        // A preset the payload doesn't have, or the notification itself: just open the activity.
+        #expect(PushAction(identifier: "preset:3", text: nil, payload: workout) == .open)
+        let tapped = "com.apple.UNNotificationDefaultActionIdentifier"
+        #expect(PushAction(identifier: tapped, text: nil, payload: workout) == .open)
     }
 }

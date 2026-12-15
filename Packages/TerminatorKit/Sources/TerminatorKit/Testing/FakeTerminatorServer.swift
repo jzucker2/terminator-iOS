@@ -7,11 +7,18 @@ import Synchronization
 public final class FakeTerminatorServer: HTTPTransport {
     public struct State: Sendable {
         public var password = "password"
+        /// Pairing codes shown on the server's Settings › Logins, normalized. Each works once.
+        public var pairingCodes: Set<String> = [FakeTerminatorServer.samplePairingCode]
         public var user: UserDTO
         public var activities: [ActivityDTO]
         public var measurements: [MeasurementDTO]
         public var days: [DayDTO]
         public var devices: [DeviceDTO] = []
+        public var gear: [GearDTO] = []
+        /// The user's name presets: a rename with `preset: true` must be one of them.
+        public var presets: [String] = ["Leg day", "Upper body", "Full body"]
+        /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
+        public var allowsGearRemoval = false
         public var validAccessToken: String?
         public var validRefreshToken: String?
         public var isOffline = false
@@ -19,7 +26,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var forcedStatus: Int?
         /// Answer requests starting with one of these (`"POST activities"`) with its status.
         public var failingRoutes: [String: Int] = [:]
-        /// Wait this long before answering each request (for testing work that's under way).
+        /// Wait this long before answering each request (to slow work down; to act while a request
+        /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
         public var serverVersion = "0.41.0"
@@ -33,6 +41,8 @@ public final class FakeTerminatorServer: HTTPTransport {
     }
 
     private let state: Mutex<State>
+    /// Holds requests until a test releases them, to act while one is under way.
+    public let gate = RequestGate()
     private let encoder = JSONCoding.makeEncoder()
     private let decoder = JSONCoding.makeDecoder()
 
@@ -70,6 +80,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             return state.responseDelay
         }
         defer { withState { $0.inFlight -= 1 } }
+        try await gate.pass("\(method) \(path)")
         if let delay {
             try await Task.sleep(for: delay)
         }
@@ -109,6 +120,21 @@ public final class FakeTerminatorServer: HTTPTransport {
             let device = DeviceDTO(
                 id: UUID(), name: login.device.name, platform: "ios", appVersion: login.device.appVersion,
                 hasPushToken: login.device.pushToken != nil, pushSandbox: login.device.pushSandbox,
+                createdAt: .now, lastSeenAt: .now, current: true
+            )
+            state.devices.append(device)
+            return (201, try encoder.encode(DeviceTokens(
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+            )))
+        case ("POST", "auth/device-pair"):
+            let pair = try decoder.decode(DevicePairRequest.self, from: body ?? Data())
+            guard let code = PairingLink.normalizedCode(pair.code), state.pairingCodes.remove(code) != nil else {
+                return (401, try encoder.encode(["detail": "That code is wrong, used or expired"]))
+            }
+            let tokens = issueTokens(&state)
+            let device = DeviceDTO(
+                id: UUID(), name: pair.device.name, platform: "ios", appVersion: pair.device.appVersion,
+                hasPushToken: pair.device.pushToken != nil, pushSandbox: pair.device.pushSandbox,
                 createdAt: .now, lastSeenAt: .now, current: true
             )
             state.devices.append(device)
@@ -190,6 +216,10 @@ public final class FakeTerminatorServer: HTTPTransport {
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
                 return (404, try encoder.encode(["detail": "Activity not found"]))
             }
+            if rename.preset, !state.presets.contains(rename.name) {
+                return (422, try encoder.encode(["detail": "That isn't one of your name presets."]))
+            }
+            state.activities[index].presetName = rename.preset ? rename.name : nil
             if rename.strava {
                 state.activities[index].name = rename.name
                 state.activities[index].localName = nil
@@ -198,6 +228,31 @@ public final class FakeTerminatorServer: HTTPTransport {
             }
             state.activities[index].genericName = false
             return (200, try encoder.encode(state.activities[index]))
+        case ("PATCH", _) where parts.count == 2 && parts[0] == "activities":
+            let id = parts[1]
+            guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
+                return (404, try encoder.encode(["detail": "Activity not found"]))
+            }
+            let sent = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
+            if sent.keys.contains("gear_id"), sent["gear_id"] is NSNull || sent["remove_gear"] as? Bool == true {
+                return (422, try encoder.encode(["detail": "To remove the gear send remove_gear: true (without gear_id)."]))
+            }
+            let edit = try decoder.decode(ActivityEdit.self, from: body ?? Data())
+            if let problem = Self.problem(with: edit, state: state) {
+                return problem.status == 403 ? (403, try encoder.encode(["detail": problem.detail]))
+                    : (422, try encoder.encode(["detail": problem.detail]))
+            }
+            var activity = state.activities[index]
+            if let sport = edit.sportType { activity.sportType = sport }
+            if let gear = edit.gearID { activity.gearID = gear }
+            if edit.removeGear { activity.gearID = nil }
+            if let text = edit.description { activity.description = text }
+            if let commute = edit.commute { activity.commute = commute }
+            if let trainer = edit.trainer { activity.trainer = trainer }
+            state.activities[index] = activity
+            return (200, try encoder.encode(activity))
+        case ("GET", "gear"):
+            return (200, try encoder.encode(state.gear))
         case ("GET", "apple-health/measurements"):
             return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
         case ("POST", "apple-health/measurements"):
@@ -236,6 +291,21 @@ public final class FakeTerminatorServer: HTTPTransport {
         }
     }
 
+    /// Why the server would refuse an edit, with its status, as `check_changes` says it.
+    private static func problem(with edit: ActivityEdit, state: State) -> (status: Int, detail: String)? {
+        if edit.isEmpty { return (422, "Nothing to change.") }
+        if edit.removeGear, !state.allowsGearRemoval {
+            return (403, "Removing gear is turned off. Allow it in Settings, under Strava edits, first.")
+        }
+        if let sport = edit.sportType, !SportType.all.contains(sport) {
+            return (422, "That isn't one of Strava's sport types.")
+        }
+        if let gear = edit.gearID, !state.gear.contains(where: { $0.id == gear }) {
+            return (422, "That isn't one of your shoes or bikes.")
+        }
+        return nil
+    }
+
     private func issueTokens(_ state: inout State) -> (access: String, refresh: String) {
         state.tokenCounter += 1
         let tokens = (access: "access-\(state.tokenCounter)", refresh: "refresh-\(state.tokenCounter)")
@@ -254,6 +324,9 @@ public final class FakeTerminatorServer: HTTPTransport {
 // MARK: - Sample data
 
 public extension FakeTerminatorServer {
+    /// The code the sample server shows for logging in with a QR code.
+    static let samplePairingCode = "K7Q2-M9XD-4TPA"
+
     static let sampleUserID = UUID(uuidString: "11111111-1111-1111-1111-111111111111") ?? UUID()
 
     /// A user with a few activities, measurements and days, dated relative to `now`.
@@ -290,7 +363,15 @@ public extension FakeTerminatorServer {
             id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
             timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
         )
-        return State(user: user, activities: activities, measurements: measurements, days: days)
+        let gear = [
+            GearDTO(id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true),
+            GearDTO(id: "g1002", kind: "shoe", name: "Race flats"),
+            GearDTO(id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster")
+        ]
+        var state = State(user: user, activities: activities, measurements: measurements, days: days)
+        state.gear = gear
+        state.activities[0].gearID = "g1001"
+        return state
     }
 }
 
@@ -302,7 +383,8 @@ extension ActivityDTO {
             id: UUID(), stravaID: Int64.random(in: 1_000_000...9_999_999), name: name, localName: nil,
             presetName: nil, sportType: sport, startDate: start, distanceMeters: meters,
             movingTimeSeconds: seconds, elapsedTimeSeconds: seconds + 60, elevationGainMeters: meters / 100,
-            averageHeartrate: 148, gearID: nil, attribution: nil, genericName: generic
+            averageHeartrate: 148, gearID: nil, description: nil, commute: false, trainer: false, attribution: nil,
+            genericName: generic
         )
     }
 }

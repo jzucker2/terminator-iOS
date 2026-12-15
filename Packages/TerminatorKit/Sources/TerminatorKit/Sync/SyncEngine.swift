@@ -54,8 +54,13 @@ public actor SyncEngine {
 
     // MARK: Changes from the app (cache first, then the server)
 
-    public func renameActivity(_ id: UUID, to name: String, onStrava: Bool) async throws {
-        try await store.renameActivity(id, to: name, onStrava: onStrava)
+    public func renameActivity(_ id: UUID, to name: String, onStrava: Bool, preset: Bool = false) async throws {
+        try await store.renameActivity(id, to: name, onStrava: onStrava, preset: preset)
+        kick()
+    }
+
+    public func editActivity(_ id: UUID, _ edit: ActivityEdit) async throws {
+        try await store.editActivity(id, edit)
         kick()
     }
 
@@ -171,9 +176,23 @@ public actor SyncEngine {
     ///   bad change can't hold up the rest forever.
     /// - Refused for good (a 422): the change is undone and reported, and the rest are sent.
     private func pushPending() async throws -> (sent: Int, error: APIError?) {
+        do {
+            let result = try await sendQueued()
+            await store.endSending()
+            return result
+        } catch {
+            await store.endSending()
+            throw error
+        }
+    }
+
+    /// Each operation is marked as being sent (``SyncStore/beginSending(_:)``) until the next one
+    /// is, or the push ends.
+    private func sendQueued() async throws -> (sent: Int, error: APIError?) {
         var sent = 0
         for queued in try await store.pendingOperations() {
             try Task.checkCancellation()
+            guard try await store.beginSending(queued.id) else { continue }
             do {
                 let outcome = try await send(queued.operation)
                 try await store.complete(queued.id, outcome: outcome)
@@ -200,9 +219,12 @@ public actor SyncEngine {
 
     private func send(_ operation: OutboxOperation) async throws -> OperationOutcome {
         switch operation {
-        case let .renameActivity(id, name, onStrava):
-            let dto = try await api.send(API.renameActivity(id, ActivityRename(name: name, strava: onStrava)))
+        case let .renameActivity(id, name, onStrava, preset):
+            let rename = ActivityRename(name: name, strava: onStrava, preset: preset ?? false)
+            let dto = try await api.send(API.renameActivity(id, rename))
             return .renamed(dto)
+        case let .editActivity(id, edit):
+            return .edited(try await api.send(API.editActivity(id, edit)))
         case let .deleteMeasurement(localID, remoteID):
             do {
                 _ = try await api.send(API.deleteMeasurement(remoteID))

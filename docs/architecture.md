@@ -72,11 +72,17 @@ network the app opens and shows what it had. Each cached row has a `syncState`: 
 `pendingCreate`, `pendingUpdate` or `pendingDelete`. Rows that aren't `synced` show a small
 "not sent yet" mark, and a banner under the list counts the changes waiting.
 
+The schema is versioned (`Persistence/Schema.swift`). The cache could be rebuilt from the
+server, but its queued changes couldn't, so a change to a stored property gets a new schema
+and a migration stage rather than a wipe. A model that changed keeps its old shape, frozen,
+in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
+and trainer); the rest are shared. `SyncTests` migrates a V1 store on disk.
+
 ### The outbox
 
 A change made in the app is two writes in one save, on `SyncStore`:
 
-1. the cached row changes at once (renamed, or marked `pendingDelete`), and
+1. the cached row changes at once (renamed, edited, or marked `pendingDelete`), and
 2. a `PendingOperation` is queued, holding the request to make (`OutboxOperation`, as JSON).
 
 `SyncEngine` sends queued operations **oldest first**, and stops at the first one that fails
@@ -96,14 +102,23 @@ and ten callers at once (each Health observer firing, say) cost two syncs, not t
 - in a background refresh (`BGAppRefreshTask`, about hourly as iOS allows),
 - after a Health upload, and from a notification's Rename action.
 
-A rename is queued even for an activity that isn't cached yet: a notification's Rename action
-usually arrives before the app has pulled the new activity. The pull that brings it shows the
-queued name. And when a rename's answer arrives after a newer rename was queued, the newer
-name stays on show until it's sent too.
+A rename or edit is queued even for an activity that isn't cached yet: a notification's
+Rename action usually arrives before the app has pulled the new activity. The pull that
+brings it shows the queued changes. And when an activity's answer arrives (a rename's or an
+edit's), whatever is still queued for it (a newer rename, an edit) is shown again on top of
+it, and the row stays `pendingUpdate` until that's sent too.
 
 Operations on the same thing are merged: each has an `entityKey`
-(`activity:<id>:rename`, `measurement:<id>`), and a new one replaces any queued for that key,
-so two renames made offline send only the last.
+(`activity:<id>:rename`, `activity:<id>:edit`, `measurement:<id>`), and a new one replaces
+any queued for that key, so two renames made offline send only the last. Edits are the
+exception: each changes only some fields (sport type, gear, description, commute, trainer),
+so a new one is merged into the one queued (`ActivityEdit.merged(with:)`), and changing the
+sport and then the gear offline sends both in one `PATCH`.
+
+The operation being sent is never replaced or merged into (`SyncStore.beginSending` marks it):
+a change made meanwhile is queued beside it, so its answer, or its refusal, still finds it, and
+a refusal doesn't take the newer change with it. An operation replaced after the engine read
+the queue but before its turn is skipped.
 
 ### Deletes
 
@@ -120,13 +135,17 @@ so two renames made offline send only the last.
 
 A pull fetches the profile, the newest activities (pages of 200, up to 600), measurements
 (500) and daily totals (366 days), and applies each with `SyncStore.apply…`. A row with a
-change queued keeps it: the pull doesn't overwrite it until the change is sent.
+change queued keeps it until the change is sent. Activities do it by taking the server's values
+and then showing every change still queued for them on top (`SyncStore.show`): so when one of
+two queued changes is refused, the next pull puts the server's value back for it while the
+other stays on show.
 
 ### When the server refuses a change
 
 A `4xx` other than `401`, `408` or `429` won't work on a retry (a `422`, or a `403` for a rename
-on Strava without write permission). The operation is dropped, its change is undone here (the
-rename is reverted by the next pull, a deleted measurement comes back), and a
+or edit on Strava without write permission, or for removing gear while the server doesn't allow
+it). The operation is dropped, its change is undone here (a rename or edit is reverted by the
+next pull, a deleted measurement comes back), and a
 `SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
 time the app is opened, not as a notification.
 
@@ -137,6 +156,17 @@ phone and returns tokens tied to it, plus its push token if it has one. Access t
 minutes and refresh tokens 14 days; `APIClient` refreshes as needed. If the refresh is refused
 (the device was removed, "log out everywhere", a password change), the login is cleared and the
 app returns to the login screen saying why.
+
+Or it logs in with a **QR code** from the server's Settings › Logins, following the server's
+[Logging in with a QR code](https://jzucker2.github.io/terminator/accounts/#logging-in-with-a-qr-code).
+The code holds a link, `terminator://pair?v=1&server=…&code=…`, which the app reads with
+`PairingLink` (refusing a link version it doesn't know, asking for an update). It gets there
+three ways: the Camera app opens the link in the app (it registers the `terminator` scheme; see
+`AppModel.open`), the login screen's scanner (VisionKit's `DataScannerViewController`), or the
+code typed in beside the server's address. The app sends the code with its device to
+`POST /auth/device-pair` and gets the same device tokens as a password login. A code works once,
+for 5 minutes. Opened while logged in, a link changes nothing: the app says to log out first.
+The phone never holds an API key: the server keeps those for machines.
 
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
@@ -162,19 +192,43 @@ Observer queries with background delivery (hourly) wake the app when Health gets
 
 ## Push notifications
 
-At launch the app registers its categories (`terminator.run`, `.workout`, `.yoga`, `.test`)
-and, if notifications are allowed, registers with APNs. The token goes to the server with the
+The server's [push notifications](https://jzucker2.github.io/terminator/push-notifications/)
+page is the contract; the app reads payload version 2 only (`PushPayload.supportedVersion`), and
+ignores any other. At launch the app registers its categories (`terminator.run.shoes`,
+`.run.rename`, `.workout`, `.yoga`, `.test`) and, if notifications are allowed, registers with
+APNs. The token goes to the server with the
 login, and again with `PATCH /devices/current` whenever iOS hands one out, with
 `push_sandbox: true` in Debug builds.
 
-Runs and yoga get a **Rename** text action. It renames through the outbox and syncs at once,
-without opening the app. Tapping a notification opens its activity. Picking shoes or a
-preset needs a Notification Content Extension (see [the roadmap](roadmap.md)).
+A run gets two notifications, its shoes (`terminator.run.shoes`) and its name
+(`terminator.run.rename`), because iOS shows one kind of action well on a notification: a text
+field would swallow the list of shoes. A run's name notification and yoga's have one Rename
+text action, the same every time, registered with their categories. The other buttons differ
+for each notification (a run's shoes, a workout's name presets), so the **Notification Content
+Extension** (`NotificationContent/`, for `terminator.run.shoes` and `terminator.workout`)
+builds them from the payload (`PushPayload.choices`) and sets them on
+`extensionContext.notificationActions`. The identifiers are the server's: `shoes:<id>`,
+`preset:<index>` and `rename`. While the "Notification actions" switch is off, the app
+also registers a `terminator.actions-off` category, which the server never sends: the extension
+can't read the app's settings, so it looks for that category and then adds no buttons.
+
+The extension only shows buttons. A tap wakes the app in the background (no `.foreground`
+option), and `AppModel.handleNotification` reads it (`PushAction`): shoes become an edit
+(`gear_id`), a preset a rename with `preset: true`, typed text a rename. Each goes through the
+outbox and syncs at once, without opening the app; a refused one shows in Settings › Sync on
+the next launch. So the extension never calls the server and needs no login: no app group and
+no shared keychain. Tapping the notification itself opens its activity.
+
+Acting on one of a run's two leaves the other, which still asks for its part. When a name or
+shoes are given some other way (in the app, or from the other notification), `AppModel` removes
+the delivered notification that asked for them, by the collapse id the server gives it
+(`DeliveredNotification`): `<activity id>:rename` or `:shoes` for a run's, the activity's id
+for a workout's or yoga's.
 
 To try a notification in the simulator without a server:
 
 ```bash
-xcrun simctl push booted docs/samples/run.apns
+xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, workout.apns
 ```
 
 ## Testing without a server

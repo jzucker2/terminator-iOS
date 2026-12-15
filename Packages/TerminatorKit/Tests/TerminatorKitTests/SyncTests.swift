@@ -17,7 +17,7 @@ struct SyncTests {
         api = APIClient(transport: server, credentials: credentials)
     }
 
-    private func makeEngine() async throws -> SyncEngine {
+    func makeEngine() async throws -> SyncEngine {
         try await api.logIn(
             server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
             device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
@@ -26,7 +26,7 @@ struct SyncTests {
     }
 
     /// Reads with a fresh context, as the UI's main context would see it after a merge.
-    private func fetch<Model: PersistentModel>(_ type: Model.Type) throws -> [Model] {
+    func fetch<Model: PersistentModel>(_ type: Model.Type) throws -> [Model] {
         try ModelContext(container).fetch(FetchDescriptor<Model>())
     }
 
@@ -278,15 +278,65 @@ struct SyncTests {
 
     @Test func cancellingASyncStopsItWritingAfterAWipe() async throws {
         let engine = try await makeEngine()
-        server.withState { $0.responseDelay = .milliseconds(100) }
+        server.gate.hold("GET ")
         let syncing = Task { await engine.sync() }
-        try await Task.sleep(for: .milliseconds(150))  // the pull is under way
+        await server.gate.arrival(of: "GET ")  // the pull is under way
         await engine.cancelSyncs()
         try await engine.store.wipe()
+        server.gate.release("GET ")
         let report = await syncing.value
         #expect(report.outcome == .cancelled)
         try await Task.sleep(for: .milliseconds(400))
         #expect(try fetch(CachedActivity.self).isEmpty)
         #expect(try fetch(CachedProfile.self).isEmpty)
+    }
+
+    // MARK: Migrations
+
+    @Test func aVersion1StoreOnDiskMigratesAndKeepsItsQueuedChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Terminator.store")
+        let id = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV1.self)
+            let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let context = ModelContext(old)
+            context.insert(SchemaV1.CachedActivity(
+                remoteID: id, stravaID: 42, displayName: "Morning Run", startDate: .now, gearID: "g1001"
+            ))
+            context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
+            try context.save()
+        }
+
+        let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
+        let activity = try #require(try migrated.fetch(FetchDescriptor<CachedActivity>()).first)
+        #expect(activity.remoteID == id)
+        #expect(activity.gearID == "g1001")
+        #expect(activity.commute == nil)
+        #expect(activity.activityDescription == nil)
+        let queued = try migrated.fetch(FetchDescriptor<PendingOperation>())
+        #expect(queued.first?.operation == .renameActivity(activityID: id, name: "Mine", onStrava: false))
+    }
+
+    @Test func aRenameQueuedBeforePresetsExistedStillDecodes() throws {
+        let id = UUID()
+        let old = Data("""
+        {"renameActivity": {"activityID": "\(id.uuidString)", "name": "Mine", "onStrava": false}}
+        """.utf8)
+        let operation = try JSONCoding.makeDecoder().decode(OutboxOperation.self, from: old)
+        #expect(operation == .renameActivity(activityID: id, name: "Mine", onStrava: false, preset: nil))
+    }
+
+    @Test func aPresetRenameIsSentAsAPreset() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        try await engine.renameActivity(activity.id, to: "Leg day", onStrava: false, preset: true)
+        await engine.sync(pull: false)
+        let renamed = try #require(server.withState { $0.activities.first })
+        #expect(renamed.localName == "Leg day")
+        #expect(renamed.presetName == "Leg day")
     }
 }

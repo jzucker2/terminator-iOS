@@ -8,7 +8,7 @@ data, works offline, sends Apple Health data to your server in the background, a
 server's push notifications for new activities.
 
 **Stack:** Swift 6 (strict concurrency), SwiftUI, SwiftData, HealthKit, APNs, Swift Testing
-and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
+and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 
 ## Contents
 
@@ -28,22 +28,27 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 
 ## Features
 
-- **Log in and out** as a phone "device" on your server. Tokens refresh by themselves and live
+- **Log in and out** as a phone "device" on your server, with your password or the QR code on
+  the server's Settings › Logins (scanned in the app or with the Camera app, or its code typed
+  in). Tokens refresh by themselves and live
   in the keychain. Logging out stops this phone's notifications. Also: log out everywhere,
   delete your account, and point the app at any server (a picker plus any address you type).
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava
-  too). On iPad they're a list beside the selected activity.
+  too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  deletes) show at once, are queued, and are sent in order when the server can be
+  edits, deletes) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. See [Architecture](docs/architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
 - **Apple Health sync:** weight, waist, body fat, lean mass, BMI, height and daily totals
   (steps, running steps, distance, flights, active energy), with only new and deleted samples
   sent each time, in the background as Health gets them.
-- **Push notifications:** new runs, workouts and yoga from the server. Rename a run straight
-  from its notification, or tap to open it. There's a test notification in Settings.
+- **Push notifications:** new runs, workouts and yoga from the server. Pick a run's shoes or a
+  workout's name preset, or rename it, straight from its notification (a Notification Content
+  Extension builds the buttons), or tap to open it. Settings asks for notifications first (or,
+  once refused, links to iOS Settings) and shows their switches and a test notification once
+  they're allowed.
 - **Developer settings:** feature switches, refreshing the login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, and the
   server's version. Report a bug (in Settings, and on the login screen) is what you write, plus
@@ -54,7 +59,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 18 and later.
 
 ### Requirements
 
-- macOS with **Xcode 16 or later** (iOS 18 SDK; built and tested with Xcode 27).
+- macOS 26 or later with **Xcode 27 or later** (the iOS 27 SDK).
 - [Homebrew](https://brew.sh), for [XcodeGen](https://github.com/yonaskolb/XcodeGen) and
   [SwiftLint](https://github.com/realm/SwiftLint).
 - A terminator server: [run one locally](#run-the-backend-locally), or use one you've deployed.
@@ -73,7 +78,7 @@ The Xcode project is generated from [`project.yml`](project.yml) and isn't check
 
 The simulator needs no Apple developer account. HealthKit works in it with sample data you add
 in the simulator's Health app. Push notifications can be tried with
-`xcrun simctl push booted docs/samples/run.apns`.
+`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `workout.apns`).
 
 ### Run the backend locally
 
@@ -93,6 +98,12 @@ Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`, set your team i
 id prefix, then `make open` and Run on your phone. On the login screen, use your Mac's network
 address (`http://192.168.1.20:8847`), not `localhost`. [Running on a phone](docs/device-setup.md)
 has the details, including push notifications from your server.
+
+> [!NOTE]
+> Set your team in `Config/Local.xcconfig`, not in Xcode's Signing & Capabilities tab. Xcode
+> saves it in the generated project, which `make project` replaces, and so do `make open`,
+> `make build`, `make test` and `make check`, which generate it first. `Local.xcconfig` is
+> git-ignored, every target reads it (the notification extension too), and it stays put.
 
 ## Development
 
@@ -118,7 +129,9 @@ for a particular one, or `DESTINATION=...` for anything else.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, a secret scan, the
 package tests, and the app's build with its unit and UI tests on every push and pull request,
-and checks a pull request's version (see [Releases](#releases)).
+and checks a pull request's version (see [Releases](#releases)). A pull request skips the app's
+build and tests (the longest job, about 15 minutes) when everything since its last passing
+commit is docs: Markdown files and `docs/` (`scripts/ci-changes.sh`).
 
 ### Releases
 
@@ -141,7 +154,8 @@ pull requests can't merge the same version.
 
 - **`Packages/TerminatorKit/Tests`** (Swift Testing, run on the Mac): decoding the server's
   JSON, the API client (token refresh shared between requests, logging out offline), and the
-  offline cache and outbox: renames made offline, deletes both ways, queued changes merging,
+  offline cache and outbox: renames and edits made offline, deletes both ways, queued changes merging, migrating the
+  cache's schema,
   refused changes undone, an expired login.
 - **`AppTests`** (Swift Testing, in the simulator): the app model's flows, such as logging in,
   syncing, logging out, resetting local data, an expired login, and notification actions.
@@ -181,8 +195,8 @@ project.yml             The Xcode project, for XcodeGen
 - [Running on a phone](docs/device-setup.md): signing, entitlements, push notifications and
   HealthKit.
 - [Roadmap](docs/roadmap.md): what's planned and what's done.
-- [`docs/samples/run.apns`](docs/samples/run.apns): a sample notification, for
-  `xcrun simctl push booted docs/samples/run.apns`.
+- [`docs/samples/`](docs/samples): sample notifications as the server sends them, for
+  `xcrun simctl push booted docs/samples/run-shoes.apns`.
 - The backend's docs: <https://jzucker2.github.io/terminator/>, especially
   [the API](https://github.com/jzucker2/terminator/blob/master/docs/api.md),
   [Apple Health](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md) and

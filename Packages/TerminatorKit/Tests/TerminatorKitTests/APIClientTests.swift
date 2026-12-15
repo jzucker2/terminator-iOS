@@ -66,10 +66,11 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         server.expireAccessToken()
-        server.withState { $0.responseDelay = .milliseconds(100) }
+        server.gate.hold("POST auth/refresh")
         let request = Task { try await api.send(API.me()) }
-        try await Task.sleep(for: .milliseconds(150))  // the refresh is out
+        await server.gate.arrival(of: "POST auth/refresh")  // the refresh is out
         credentials.clear()  // as logging out does, without waiting for the server
+        server.gate.release("POST auth/refresh")
         _ = try? await request.value
         #expect(credentials.load() == nil)
     }
@@ -78,13 +79,14 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         server.expireAccessToken()
-        server.withState { $0.responseDelay = .milliseconds(100) }
+        server.gate.hold("POST auth/refresh")
         let request = Task { try await api.send(API.me()) }
-        try await Task.sleep(for: .milliseconds(150))
+        await server.gate.arrival(of: "POST auth/refresh")  // the refresh is out
         let newer = Credentials(
             serverURL: serverURL, email: "grace@example.com", accessToken: "new-access", refreshToken: "new-refresh", deviceID: nil
         )
         try credentials.save(newer)
+        server.gate.release("POST auth/refresh")
         _ = try? await request.value
         #expect(credentials.load() == newer)
     }

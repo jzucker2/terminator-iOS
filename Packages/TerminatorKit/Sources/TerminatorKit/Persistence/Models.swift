@@ -14,7 +14,10 @@ public enum SyncState: String, Codable, Sendable {
     case pendingDelete
 }
 
-/// An activity, as the server last sent it, plus any rename not sent yet.
+/// An activity, as the server last sent it, plus any rename or edit not sent yet.
+///
+/// Its shape is ``SchemaV2``'s; ``SchemaV1/CachedActivity`` is the shape before (without the
+/// description, commute and trainer).
 @Model
 public final class CachedActivity {
     #Index<CachedActivity>([\.startDate])
@@ -31,6 +34,11 @@ public final class CachedActivity {
     public var averageHeartrate: Double?
     public var gearID: String?
     public var presetName: String?
+    /// Strava's description: `nil` until the server has the activity's full details.
+    /// (Not `description`, which would read as `CustomStringConvertible`'s.)
+    public var activityDescription: String?
+    public var commute: Bool?
+    public var trainer: Bool?
     /// "Garmin Forerunner 265": Garmin asks for it to be shown with the data.
     public var attribution: String?
     public var isGenericName: Bool
@@ -62,8 +70,21 @@ public final class CachedActivity {
         averageHeartrate = dto.averageHeartrate
         gearID = dto.gearID
         presetName = dto.presetName
+        activityDescription = dto.description
+        commute = dto.commute
+        trainer = dto.trainer
         attribution = dto.attribution
         isGenericName = dto.genericName ?? false
+    }
+
+    /// Shows an edit before the server has it.
+    func apply(_ edit: ActivityEdit) {
+        if let sport = edit.sportType { sportType = sport }
+        if let gear = edit.gearID { gearID = gear }
+        if edit.removeGear { gearID = nil }
+        if let text = edit.description { activityDescription = text }
+        if let commute = edit.commute { self.commute = commute }
+        if let trainer = edit.trainer { self.trainer = trainer }
     }
 }
 

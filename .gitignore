@@ -3,6 +3,7 @@
 *.xcworkspace
 !Packages/**/*.xcworkspace
 App/Info.plist
+NotificationContent/Info.plist
 App/Terminator.entitlements
 xcuserdata/
 DerivedData/

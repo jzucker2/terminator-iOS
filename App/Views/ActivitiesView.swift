@@ -9,6 +9,7 @@ struct ActivitiesView: View {
     @Query private var pending: [PendingOperation]
     @State private var search = ""
     @State private var renaming: CachedActivity?
+    @State private var editing: CachedActivity?
 
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
 
@@ -33,9 +34,11 @@ struct ActivitiesView: View {
                     .swipeActions {
                         Button("Rename", systemImage: "pencil") { renaming = activity }
                             .tint(.accentColor)
+                        Button("Edit", systemImage: "slider.horizontal.3") { editing = activity }
                     }
                     .contextMenu {
                         Button("Rename", systemImage: "pencil") { renaming = activity }
+                        Button("Edit", systemImage: "slider.horizontal.3") { editing = activity }
                     }
                 }
             }
@@ -56,13 +59,18 @@ struct ActivitiesView: View {
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
         } detail: {
             if let id = model.selectedActivityID, let activity = activities.first(where: { $0.remoteID == id }) {
-                ActivityDetailView(activity: activity, units: units) { renaming = activity }
+                ActivityDetailView(
+                    activity: activity, units: units, onRename: { renaming = activity }, onEdit: { editing = activity }
+                )
             } else {
                 ContentUnavailableView("Pick an activity", systemImage: "figure.run")
             }
         }
         .sheet(item: $renaming) { activity in
             RenameActivitySheet(activity: activity)
+        }
+        .sheet(item: $editing) { activity in
+            EditActivitySheet(activity: activity)
         }
     }
 }
@@ -117,12 +125,16 @@ struct ActivityDetailView: View {
     let activity: CachedActivity
     let units: UnitSystem
     let onRename: () -> Void
+    let onEdit: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(activity.sportType ?? "Activity", systemImage: DisplayFormat.symbol(forSport: activity.sportType))
+                    Label(
+                        activity.sportType.map(SportType.displayName) ?? "Activity",
+                        systemImage: DisplayFormat.symbol(forSport: activity.sportType)
+                    )
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Text(activity.displayName)
@@ -140,8 +152,18 @@ struct ActivityDetailView: View {
                     }
                 }
 
+                if !tags.isEmpty {
+                    Text(tags.joined(separator: " · "))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("activity.tags")
+                }
+                if let text = activity.activityDescription, !text.isEmpty {
+                    Text(text)
+                }
+
                 if activity.syncState == .pendingUpdate {
-                    Label("Renamed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+                    Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -159,7 +181,16 @@ struct ActivityDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("Rename", systemImage: "pencil", action: onRename)
+            Button("Edit", systemImage: "slider.horizontal.3", action: onEdit)
+                .accessibilityIdentifier("activity.edit")
         }
+    }
+
+    private var tags: [String] {
+        var tags: [String] = []
+        if activity.commute == true { tags.append("Commute") }
+        if activity.trainer == true { tags.append("Indoor") }
+        return tags
     }
 
     private var stats: [(title: String, value: String)] {

@@ -23,6 +23,12 @@ Set `DEVELOPMENT_TEAM` (Xcode › Settings › Accounts, or developer.apple.com 
 `Config/Local.xcconfig` is git-ignored. Then `make open`, pick your phone and Run: Xcode's
 automatic signing registers the app id and makes the profile.
 
+Set the team there, not in Xcode's Signing & Capabilities tab: that writes it into the
+generated project, and generating it again wipes it. Every `make` target that builds or tests
+generates it first (`make open`, `make build`, `make test`, `make check`), not only
+`make project`. `Local.xcconfig` is read by every target, the Notification Content Extension
+included, so the team set there signs them all and survives.
+
 ## 2. Capabilities
 
 Automatic signing turns on what `App/Terminator.entitlements` lists (it's generated from
@@ -60,7 +66,14 @@ page, with:
 Then in the app: Settings › Notifications › New activities (iOS asks to allow them), and
 **Send a test notification**.
 
-In the simulator, try the payload without a server: `xcrun simctl push booted docs/samples/run.apns`.
+In the simulator, try the payloads without a server:
+`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `workout.apns`).
+Long-press a notification for its buttons.
+
+The buttons come from a Notification Content Extension embedded in the app
+(`<BUNDLE_ID_PREFIX>.terminator.notification-content`). Automatic signing registers its id with
+your team; it has no entitlements or capabilities of its own, and `APNS_TOPIC` stays the app's
+id.
 
 ## Entitlements reference
 
@@ -75,6 +88,8 @@ In the simulator, try the payload without a server: `xcrun simctl push booted do
 | --- | --- |
 | `NSHealthShareUsageDescription` | Shown when asking to read Health |
 | `NSLocalNetworkUsageDescription` | Shown when connecting to a server on your network |
+| `NSCameraUsageDescription` | Shown before scanning the server's QR code for logging in |
+| `CFBundleURLTypes`: `terminator` | The server's QR code link (`terminator://pair?...`), opened by the Camera app |
 | `UIBackgroundModes`: `fetch`, `remote-notification` | Background refresh; notifications that wake the app |
 | `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh` |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | `http` to local servers only |

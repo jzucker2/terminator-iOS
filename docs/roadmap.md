@@ -5,19 +5,49 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ## Planned
 
+### Look and feel
+
+- [ ] **Icons and words from the server**: use the same icons and terms as the server's web app
+  (sport types, gear, measurements, notification kinds), so both read alike. To decide: which
+  come from the server and which are built into the app. Most likely built in (SF Symbols and
+  asset catalogs) for speed, offline use and every screen size, with a server-provided name or
+  icon only for what changes without an app release (new sport types, a server's own labels).
+  Needs a list from the server of its icons and terms, or an endpoint for them; say so on the
+  server's side if it has neither.
+- [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
+  SwiftUI styles, and the same look on iPhone and iPad.
+- [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
+  sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
+- [ ] **Quick actions on lists**: swipe actions and context menus for what's done most (rename,
+  edit, pick shoes, delete), so an activity needn't be opened first.
+- [ ] **Highlight today** on every activity and measurement list: today's rows marked (a tinted
+  row or a "Today" section header), so what's new is easy to find. Uses the phone's calendar
+  and time zone, as the lists' dates already do.
+- [ ] **Show the change on measurements** (after "Highlight today"): beside each value, its
+  change since the one before (or a week or month ago), as a direction and a percentage, coloured
+  by whether it's good for that kind (weight down is green when losing, steps up is green), never
+  by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
+  what "good" means for each kind, and whether the user sets their goal (losing, gaining,
+  keeping) or the server knows it.
+- [ ] **Say what's missing today, and why** (after "Highlight today"): when today has nothing
+  from a source, say which and what it likely means, instead of an empty list. No activity yet
+  (none recorded, or Strava hasn't sent it: the server's webhook or its last sync), no Health
+  data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
+  unlocked: Health is locked until then), no weight today (not measured, which is fine), a
+  sync that's failing or offline. Each with what to do, if anything (connect, upload now,
+  check Strava on the server). Needs the server to say when it last heard from Strava.
+- [ ] **A Home tab**: the first tab, a summary at a glance: today's steps and the week's
+  activities and totals, what needs doing (a run without shoes, an unnamed workout, changes not
+  sent), the last sync and Health upload, and shortcuts to the rest. To decide with the server:
+  what it can summarize in one request, and what the app works out from its cache.
+
 ### Notifications
 
-- [ ] **Notification Content Extension** to pick a run's shoes, or a workout's preset, from the
-  notification. The choices differ per notification, so the extension builds the actions from
-  the payload (`shoes`, `presets`); it needs an app group to share the keychain login with the
-  app. Renaming works today.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
 ### Activities
 
-- [ ] **Edit gear, sport type, description, commute and trainer** (`PATCH /activities/{id}`),
-  through the outbox like renames.
 - [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
   (`/activities/totals`) with Swift Charts.
 - [ ] **Gear**: shoes and bikes with their distance, retiring them, defaults.
@@ -27,6 +57,35 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Apple Health
 
+- [ ] **More extensive Apple Health support**: send more of what Health keeps, as the server
+  learns to store it (sleep, heart rate and resting heart rate, HRV, VO2 max, workouts with
+  their routes, nutrition, mindful minutes), and read back what's useful in the app. To decide
+  with the server: which kinds it accepts (its `apple-health.md`), and each kind's permission,
+  background delivery and batching here. The items below are parts of it.
+- [ ] **A switch for automatic uploads**: Settings › Health gets an "Upload automatically"
+  toggle, and the app follows it: on, the observer queries and their background delivery run;
+  off, they're stopped (`disableBackgroundDelivery`) and only "Upload now" sends. Gated on
+  Health's permission like Notifications is on iOS's: "Connect Apple Health" until asked, a way
+  to Health's settings once refused, the switch only once allowed. Remembered on the phone;
+  maybe on the server too, if it should apply to every phone. Tested: the switch starting and
+  stopping observers (behind the protocol in "Test `HealthSyncService`"), and the section's
+  three states. Health doesn't say whether reading was refused (only writing), so "refused"
+  may have to mean "asked, and nothing comes back".
+- [ ] **Backfill Health history**: send older data on request, in steps of 6 months, 1 year,
+  2 years or everything, from Settings › Health. Measurements already go back to the start
+  (their first anchored query has no anchor); daily totals go back only seven days, so a
+  backfill is mostly theirs, and each new kind's (sleep, heart rate) once the app sends more.
+  Sent oldest first in the server's batches (at most 1000 entries an upload, about 200 days of
+  every daily kind), with progress shown, resumable after being stopped or going offline, and
+  safe to run again (the server replaces a day's totals). Rate-limited on both sides: a pause
+  between batches here, honouring 429 and `Retry-After`, and run while charging or in a
+  `BGProcessingTask` for "everything". To decide with the server: whether it wants its own
+  limit for backfills, and whether to send the range first so it can say how much it'll take.
+- [ ] **Investigate background uploads**: whether Health's background delivery (hourly at best,
+  per kind) is enough, or a `BGProcessingTask` should also upload when charging, catch up after
+  a missed wake, and send large first uploads in pieces. Measure how often iOS really wakes the
+  app, how long it may run, and what that costs in battery, then decide what the switch above
+  turns on.
 - [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
   renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
   `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
@@ -51,8 +110,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 - [ ] **Server-driven feature switches**: today they're on the phone (Settings › Developer).
   The server could send defaults (a `GET /client-config`), so a feature can be turned off for
   everyone without a release.
-- [ ] **Log in with a QR code**: scan the code on the server's Settings page instead of typing
-  a password (`POST /auth/device-pair`, the server's 0.40.0).
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
@@ -91,9 +148,30 @@ logs directly from the Collector.
 
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
+- [ ] **Boot the simulator early in CI**: booting a fresh simulator and installing the app takes
+  about 5 of the app job's 16 minutes, after the build. Boot it in the background at the start
+  of the job (`xcrun simctl boot`, then `bootstatus -b` before testing), so it overlaps
+  XcodeGen and the build: about 1.5 to 2 minutes saved.
+- [ ] **Pin the Homebrew tools in CI** (SwiftLint, XcodeGen) to the versions used here, so a
+  new release can't change lint results or the generated project under a pull request; and
+  say which versions in the README's requirements.
+- [ ] **Run UI tests in parallel** on simulator clones (`-parallel-testing-enabled YES`): the
+  UI tests take about 7.5 minutes, and two workers could save 3 or 4. Try it only if the tests
+  stay steady (AGENTS.md: UI tests must not be flaky); CI runners have few cores, and parallel
+  UI tests are a common cause of flakiness.
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
+
+- [ ] **A docs site**: the app's own docs as a site, like the server's. To decide what's best
+  for an iOS project: DocC (Apple's, builds from the code's comments and articles, publishes to
+  GitHub Pages, and documents `TerminatorKit`'s API too) or MkDocs, which the server uses (one
+  look for both projects). Covers installing, running on a phone, architecture and the roadmap,
+  moved from `docs/`.
+- [ ] **More badges on the README**, beside CI's: the latest release, the iOS version, Swift
+  version, licence, and the docs site once it exists.
+- [ ] **Rewrite the README** once the docs site is up: a short page that says what the app is,
+  shows it, and links to the site for the rest.
 
 ### Smaller follow-ups
 
@@ -103,11 +181,34 @@ logs directly from the Collector.
 - [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
   its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
   catching the exact moment needs a hook in `SyncEngine`.
+- [ ] **Gear names on an activity**: its page could say which shoes it was, once gear is
+  cached (see Gear above). Today the gear list loads only in the Edit sheet, and only online.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `SyncState.pendingCreate`,
   `MeasurementCreate` and `API.addMeasurement`.
 
 ## Done
 
+- [x] **Docs-only changes skip the app's CI job** (0.3.0): a pull request whose changes since
+  its last passing commit are only Markdown and `docs/` skips the 15-minute build and tests.
+- [x] **Confirm before logging out, logging out everywhere or deleting the account** (0.3.0):
+  alerts with Cancel and a destructive button; deleting asks once more after the password.
+- [x] **iOS 27 and later only** (0.3.0): the newest SDK, off what it deprecates (background
+  refresh's async `submitTaskRequest`), and CI on Xcode 27.
+- [x] **Notification settings follow iOS's permission** (0.3.0): Settings › Notifications shows
+  "Allow notifications" until asked, a link to iOS Settings once refused, and the switches only
+  once notifications are allowed. It reads the permission again on returning to the app.
+- [x] **Log in with a QR code** (0.3.0): scan the code on the server's Settings › Logins (in the
+  app, or with the Camera app, which opens its `terminator://pair` link), or type the code shown
+  under it, instead of a password (`POST /auth/device-pair`, the server's 0.40.0).
+- [x] **Pick shoes or a preset from a notification** (0.3.0): for the server's payload version
+  2 (its 0.43.0), where a run gets two notifications, its shoes and its name. A Notification
+  Content Extension builds the shoes and a workout's name presets from the payload; a run's
+  name and yoga's have a Rename text action. The app handles the taps through the outbox, so the
+  extension needs no login or app group, and it clears a run's other notification once its
+  part is given some other way.
+- [x] **Edit an activity** (0.3.0): its sport type, gear, description, commute and trainer, on
+  Strava (`PATCH /activities/{id}`), through the outbox like renames. Edits made offline merge,
+  so each change is sent. The cache's schema moved to V2, migrating V1 stores.
 - [x] **About and Report a bug** (0.2.0): Settings › About shows the app's version, build and
   git commit, the server's version (`GET /version`), and links to the release notes, roadmap and
   code. Report a bug (in Settings, and on the login screen) collects what you write, the

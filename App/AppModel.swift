@@ -58,8 +58,16 @@ final class AppModel {
     private(set) var lastReport: SyncReport?
     private(set) var isUploadingHealth = false
     private(set) var lastHealthUpload: HealthUploadSummary?
-    /// Set when the server ended the login, for the login screen to explain.
+    /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
+    /// Something to tell the user wherever they are (a QR code opened while logged in).
+    var notice: String?
+    /// A login is under way (a password, a scanned or typed code, or a link from the Camera
+    /// app). The login screen waits while it is, and a second one is refused: two at once would
+    /// leave whichever finished last, and an extra device on the server. It covers only the
+    /// request: once logged in, the first pull and push setup run without it, so logging out
+    /// during them leaves a login screen that works.
+    private(set) var isLoggingIn = false
     var selectedTab: AppTab = .activities
     var selectedActivityID: UUID?
 
@@ -135,11 +143,82 @@ final class AppModel {
         guard let url = ServerPreset.normalizedURL(server) else {
             throw APIError.transport("Enter the server's address, like \(Self.defaultServer).")
         }
-        try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
+        try await logIn(to: url) {
+            try await api.logIn(server: url, email: email, password: password, device: deviceInfo())
+        }
+    }
+
+    /// Runs one login's request, if no other is running and nobody is logged in, then starts
+    /// the session.
+    private func logIn(to url: URL, request: () async throws -> Void) async throws {
+        try beginLogIn()
+        do {
+            try await request()
+        } catch {
+            isLoggingIn = false
+            throw error
+        }
+        await didLogIn(to: url)
+    }
+
+    /// Claims the one login that may run, or says why not.
+    private func beginLogIn() throws {
+        guard !isLoggingIn else { throw APIError.transport("Already logging in. Wait for it to finish.") }
+        guard phase == .loggedOut else { throw APIError.transport("You're already logged in.") }
+        isLoggingIn = true
+    }
+
+    /// Logs in with a QR code's pairing code (scanned, opened from the Camera app, or typed).
+    func logIn(pairing: PairingLink) async throws {
+        try await logIn(to: pairing.server) {
+            do {
+                try await api.logIn(pairing: pairing, device: deviceInfo())
+            } catch APIError.unauthorized {
+                throw APIError.transport("That code didn't work: it may have been used or run out. Show a new one on the server.")
+            } catch APIError.http(status: 429, _) {
+                throw APIError.transport("Too many wrong codes. Wait a few minutes, then try again.")
+            }
+        }
+    }
+
+    /// A `terminator://` link: the server's QR code, opened by the Camera app.
+    func open(_ url: URL) async {
+        await start()  // the link may be what launched the app
+        let pairing: PairingLink
+        do {
+            pairing = try PairingLink(url: url)
+        } catch {
+            say(error.localizedDescription)
+            return
+        }
+        guard phase == .loggedOut else {
+            notice = "You're already logged in. To use this QR code, log out first, then scan it again."
+            return
+        }
+        do {
+            try await logIn(pairing: pairing)
+        } catch {
+            say(error.localizedDescription)
+        }
+    }
+
+    /// On the login screen when it's showing; otherwise as a notice, wherever the user is.
+    private func say(_ message: String) {
+        if phase == .loggedOut {
+            loginMessage = message
+        } else {
+            notice = message
+        }
+    }
+
+    private func didLogIn(to url: URL) async {
         Log.app.info("Logged in to \(url.host() ?? "?", privacy: .public)")
         serverURL = url
+        // The login screen's server field, so it shows this server after a QR code's login too.
+        UserDefaults.standard.set(url.absoluteString, forKey: LoginView.serverKey)
         loginMessage = nil
         phase = .loggedIn
+        isLoggingIn = false  // in the same step as the phase, so no second login slips between
         await refresh()
         await startHealthObservers()
         if usesPush { await PushRegistrar.registerIfAuthorized() }
@@ -272,8 +351,23 @@ final class AppModel {
 
     // MARK: Changes (cache first; the engine sends them when it can)
 
-    func rename(activity id: UUID, to name: String, onStrava: Bool) async throws {
-        try await engine?.renameActivity(id, to: name, onStrava: onStrava)
+    func rename(activity id: UUID, to name: String, onStrava: Bool, preset: Bool = false) async throws {
+        try await engine?.renameActivity(id, to: name, onStrava: onStrava, preset: preset)
+        removeNotifications(DeliveredNotification.naming(id))
+    }
+
+    func edit(activity id: UUID, _ edit: ActivityEdit) async throws {
+        try await engine?.editActivity(id, edit)
+        if edit.gearID != nil || edit.removeGear {
+            removeNotifications(DeliveredNotification.shoes(id))
+        }
+    }
+
+    /// A notification asking for what was just given (a name, shoes) is done with, however it
+    /// was given. A run has two: acting on one leaves the other, which still asks for its part.
+    private func removeNotifications(_ identifiers: [String]) {
+        guard usesPush else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func deleteMeasurement(localID: UUID) async throws {
@@ -305,6 +399,11 @@ final class AppModel {
         try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
     }
 
+    /// The user's shoes and bikes, to pick from when editing an activity.
+    func gear() async throws -> [GearDTO] {
+        try await api.send(API.gear())
+    }
+
     func sendTestPush() async throws -> JobAccepted {
         try await api.send(API.testPush())
     }
@@ -320,22 +419,29 @@ final class AppModel {
         )))
     }
 
-    /// A notification's action: rename from the text typed into it, or open the activity.
+    /// A notification's button: rename from the text typed into it, put on the shoes picked,
+    /// rename to the preset picked, or (the notification itself) open the activity.
     func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
         guard let activityID = payload.activityID else { return }
         await start()  // may be launching right now: wait for it
-        switch action {
-        case PushCategory.renameAction:
-            guard FeatureFlag.notificationActions.isEnabled() else { return }
-            guard let name = text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
+        switch PushAction(identifier: action, text: text, payload: payload) {
+        case let .rename(name):
+            guard FeatureFlag.notificationActions.isEnabled(), !name.isEmpty else { return }
             try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
-            // Send it now, within the time iOS gives a notification action. If that fails it
-            // stays queued, and a refused rename shows in Settings on the next launch.
-            _ = await engine?.sync(pull: false)
-        default:
+        case let .shoes(gearID):
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            try? await edit(activity: activityID, ActivityEdit(gearID: gearID))
+        case let .preset(name):
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava, preset: true)
+        case .open:
             selectedTab = .activities
             selectedActivityID = activityID
+            return
         }
+        // Send it now, within the time iOS gives a notification action. If that fails it stays
+        // queued, and a refused change shows in Settings on the next launch.
+        _ = await engine?.sync(pull: false)
     }
 }
 

@@ -34,15 +34,24 @@ final class TerminatorUITests: XCTestCase {
         }
         XCTAssertTrue(logOut.waitForExistence(timeout: 5))
         logOut.tap()
-        app.buttons["settings.logout.confirm"].firstMatch.tap()
+        let alert = app.alerts["Log out?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Log out"].firstMatch.tap()
 
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
     }
 
-    /// Scrolls Settings until the element is on screen: the form loads rows as they appear.
+    /// Scrolls a form until the element is on screen: forms load rows as they appear.
     private func scrollTo(_ element: XCUIElement) {
         for _ in 0..<8 where !element.isHittable {
             app.swipeUp()
+        }
+    }
+
+    /// Scrolls back up until the element is on screen, after checking something lower down.
+    private func scrollBackTo(_ element: XCUIElement) {
+        for _ in 0..<8 where !element.isHittable {
+            app.swipeDown()
         }
     }
 
@@ -72,23 +81,39 @@ final class TerminatorUITests: XCTestCase {
         scrollTo(report)
         report.tap()
 
-        let summary = app.textViews["bugReport.summary"].exists
-            ? app.textViews["bugReport.summary"] : app.textFields["bugReport.summary"]
+        expectReportCollected()  // scrolls down to the preview
+        // At the top of the form: scroll back to it. Looked up by identifier whatever its kind (a
+        // vertical text field can read as a text view or a text field).
+        let summary = app.descendants(matching: .any).matching(identifier: "bugReport.summary").firstMatch
+        scrollBackTo(summary)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.isHittable)
         summary.tap()
         summary.typeText("The list didn't refresh.")
-        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["bugReport.share"].waitForExistence(timeout: 5))
+        XCTAssertEqual(summary.value as? String, "The list didn't refresh.")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
     }
 
+    /// Waits for the bug report's facts, then checks the preview shows them, before anything is
+    /// typed. Share is in the toolbar, always on screen, and appears once they're collected (reading
+    /// the logs can take a while on CI). The preview is lower in the form: with the keyboard up it
+    /// can be off screen, and a form doesn't make rows it isn't showing.
+    private func expectReportCollected() {
+        XCTAssertTrue(app.buttons["bugReport.share"].waitForExistence(timeout: 30))
+        let preview = app.staticTexts["bugReport.preview"]
+        scrollTo(preview)
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+    }
+
     func testReportABugBeforeLoggingIn() throws {
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        // At the end of the login form, below the QR code's section: scroll to it.
         let report = app.buttons["login.reportBug"]
-        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        scrollTo(report)
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
         report.tap()
-        XCTAssertTrue(app.staticTexts["bugReport.preview"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["bugReport.share"].exists)
+        expectReportCollected()
     }
 
     func testAWrongPasswordSaysSo() throws {
@@ -110,5 +135,94 @@ final class TerminatorUITests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: weight)
         waitForExpectations(timeout: 10)
+    }
+
+    /// Whether the element's value becomes `value` (a switch's "0" or "1") within the timeout.
+    private func waitForValue(_ value: String, of element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let predicate = NSPredicate(format: "value == %@", value)
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
+    }
+
+    func testEditAnActivity() throws {
+        logIn()
+        let run = app.staticTexts["Morning Run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        run.tap()
+        app.buttons["activity.edit"].firstMatch.tap()
+
+        let commute = app.switches["edit.commute"]
+        XCTAssertTrue(commute.waitForExistence(timeout: 5))
+        // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy
+        // machine a tap can still be lost, so check that it flipped, and try once more if not.
+        let toggle = commute.switches.firstMatch
+        toggle.tap()
+        if !waitForValue("1", of: toggle) {
+            toggle.tap()
+        }
+        XCTAssertTrue(waitForValue("1", of: toggle))
+        let save = app.buttons["edit.save"]
+        XCTAssertTrue(save.isEnabled)  // only once something changed
+        save.tap()
+
+        let tags = app.staticTexts["activity.tags"]
+        XCTAssertTrue(tags.waitForExistence(timeout: 10))
+        XCTAssertEqual(tags.label, "Commute")
+    }
+
+    func testLogOutEverywhereCanBeCancelled() throws {
+        logIn()
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let everywhere = app.buttons["settings.logoutEverywhere"]
+        scrollTo(everywhere)
+        everywhere.tap()
+
+        let alert = app.alerts["Log out everywhere?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.buttons["Log out everywhere"].exists)
+        alert.buttons["Cancel"].firstMatch.tap()
+
+        XCTAssertFalse(alert.exists)
+        XCTAssertTrue(everywhere.exists)  // still logged in
+    }
+
+    func testDeleteAccountAsksOnceMore() throws {
+        logIn()
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let delete = app.buttons["settings.deleteAccount"]
+        scrollTo(delete)
+        delete.tap()
+
+        let password = app.secureTextFields["deleteAccount.password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 5))
+        password.tap()
+        password.typeText("password")
+        app.buttons["deleteAccount.submit"].tap()
+
+        let alert = app.alerts["Delete your account?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(password.exists)  // nothing deleted: still on the sheet
+
+        app.buttons["deleteAccount.submit"].tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Delete account"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+    }
+
+    func testLogInWithATypedCode() throws {
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        let typeCode = app.buttons["login.typeCode"]
+        scrollTo(typeCode)  // below the password form
+        typeCode.tap()
+
+        let code = app.textFields["pair.code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        code.tap()
+        code.typeText("k7q2 m9xd 4tpa")  // as typed: case and spaces don't matter
+        app.buttons["pair.submit"].tap()
+
+        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
     }
 }

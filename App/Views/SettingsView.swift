@@ -20,7 +20,7 @@ struct SettingsView: View {
             Form {
                 accountSection
                 syncSection
-                notificationsSection
+                NotificationSettingsSection(message: $message)
                 healthSection
                 Section {
                     NavigationLink("Devices") { DevicesView() }
@@ -37,26 +37,31 @@ struct SettingsView: View {
                     Button("Log out", role: .destructive) { confirmingLogOut = true }
                         .accessibilityIdentifier("settings.logout")
                     Button("Log out everywhere", role: .destructive) { confirmingLogOutEverywhere = true }
+                        .accessibilityIdentifier("settings.logoutEverywhere")
                     Button("Delete account…", role: .destructive) { deletingAccount = true }
+                        .accessibilityIdentifier("settings.deleteAccount")
                 } footer: {
                     Text("Terminator \(AppModel.appVersion)")
                 }
             }
             .navigationTitle("Settings")
-            .confirmationDialog("Log out?", isPresented: $confirmingLogOut, titleVisibility: .visible) {
+            // Alerts, with Cancel spelled out: a confirmation dialog shows as a popover on iPad,
+            // which has no Cancel button.
+            .alert("Log out?", isPresented: $confirmingLogOut) {
+                Button("Cancel", role: .cancel) {}
                 Button("Log out", role: .destructive) { Task { await model.logOut() } }
                     .accessibilityIdentifier("settings.logout.confirm")
             } message: {
                 Text(logOutWarning)
             }
-            .confirmationDialog(
-                "Log out everywhere?", isPresented: $confirmingLogOutEverywhere, titleVisibility: .visible
-            ) {
+            .alert("Log out everywhere?", isPresented: $confirmingLogOutEverywhere) {
+                Button("Cancel", role: .cancel) {}
                 Button("Log out everywhere", role: .destructive) {
                     Task {
                         do { try await model.logOutEverywhere() } catch { message = error.localizedDescription }
                     }
                 }
+                .accessibilityIdentifier("settings.logoutEverywhere.confirm")
             } message: {
                 Text("Ends every login you have: other phones, browsers and API tokens. API keys aren't affected.")
             }
@@ -122,47 +127,6 @@ struct SettingsView: View {
         }
     }
 
-    private var notificationsSection: some View {
-        Section {
-            Toggle("New activities", isOn: Binding(
-                get: { profile?.notifyNewActivities ?? false },
-                set: { enabled in
-                    Task {
-                        do { try await model.setNotifications(enabled: enabled) } catch {
-                            message = error.localizedDescription
-                        }
-                    }
-                }
-            ))
-            Toggle("For every activity", isOn: Binding(
-                get: { profile?.notifyAlways ?? false },
-                set: { always in
-                    Task {
-                        do { try await model.updatePreferences(PreferencesUpdate(notifyAlways: always)) } catch {
-                            message = error.localizedDescription
-                        }
-                    }
-                }
-            ))
-            .disabled(profile?.notifyNewActivities != true)
-            Button("Send a test notification") {
-                Task {
-                    do {
-                        let job = try await model.sendTestPush()
-                        message = "Test notification queued (\(job.status))."
-                    } catch {
-                        message = error.localizedDescription
-                    }
-                }
-            }
-        } header: {
-            Text("Notifications")
-        } footer: {
-            Text("When a run, workout or yoga session arrives: pick its shoes or rename it from the notification. "
-                + "Off “For every activity”, only when something is missing. Needs the network.")
-        }
-    }
-
     @ViewBuilder private var healthSection: some View {
         if let health = model.health {
             Section {
@@ -210,6 +174,7 @@ struct DeleteAccountSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var password = ""
     @State private var isWorking = false
+    @State private var confirming = false
     @State private var error: String?
 
     var body: some View {
@@ -222,13 +187,14 @@ struct DeleteAccountSheet: View {
                 Section("Your password") {
                     SecureField("Password", text: $password)
                         .textContentType(.password)
+                        .accessibilityIdentifier("deleteAccount.password")
                 }
                 if let error {
                     Text(error).foregroundStyle(.red)
                 }
                 Section {
                     Button(role: .destructive) {
-                        Task { await delete() }
+                        confirming = true
                     } label: {
                         HStack {
                             Text("Delete my account")
@@ -239,7 +205,16 @@ struct DeleteAccountSheet: View {
                         }
                     }
                     .disabled(password.isEmpty || isWorking)
+                    .accessibilityIdentifier("deleteAccount.submit")
                 }
+            }
+            // The last chance: it can't be undone.
+            .alert("Delete your account?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete account", role: .destructive) { Task { await delete() } }
+                    .accessibilityIdentifier("deleteAccount.confirm")
+            } message: {
+                Text("Everything of yours on the server is deleted for good. This can't be undone.")
             }
             .navigationTitle("Delete account")
             .navigationBarTitleDisplayMode(.inline)

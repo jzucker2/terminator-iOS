@@ -70,4 +70,38 @@ struct CodingTests {
         )
         #expect(validation.message == "too short; bad")
     }
+
+    @Test func anActivityEditSendsOnlyWhatChanged() throws {
+        let body = try JSONCoding.makeEncoder().encode(ActivityEdit(sportType: "Run", commute: false))
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(Set(json.keys) == ["sport_type", "commute"])
+
+        let removing = try JSONCoding.makeEncoder().encode(ActivityEdit(removeGear: true))
+        let removal = try #require(try JSONSerialization.jsonObject(with: removing) as? [String: Any])
+        #expect(Set(removal.keys) == ["remove_gear"])
+    }
+
+    @Test func activityEditsMergeWithTheNewerWinning() {
+        let first = ActivityEdit(sportType: "Run", gearID: "g1", description: "Easy")
+        #expect(first.merged(with: ActivityEdit(sportType: "Walk")) == ActivityEdit(sportType: "Walk", gearID: "g1", description: "Easy"))
+        #expect(first.merged(with: ActivityEdit(removeGear: true)).gearID == nil)
+        #expect(ActivityEdit(removeGear: true).merged(with: ActivityEdit(gearID: "g2")) == ActivityEdit(gearID: "g2"))
+    }
+
+    @Test func decodesGear() throws {
+        let json = Data("""
+        [{"strava_id": "g1001", "kind": "shoe", "name": null, "brand_name": "Example", "model_name": "Trainer 2",
+          "active": true, "default": true, "distance_m": 412000.5}]
+        """.utf8)
+        let gear = try JSONCoding.makeDecoder().decode([GearDTO].self, from: json)
+        #expect(gear.first?.displayName == "Example Trainer 2")
+        #expect(gear.first?.isDefault == true)
+    }
+
+    @Test("Sport types read as words", arguments: [
+        ("TrailRun", "Trail run"), ("Run", "Run"), ("EBikeRide", "E-bike ride"), ("WeightTraining", "Weight training")
+    ])
+    func sportTypeNames(raw: String, shown: String) {
+        #expect(SportType.displayName(raw) == shown)
+    }
 }

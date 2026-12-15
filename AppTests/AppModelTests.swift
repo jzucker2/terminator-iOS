@@ -111,9 +111,11 @@ struct AppModelTests {
             $0.validRefreshToken = nil
         }
         await model.refresh()
-        // The session-expired stream is handled on its own task: give it a moment.
-        for _ in 0..<50 where model.phase != .loggedOut {
-            try await Task.sleep(for: .milliseconds(20))
+        // The session-expired stream is handled on its own task: wake when the phase changes.
+        while model.phase != .loggedOut {
+            await withCheckedContinuation { changed in
+                withObservationTracking { _ = model.phase } onChange: { changed.resume() }
+            }
         }
         #expect(model.phase == .loggedOut)
         #expect(model.loginMessage != nil)
@@ -124,17 +126,128 @@ struct AppModelTests {
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let activity = try #require(server.withState { $0.activities.first })
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
-            "v": 1, "event": "activity.created", "activity_id": activity.id.uuidString, "rename_on_strava": false
+            "v": 2, "event": "activity.created", "activity_id": activity.id.uuidString, "rename_on_strava": false
         ]]))
         await model.handleNotification(payload, action: PushCategory.renameAction, text: "Hill repeats")
         #expect(server.withState { $0.activities.first?.localName } == "Hill repeats")
+    }
+
+    @Test func shoesPickedFromANotificationAreSent() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "activity_id": activity.id.uuidString,
+            "shoes": [["id": "g1001", "name": "Daily trainers", "current": true], ["id": "g1002", "name": "Race flats", "current": false]]
+        ]]))
+        await model.handleNotification(payload, action: "shoes:g1002", text: nil)
+        #expect(server.withState { $0.activities.first?.gearID } == "g1002")
+    }
+
+    @Test func aPresetPickedFromANotificationRenamesWithIt() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let activity = try #require(server.withState { $0.activities.first })
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "activity_id": activity.id.uuidString, "rename_on_strava": false, "presets": ["Leg day", "Upper body"]
+        ]]))
+        await model.handleNotification(payload, action: "preset:1", text: nil)
+        let renamed = try #require(server.withState { $0.activities.first })
+        #expect(renamed.localName == "Upper body")
+        #expect(renamed.presetName == "Upper body")
+    }
+
+    // MARK: Logging in with a QR code
+
+    private static let pairLink = URL(string:
+        "terminator://pair?v=1&server=http%3A%2F%2Flocalhost%3A8847&code=K7Q2-M9XD-4TPA")!
+
+    @Test func theServersQRCodeLogsIn() async throws {
+        await model.start()
+        await model.open(Self.pairLink)
+        #expect(model.phase == .loggedIn)
+        #expect(model.serverURL?.absoluteString == "http://localhost:8847")
+        #expect(server.requests.contains("POST auth/device-pair"))
+    }
+
+    @Test func aQRCodeOpenedWhileLoggedInChangesNothing() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.open(Self.pairLink)
+        #expect(model.notice != nil)
+        #expect(!server.requests.contains("POST auth/device-pair"))
+        #expect(server.withState { $0.pairingCodes.count } == 1)  // still unused
+    }
+
+    @Test func aUsedCodeOrANewerLinkSaysWhatToDo() async throws {
+        await model.start()
+        server.withState { $0.pairingCodes = [] }  // used already
+        await model.open(Self.pairLink)
+        #expect(model.phase == .loggedOut)
+        #expect(model.loginMessage?.contains("Show a new one") == true)
+
+        await model.open(URL(string: "terminator://pair?v=2&server=http%3A%2F%2Flocalhost%3A8847&code=K7Q2-M9XD-4TPA")!)
+        #expect(model.loginMessage?.contains("Update the app") == true)
+    }
+
+    @Test func aBrokenLinkOpenedWhileLoggedInSaysSo() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.open(URL(string: "terminator://pair?v=1&server=http%3A%2F%2Flocalhost%3A8847&code=nope")!)
+        #expect(model.notice?.contains("12 letters and digits") == true)
+    }
+
+    @Test func loggingOutDuringTheFirstPullLeavesALoginThatWorks() async throws {
+        await model.start()
+        server.withState { $0.responseDelay = .milliseconds(100) }  // the first pull takes a while
+        let first = Task {
+            try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        }
+        while model.phase != .loggedIn {  // wake when the phase changes; no sleeps
+            await withCheckedContinuation { changed in
+                withObservationTracking { _ = model.phase } onChange: { changed.resume() }
+            }
+        }
+        #expect(!model.isLoggingIn)  // the first pull is still running, without the login's lock
+
+        await model.logOut()
+        try await model.logIn(pairing: PairingLink(server: "http://localhost:8847", code: FakeTerminatorServer.samplePairingCode))
+        #expect(model.phase == .loggedIn)
+        try await first.value
+    }
+
+    private static func succeeds(_ body: @MainActor () async throws -> Void) async -> Bool {
+        do {
+            try await body()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    @Test func onlyOneLoginRunsAtATime() async throws {
+        await model.start()
+        server.withState { $0.responseDelay = .milliseconds(200) }  // so the two overlap
+        let pairing = try PairingLink(server: "http://localhost:8847", code: FakeTerminatorServer.samplePairingCode)
+        async let byLink = Self.succeeds { try await model.logIn(pairing: pairing) }
+        async let byPassword = Self.succeeds {
+            try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        }
+        let results = await [byLink, byPassword]
+        #expect(results.filter(\.self).count == 1)  // the other was refused
+        #expect(server.withState { $0.devices.count } == 1)
+        #expect(model.phase == .loggedIn)
+
+        await #expect(throws: APIError.self) {  // and none once logged in
+            try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        }
     }
 
     @Test func tappingANotificationOpensTheActivity() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let id = UUID()
-        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 1, "activity_id": id.uuidString]]))
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "activity_id": id.uuidString]]))
         model.selectedTab = .settings
         await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
         #expect(model.selectedTab == .activities)
@@ -158,7 +271,7 @@ struct AppModelTests {
         let model = AppModel(configuration: .fake(server: server, credentials: login))
         let activity = try #require(server.withState { $0.activities.first })
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
-            "v": 1, "activity_id": activity.id.uuidString, "rename_on_strava": false
+            "v": 2, "activity_id": activity.id.uuidString, "rename_on_strava": false
         ]]))
 
         // As in a cold launch: didFinishLaunching starts the model, and the action arrives at once.
@@ -174,10 +287,11 @@ struct AppModelTests {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         try await model.engine?.store.wipe()
-        server.withState { $0.responseDelay = .milliseconds(100) }
+        server.gate.hold("GET ")
         let refreshing = Task { await model.refresh() }
-        try await Task.sleep(for: .milliseconds(150))  // the pull is under way
+        await server.gate.arrival(of: "GET ")  // the pull is under way
         await model.logOut()
+        server.gate.release("GET ")
         await refreshing.value
         try await Task.sleep(for: .milliseconds(400))
         #expect(model.phase == .loggedOut)

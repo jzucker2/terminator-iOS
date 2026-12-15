@@ -41,21 +41,27 @@ enum PushRegistrar {
         }
     }
 
-    /// The server's categories. Runs and yoga can be renamed from the notification by typing a
-    /// name. Picking shoes or a preset needs a Notification Content Extension (on the roadmap),
-    /// since those choices differ per notification.
+    /// The server's categories (payload version 2). A run's name notification and yoga's have
+    /// the one Rename text action, the same every time. A run's shoes notification and a
+    /// workout's have buttons that differ per notification, so they're registered without any:
+    /// the Notification Content Extension adds them from the payload.
     static func registerCategories() {
         let rename = UNTextInputNotificationAction(
             identifier: PushCategory.renameAction, title: "Rename", options: [],
             textInputButtonTitle: "Rename", textInputPlaceholder: "New name"
         )
-        let renaming = FeatureFlag.notificationActions.isEnabled() ? [rename] : []
-        let categories: Set<UNNotificationCategory> = [
-            UNNotificationCategory(identifier: PushCategory.run, actions: renaming, intentIdentifiers: []),
+        let actionsOn = FeatureFlag.notificationActions.isEnabled()
+        let renaming = actionsOn ? [rename] : []
+        var categories: Set<UNNotificationCategory> = [
+            UNNotificationCategory(identifier: PushCategory.runRename, actions: renaming, intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.yoga, actions: renaming, intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.runShoes, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.workout, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.test, actions: [], intentIdentifiers: [])
         ]
+        if !actionsOn {
+            categories.insert(UNNotificationCategory(identifier: PushCategory.actionsOff, actions: [], intentIdentifiers: []))
+        }
         UNUserNotificationCenter.current().setNotificationCategories(categories)
     }
 }

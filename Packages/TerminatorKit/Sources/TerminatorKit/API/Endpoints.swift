@@ -52,6 +52,10 @@ public enum API {
         )
     }
 
+    static func devicePair(code: String, device: DeviceInfo) -> Endpoint<DeviceTokens> {
+        Endpoint(.post, "auth/device-pair", json: DevicePairRequest(code: code, device: device), requiresAuth: false)
+    }
+
     static func refresh(_ refreshToken: String) -> Endpoint<TokenPair> {
         Endpoint(.post, "auth/refresh", json: RefreshRequest(refreshToken: refreshToken), requiresAuth: false)
     }
@@ -108,6 +112,14 @@ public enum API {
 
     public static func renameActivity(_ id: UUID, _ rename: ActivityRename) -> Endpoint<ActivityDTO> {
         Endpoint(.post, "activities/\(id.uuidString.lowercased())/rename", json: rename)
+    }
+
+    public static func editActivity(_ id: UUID, _ edit: ActivityEdit) -> Endpoint<ActivityDTO> {
+        Endpoint(.patch, "activities/\(id.uuidString.lowercased())", json: edit)
+    }
+
+    public static func gear() -> Endpoint<[GearDTO]> {
+        Endpoint(.get, "gear")
     }
 
     public static func measurements(limit: Int) -> Endpoint<[MeasurementDTO]> {
