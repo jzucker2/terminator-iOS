@@ -48,6 +48,13 @@ final class TerminatorUITests: XCTestCase {
         }
     }
 
+    /// Scrolls back up until the element is on screen, after checking something lower down.
+    private func scrollBackTo(_ element: XCUIElement) {
+        for _ in 0..<8 where !element.isHittable {
+            app.swipeDown()
+        }
+    }
+
     func testAboutShowsTheVersions() throws {
         logIn()
         XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
@@ -74,10 +81,13 @@ final class TerminatorUITests: XCTestCase {
         scrollTo(report)
         report.tap()
 
-        expectReportCollected()
-        let summary = app.textViews["bugReport.summary"].exists
-            ? app.textViews["bugReport.summary"] : app.textFields["bugReport.summary"]
+        expectReportCollected()  // scrolls down to the preview
+        // At the top of the form: scroll back to it. Looked up by identifier whatever its kind (a
+        // vertical text field can read as a text view or a text field).
+        let summary = app.descendants(matching: .any).matching(identifier: "bugReport.summary").firstMatch
+        scrollBackTo(summary)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.isHittable)
         summary.tap()
         summary.typeText("The list didn't refresh.")
         XCTAssertEqual(summary.value as? String, "The list didn't refresh.")
