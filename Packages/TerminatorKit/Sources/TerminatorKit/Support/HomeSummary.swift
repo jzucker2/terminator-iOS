@@ -13,6 +13,13 @@ public enum HomeSummary {
             ?? DateInterval(start: calendar.startOfDay(for: date), duration: 7 * 24 * 3600)
     }
 
+    /// Whether a start falls in the week. Not `DateInterval.contains`, which counts the end:
+    /// the next week's first moment.
+    public static func isIn(_ week: DateInterval, start: Date?) -> Bool {
+        guard let start else { return false }
+        return start >= week.start && start < week.end
+    }
+
     /// What one activity adds to the totals.
     public struct Amounts: Sendable, Equatable {
         public var sport: String?

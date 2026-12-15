@@ -35,6 +35,15 @@ struct HomeSummaryTests {
         #expect(calendar.component(.day, from: firstDay.start) == 20)
     }
 
+    @Test func theNextWeeksFirstMomentIsntThisWeeks() {
+        let week = HomeSummary.week(containing: date("2026-12-16"), firstWeekday: 2, calendar: calendar)
+        #expect(HomeSummary.isIn(week, start: week.start))
+        #expect(HomeSummary.isIn(week, start: week.end.addingTimeInterval(-1)))
+        #expect(!HomeSummary.isIn(week, start: week.end))
+        #expect(!HomeSummary.isIn(week, start: week.start.addingTimeInterval(-1)))
+        #expect(!HomeSummary.isIn(week, start: nil))
+    }
+
     @Test func totalsAddUpPerSportMostTimeFirst() {
         let (week, sports) = HomeSummary.totals(of: [
             .init(sport: "Run", distanceMeters: 8000, movingTimeSeconds: 2580, elevationGainMeters: 40),

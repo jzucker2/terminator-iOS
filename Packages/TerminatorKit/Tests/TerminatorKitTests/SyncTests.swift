@@ -366,4 +366,34 @@ struct SyncTests {
         #expect(renamed.localName == "Leg day")
         #expect(renamed.presetName == "Leg day")
     }
+
+    @Test func aRenameWaitingOfflineLinksOrClearsThePresetAsTheServerWill() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let activity = try #require(server.withState { $0.activities.first })
+        server.isOffline = true
+        func cached() throws -> CachedActivity? { try fetch(CachedActivity.self).first { $0.remoteID == activity.id } }
+
+        try await engine.renameActivity(activity.id, to: "Leg day", onStrava: false, preset: true)
+        #expect(try cached()?.presetName == "Leg day")  // its icon is the preset's at once
+
+        try await engine.renameActivity(activity.id, to: "Squats", onStrava: false)
+        #expect(try cached()?.presetName == nil)  // renamed away from it: no preset's icon
+
+        // A pull while it's still queued (the server failing it for now) shows the queued
+        // change over the server's values, which still have a preset.
+        server.withState {
+            $0.activities[0].presetName = "Upper body"
+            $0.failingRoutes["POST activities/"] = 503
+        }
+        server.isOffline = false
+        await engine.sync()
+        #expect(try cached()?.presetName == nil)
+        #expect(try cached()?.displayName == "Squats")
+
+        server.withState { $0.failingRoutes = [:] }
+        await engine.sync()
+        #expect(server.withState { $0.activities[0].presetName } == nil)
+        #expect(try cached()?.presetName == nil)
+    }
 }

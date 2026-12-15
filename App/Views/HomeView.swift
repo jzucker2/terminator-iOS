@@ -21,7 +21,7 @@ struct HomeView: View {
             let now = Date.now
             let week = HomeSummary.week(containing: now, firstWeekday: profile?.firstWeekday ?? 2)
             let thisWeek = activities.filter {
-                $0.syncState != .pendingDelete && $0.startDate.map(week.contains) == true
+                $0.syncState != .pendingDelete && HomeSummary.isIn(week, start: $0.startDate)
             }
             List {
                 TodaySection(

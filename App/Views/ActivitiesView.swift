@@ -91,7 +91,7 @@ struct ActivityRow: View {
                 .frame(width: iconSize, height: iconSize)
                 .foregroundStyle(.tint)
                 .frame(width: 32)
-                .accessibilityHidden(true)  // the sport is written beside it
+                .accessibilityLabel(SportType.displayName(activity.sportType))  // the row doesn't name it
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(activity.displayName)
