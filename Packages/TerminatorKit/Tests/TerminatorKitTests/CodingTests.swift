@@ -142,3 +142,44 @@ struct ActivityNameTests {
         #expect(PushAction(identifier: "rename", text: nil, payload: payload) == .rename(""))
     }
 }
+
+/// The server's own `services/names.tidy` (its 0.46.0), run on these names: what it answered,
+/// as it answered. Regenerate them from the server's code when it changes how it tidies.
+@Suite("Activity names, as the server tidies them")
+struct ServerNameTidyingTests {
+    static let cases: [(String, String)] = [
+        ("Hill repeats", "Hill repeats"),
+        ("  Hill   repeats \u{A}", "Hill repeats"),
+        ("Hill\u{9}repeats", "Hill repeats"),
+        ("Hill\u{A0}repeats\u{2003}", "Hill repeats"),
+        ("", ""),
+        ("   ", ""),
+        ("\u{200B}", ""),
+        ("\u{FEFF}", ""),
+        ("\u{200B}\u{200B} ", ""),
+        (" \u{200B}Hill\u{200B} ", "Hill"),
+        ("\u{FEFF}Hill repeats\u{FEFF}", "Hill repeats"),
+        ("Hill\u{0} re\u{7}peats\u{7F}", "Hill repeats"),
+        ("\u{1C}Hill\u{1D}repeats\u{1F}", "Hill repeats"),
+        ("Hill\u{85}repeats", "Hill repeats"),
+        ("Family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "Family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"),
+        ("\u{1F468}\u{200D}\u{1F469}\u{200D}", "\u{1F468}\u{200D}\u{1F469}"),
+        (
+            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"  // Scotland's flag keeps its tags
+        ),
+        ("Run \u{E0067}\u{E0062}\u{E007F}", "Run"),
+        ("\u{202E}Run\u{202C}", "Run"),
+        ("Run\u{200E}", "Run"),
+        ("a\u{200B}b", "a\u{200B}b"),
+        ("Caf\u{E9} run", "Caf\u{E9} run"),
+        ("Cafe\u{301} run", "Cafe\u{301} run"),
+        ("\u{1F3C3} Long run \u{1F525}", "\u{1F3C3} Long run \u{1F525}")
+    ]
+
+    @Test("Each name tidies as the server's names.tidy does", arguments: cases)
+    func tidiesAsTheServer(name: String, tidied: String) {
+        #expect(ActivityName.tidy(name).unicodeScalars.map(\.value) == tidied.unicodeScalars.map(\.value))
+        #expect(ActivityName.isValid(name) == !tidied.isEmpty)
+    }
+}
