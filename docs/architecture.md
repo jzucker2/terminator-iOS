@@ -77,7 +77,16 @@ The schema is versioned (`Persistence/Schema.swift`). The cache could be rebuilt
 server, but its queued changes couldn't, so a change to a stored property gets a new schema
 and a migration stage rather than a wipe. A model that changed keeps its old shape, frozen,
 in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
-and trainer); the rest are shared. `SyncTests` migrates a V1 store on disk.
+and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start); the rest are
+shared. `SyncTests` migrates a V1 store and a V2 store on disk.
+
+Home works only from the cache (`HomeSummary`): today's steps, this week's activities and
+their totals per sport, the changes waiting or refused, and when the last sync and Health
+upload were. So it opens at once and offline, with no request of its own. Its week starts on
+the user's `week_start`, in the phone's calendar and time zone (the server's web app uses the
+server's, so the two can differ near midnight when the zones are far apart). What each activity
+is missing (shoes, a name, a preset) is the server's to say, not the app's to copy:
+[terminator#56](https://github.com/jzucker2/terminator/issues/56) asks for it.
 
 ### The outbox
 

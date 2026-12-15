@@ -12,7 +12,7 @@ public enum SchemaV1: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            SchemaV1.CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            SchemaV1.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV2.CachedProfile.self,
             PendingOperation.self, SyncIssue.self
         ]
     }
@@ -57,6 +57,40 @@ public enum SchemaV2: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV2.CachedProfile.self,
+            PendingOperation.self, SyncIssue.self
+        ]
+    }
+
+    /// The profile before 0.5.0: no week start. Don't change it: the migration reads stores of
+    /// this shape.
+    @Model
+    public final class CachedProfile {
+        @Attribute(.unique) public var userID: UUID
+        public var email: String
+        public var fullName: String?
+        public var units: String
+        public var notifyNewActivities: Bool
+        public var notifyAlways: Bool
+        public var dailyStepGoal: Int?
+        public var lastSyncedAt: Date?
+
+        init(userID: UUID, email: String, units: String) {
+            self.userID = userID
+            self.email = email
+            self.units = units
+            notifyNewActivities = true
+            notifyAlways = false
+        }
+    }
+}
+
+/// 0.5.0: the profile keeps the user's week start, for Home's "This week".
+public enum SchemaV3: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self
         ]
@@ -64,18 +98,21 @@ public enum SchemaV2: VersionedSchema {
 }
 
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    public static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self] }
 
     public static var stages: [MigrationStage] {
-        // Only optional properties were added, which a lightweight migration fills with nil;
+        // Each added only optional properties, which a lightweight migration fills with nil;
         // the next pull fills them in.
-        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+        [
+            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
+            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self)
+        ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV2
+    public typealias CurrentSchema = SchemaV3
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {

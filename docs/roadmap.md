@@ -7,13 +7,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Look and feel
 
-- [ ] **Icons and words from the server**: use the same icons and terms as the server's web app
-  (sport types, gear, measurements, notification kinds), so both read alike. To decide: which
-  come from the server and which are built into the app. Most likely built in (SF Symbols and
-  asset catalogs) for speed, offline use and every screen size, with a server-provided name or
-  icon only for what changes without an app release (new sport types, a server's own labels).
-  Needs a list from the server of its icons and terms, or an endpoint for them; say so on the
-  server's side if it has neither.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -36,10 +29,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
   unlocked: Health is locked until then), no weight today (not measured, which is fine), a
   sync that's failing or offline. Each with what to do, if anything (connect, upload now,
   check Strava on the server). Needs the server to say when it last heard from Strava.
-- [ ] **A Home tab**: the first tab, a summary at a glance: today's steps and the week's
-  activities and totals, what needs doing (a run without shoes, an unnamed workout, changes not
-  sent), the last sync and Health upload, and shortcuts to the rest. To decide with the server:
-  what it can summarize in one request, and what the app works out from its cache.
 
 ### Notifications
 
@@ -161,6 +150,15 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **What needs doing, per activity, on Home**: a run without shoes, an unnamed run or
+  yoga, a workout that isn't a preset. The server decides what's missing (`push.missing`);
+  [terminator#56](https://github.com/jzucker2/terminator/issues/56) asks it to say so on each
+  activity. Then Home lists them, each opening the activity's Rename or Edit.
+- [ ] **Measurement and daily total labels from the server's kinds lists**
+  (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
+  They agree today; the app's are built in.
+- [ ] **Gear icons** where gear is shown (`ServerIcon.forGear`), once there's a gear screen.
+- [ ] **Words for notification kinds** to match the server's, once Settings shows them by kind.
 - [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
   simulator can run it without Health permission: the upload stopped by a log out, running
   steps from workouts, and an upload that fails halfway keeping its anchors.
@@ -174,6 +172,18 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A Home tab** (0.5.0): the first tab, with today's steps toward the goal, this week's
+  activities and totals per sport (the week starting on the user's `week_start`), the changes
+  waiting or refused, and when the last sync and Health upload were. Worked out from the cache,
+  so it opens at once and offline; an activity opens on the Activities tab. What each activity
+  is missing waits for the server (Smaller follow-ups).
+- [x] **The server web app's icons and words** (0.5.0): its own line icons, in the asset
+  catalog, for sport types, gear kinds and its default name presets, with a workout named like a
+  preset showing the preset's icon; and sport types written as it writes them ("Trail Run").
+  Built in, for speed and offline, with a test holding the server's tables. A sport type the app
+  doesn't know gets the generic icon and its spaced name, as on the web.
+- [x] **A new app icon** (0.5.0): a close-up of the server web app's robot, centred on its
+  glowing eye, with dark and tinted appearances (`docs/design/app-icon.svg`).
 - [x] **The server's feature switches** (0.4.0): the app reads `GET /client-config` (the
   server's 0.46.0) with each refresh, as defaults for the switches in Settings › Developer, so
   a feature can be turned off for everyone without a release. A switch set on the phone still

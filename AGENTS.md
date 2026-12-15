@@ -25,7 +25,9 @@ says, and follow it over this repo's code, docs or memory:
 When the server changes (a new payload version, a split category, a new field), change the app
 to match it and support only the current version, unless a change is meant to keep old ones
 working. A change to its notifications also means copying its docs' new examples into
-`ServerPayloadTests`, as they are. If the server's docs and code disagree, or the app needs
+`ServerPayloadTests`, as they are; a change to its web app's icons or sport labels
+(`app/web/icons.py`, `static/icons.svg`, `charts.sport_label`) means copying its tables into
+`ServerIconTests` and its SVGs into `ServerIcon/`. If the server's docs and code disagree, or the app needs
 something the server doesn't have, say so rather than guessing: the fix may belong in the
 server.
 
@@ -144,9 +146,10 @@ the server sends them (`distance_m`, `moving_time_s`); convert only for display
 server sends microseconds). Each new endpoint gets a route in `FakeTerminatorServer`, with the
 server's status codes.
 
-**SwiftData schema.** The models are in `SchemaV1`. Changing a stored property means a new
-`SchemaV2` and a migration stage in `TerminatorMigrationPlan`: the cache can be rebuilt from
-the server, but queued changes can't. Store enums as raw strings (`syncStateRaw`), since
+**SwiftData schema.** The models' versions are in `Persistence/Schema.swift` (`SchemaV1` on).
+Changing a stored property means a new schema version, the model's old shape frozen in the
+previous one, and a migration stage in `TerminatorMigrationPlan`, with a test migrating a store
+of the old shape on disk: the cache can be rebuilt from the server, but queued changes can't. Store enums as raw strings (`syncStateRaw`), since
 predicates can't compare enums.
 
 **Tests.** Swift Testing (`@Test`, `#expect`) for unit tests, XCTest for UI tests. Use

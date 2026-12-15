@@ -348,9 +348,11 @@ public extension FakeTerminatorServer {
     /// A user with a few activities, measurements and days, dated relative to `now`.
     static func sampleState(now: Date = .now) -> State {
         let day: TimeInterval = 86400
+        // Today, whatever the time, so it's in this week and today on Home (tests run at midnight too).
+        let today = max(Calendar.current.startOfDay(for: now), now - day * 0.2)
         let activities = [
             ActivityDTO.sample(
-                name: "Morning Run", sport: "Run", start: now - day * 0.2, meters: 8042, seconds: 2580, generic: true
+                name: "Morning Run", sport: "Run", start: today, meters: 8042, seconds: 2580, generic: true
             ),
             ActivityDTO.sample(name: "Leg Day", sport: "WeightTraining", start: now - day * 1.1, meters: 0, seconds: 3600),
             ActivityDTO.sample(name: "Tempo Tuesday", sport: "Run", start: now - day * 2.3, meters: 12070, seconds: 3300),

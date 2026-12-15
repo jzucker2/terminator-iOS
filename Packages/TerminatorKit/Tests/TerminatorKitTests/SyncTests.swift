@@ -38,6 +38,7 @@ struct SyncTests {
         #expect(try fetch(CachedMeasurement.self).count == 2)
         #expect(try fetch(CachedDay.self).count == 5)
         #expect(try fetch(CachedProfile.self).first?.email == "ada@example.com")
+        #expect(try fetch(CachedProfile.self).first?.weekStart == "monday")
     }
 
     @Test func deletionsOnTheServerReachTheCache() async throws {
@@ -318,6 +319,32 @@ struct SyncTests {
         #expect(activity.activityDescription == nil)
         let queued = try migrated.fetch(FetchDescriptor<PendingOperation>())
         #expect(queued.first?.operation == .renameActivity(activityID: id, name: "Mine", onStrava: false))
+    }
+
+    @Test func aVersion2StoreOnDiskMigratesAndKeepsItsProfileAndQueuedChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Terminator.store")
+        let user = UUID()
+        let activity = UUID()
+        do {
+            let schema = Schema(versionedSchema: SchemaV2.self)
+            let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let context = ModelContext(old)
+            context.insert(SchemaV2.CachedProfile(userID: user, email: "ada@example.com", units: "imperial"))
+            context.insert(try PendingOperation(operation: .renameActivity(activityID: activity, name: "Mine", onStrava: false)))
+            try context.save()
+        }
+
+        let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
+        let profile = try #require(try migrated.fetch(FetchDescriptor<CachedProfile>()).first)
+        #expect(profile.userID == user)
+        #expect(profile.unitSystem == .imperial)
+        #expect(profile.weekStart == nil)
+        #expect(profile.firstWeekday == 2)  // Monday, as the server, until a pull says
+        let queued = try migrated.fetch(FetchDescriptor<PendingOperation>())
+        #expect(queued.first?.operation == .renameActivity(activityID: activity, name: "Mine", onStrava: false))
     }
 
     @Test func aRenameQueuedBeforePresetsExistedStillDecodes() throws {

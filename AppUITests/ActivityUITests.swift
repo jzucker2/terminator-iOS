@@ -4,6 +4,8 @@ import XCTest
 final class ActivityUITests: UITestCase {
     func testEditAnActivity() throws {
         logIn()
+        waitForHome()
+        openTab("Activities")
         let run = app.staticTexts["Morning Run"]
         XCTAssertTrue(run.waitForExistence(timeout: 10))
         run.tap()
@@ -30,8 +32,8 @@ final class ActivityUITests: UITestCase {
 
     func testDeleteAMeasurement() throws {
         logIn()
-        XCTAssertTrue(app.staticTexts["Morning Run"].waitForExistence(timeout: 10))
-        app.buttons["Health"].firstMatch.tap()
+        waitForHome()
+        openTab("Health")
         let weight = app.staticTexts["74.8 kg"]
         XCTAssertTrue(weight.waitForExistence(timeout: 10))
 
