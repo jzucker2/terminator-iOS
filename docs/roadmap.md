@@ -202,7 +202,7 @@ logs directly from the Collector.
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
 - [ ] **A client id for injuries and check-ins** on the server (as measurements have, its
-  0.41.0), so an add sent again after a lost answer isn't stored twice. Until then the app
+  0.41.0; [terminator#60](https://github.com/jzucker2/terminator/issues/60)), so an add sent again after a lost answer isn't stored twice. Until then the app
   looks for an identical one it doesn't know before adding (one more request each), which
   would also take one made identically on the web since the last pull.
 - [ ] **Each injury's check-ins in `GET /injuries`** (an `include` the server would add): today a
