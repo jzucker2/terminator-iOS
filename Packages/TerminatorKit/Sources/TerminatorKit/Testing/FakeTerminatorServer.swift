@@ -21,6 +21,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         )
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
+        /// Each install's device, by the `client_id` its login sent.
+        public var deviceClientIDs: [String: UUID] = [:]
         public var gear: [GearDTO] = []
         /// Each with all its check-ins (`check_ins`), newest first.
         public var injuries: [InjuryDTO] = []
@@ -128,15 +130,9 @@ public final class FakeTerminatorServer: HTTPTransport {
                 return (401, try encoder.encode(["detail": "Incorrect email or password"]))
             }
             let tokens = issueTokens(&state)
-            let device = DeviceDTO(
-                id: UUID(), name: login.device.name, platform: "ios", appVersion: login.device.appVersion,
-                hasPushToken: login.device.pushToken != nil, pushSandbox: login.device.pushSandbox,
-                createdAt: .now, lastSeenAt: .now, current: true
-            )
-            state.devices.append(device)
-            state.payloadVersions[device.id] = login.device.pushPayloadVersion
+            let device = register(login.device, in: &state)
             return (201, try encoder.encode(DeviceTokens(
-                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device
             )))
         case ("POST", "auth/device-pair"):
             let pair = try decoder.decode(DevicePairRequest.self, from: body ?? Data())
@@ -144,15 +140,9 @@ public final class FakeTerminatorServer: HTTPTransport {
                 return (401, try encoder.encode(["detail": "That code is wrong, used or expired"]))
             }
             let tokens = issueTokens(&state)
-            let device = DeviceDTO(
-                id: UUID(), name: pair.device.name, platform: "ios", appVersion: pair.device.appVersion,
-                hasPushToken: pair.device.pushToken != nil, pushSandbox: pair.device.pushSandbox,
-                createdAt: .now, lastSeenAt: .now, current: true
-            )
-            state.devices.append(device)
-            state.payloadVersions[device.id] = pair.device.pushPayloadVersion
+            let device = register(pair.device, in: &state)
             return (201, try encoder.encode(DeviceTokens(
-                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device.id
+                accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device
             )))
         case ("POST", "auth/refresh"):
             let refresh = try decoder.decode([String: String].self, from: body ?? Data())
@@ -327,6 +317,27 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (422, "That isn't one of your shoes or bikes.")
         }
         return nil
+    }
+
+    /// A login's device, as the server's `devices.register`: one already made with the install's
+    /// `client_id` is used again, updated with what was sent; otherwise a new one.
+    private func register(_ info: DeviceInfo, in state: inout State) -> UUID {
+        var device = DeviceDTO(
+            id: UUID(), name: info.name, platform: "ios", appVersion: info.appVersion,
+            hasPushToken: info.pushToken != nil, pushSandbox: info.pushSandbox,
+            createdAt: .now, lastSeenAt: .now, current: true
+        )
+        if let clientID = info.clientID, let known = state.deviceClientIDs[clientID],
+           let index = state.devices.firstIndex(where: { $0.id == known }) {
+            device.id = known
+            device.createdAt = state.devices[index].createdAt
+            state.devices[index] = device
+        } else {
+            state.devices.append(device)
+            if let clientID = info.clientID { state.deviceClientIDs[clientID] = device.id }
+        }
+        state.payloadVersions[device.id] = info.pushPayloadVersion
+        return device.id
     }
 
     private func issueTokens(_ state: inout State) -> (access: String, refresh: String) {

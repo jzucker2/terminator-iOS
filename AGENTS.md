@@ -166,8 +166,9 @@ predicates can't compare enums.
 
 **Tests.** Swift Testing (`@Test`, `#expect`) for unit tests, XCTest for UI tests. Use
 `FakeTerminatorServer` and `TerminatorStore.makeContainer(inMemory: true)`, never a real
-server. Suites that make SwiftData stores run `.serialized` (Core Data can crash when
-in-memory stores are set up in parallel). Avoid sleeps; await the engine instead
+server. Suites that make SwiftData stores go in an `extension StoreSuites`, which runs them one at a
+time (Core Data can crash when in-memory stores are set up in parallel, and `.serialized` on a
+suite keeps only its own tests apart, not two suites). Avoid sleeps; await the engine instead
 (`await engine.sync()` waits for any sync already running). To act while a request is under
 way, hold it at the fake server (`server.gate.hold`, `await server.gate.arrival(of:)`,
 `server.gate.release`) rather than guessing how long it takes: a sleep long enough on a Mac

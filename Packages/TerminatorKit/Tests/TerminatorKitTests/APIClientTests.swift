@@ -18,6 +18,18 @@ struct APIClientTests {
         #expect(server.requests == ["POST auth/device-login"])
     }
 
+    @Test func aLoginSentAgainGetsTheSameDeviceBack() async throws {
+        var install = device
+        install.clientID = "6F1C2B9E-0A4D-4E7B-8C3F-5D2A9B1E7C40"
+        let first = try await client.logIn(server: serverURL, email: "ada@example.com", password: "password", device: install)
+        // As if the first answer was lost, and the app logged in again (pairing goes the same way).
+        let again = try await client.logIn(server: serverURL, email: "ada@example.com", password: "password", device: install)
+        #expect(again.deviceID == first.deviceID)
+        #expect(server.withState { $0.devices.count } == 1)
+        let body = try #require(String(data: JSONCoding.makeEncoder().encode(install), encoding: .utf8))
+        #expect(body.contains(#""client_id":"6F1C2B9E-0A4D-4E7B-8C3F-5D2A9B1E7C40""#))
+    }
+
     @Test func wrongPasswordIsAnHTTPErrorWithTheServersMessage() async throws {
         await #expect(throws: APIError.unauthorized) {
             try await client.logIn(server: serverURL, email: "ada@example.com", password: "nope", device: device)

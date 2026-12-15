@@ -39,10 +39,13 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
     /// back from this phone rather than sending what it would ignore (its 0.46.0; an older
     /// server ignores it).
     public var pushPayloadVersion: Int?
+    /// This install's id (`client_id`, the server's 0.49.0), so a login retried after a lost answer
+    /// gets the same device back rather than a second one.
+    public var clientID: String?
 
     public init(
         name: String, appVersion: String?, pushToken: String? = nil, pushSandbox: Bool, platform: String = "ios",
-        pushPayloadVersion: Int? = PushPayload.supportedVersion
+        pushPayloadVersion: Int? = PushPayload.supportedVersion, clientID: String? = nil
     ) {
         self.name = name
         self.platform = platform
@@ -50,6 +53,7 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
         self.pushToken = pushToken
         self.pushSandbox = pushSandbox
         self.pushPayloadVersion = pushPayloadVersion
+        self.clientID = clientID
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -58,6 +62,7 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
         case pushToken = "push_token"
         case pushSandbox = "push_sandbox"
         case pushPayloadVersion = "push_payload_version"
+        case clientID = "client_id"
     }
 }
 

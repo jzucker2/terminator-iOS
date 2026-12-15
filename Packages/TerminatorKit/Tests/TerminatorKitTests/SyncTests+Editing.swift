@@ -4,7 +4,7 @@ import Testing
 @testable import TerminatorKit
 
 /// Editing activities: part of ``SyncTests`` (the same serialized suite), in a file of its own.
-extension SyncTests {
+extension StoreSuites.SyncTests {
     private func cachedActivity(_ id: UUID) throws -> CachedActivity {
         try #require(try fetch(CachedActivity.self).first { $0.remoteID == id })
     }

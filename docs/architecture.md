@@ -105,15 +105,17 @@ with the queue on top, so a change replaced or refused before it's sent leaves n
 (a default taken back gives the old one back). Injuries and check-ins can be made offline:
 each row has a local id, and its server id (`remoteID`) once its add has been sent. Queued
 operations name them by local id, and the engine looks the server ids up as it sends each one,
-so a check-in made offline on an injury made offline is sent after it, with its new id. A
-change to an injury not sent yet is queued after its add, never folded into it: the add keeps
-what it first sent, which the lookup below depends on. A newer change to an injury replaces the
-one queued where it is, keeping its turn (unless that one is being sent): a check-in queued
-after it may only be valid with it (a start moved earlier), so it must still go first. The engine sends each operation as it is
-when its turn comes (`SyncStore.beginSending` returns it), not as it was when the queue was read. The server has
-no client id for injuries or check-ins (it has for measurements), so an add whose answer was
-lost (a timeout) could be made twice: before adding one, the engine looks on the server for an
-identical one the phone doesn't know yet, and takes that instead. A refused delete takes back
+so a check-in made offline on an injury made offline is sent after it, with its new id. Each
+add sends its local id as its `client_id` (the server's 0.49.0), so an add whose answer was
+lost (a timeout) and is sent again gets back the one stored the first time, and a pull that
+sees such a row before then takes it as the one made here (`client_id` matching its local id)
+rather than showing it twice. A change to an injury not sent yet is queued after its add, never
+folded into it: the server answers a repeated add with what was first stored, whatever it says
+now. A newer change to an injury replaces the one queued where it is, keeping its turn (unless
+that one is being sent), with no failed tries: a check-in queued after it may only be valid
+with it (a start moved earlier), so it must still go first. The engine sends each operation as
+it is when its turn comes (`SyncStore.beginSending` returns it), not as it was when the queue
+was read. A refused delete takes back
 what was dropped with it (check-ins made here go, ones deleted here come back). Injuries are health information: a refusal's `SyncIssue` and a bug report's
 outbox lines say what kind of change it was, never what it was about.
 
@@ -207,14 +209,14 @@ A request can reach the server and its answer be lost (a timeout, the connection
 the app then sends it again. So every request that stores something new on the server, one
 change or a batch, carries an id the server finds it again by: the client's own (`client_id`,
 the row's local id) or one it already has (a Health sample's UUID). Requests that set a value
-(a rename, a gear setting, a PATCH) are already safe to repeat. Audited for 0.7.0:
+(a rename, a gear setting, a PATCH) are already safe to repeat. Audited for 0.7.0, against the server's 0.49.0:
 
 | Request | Sent again |
 | --- | --- |
 | `POST /apple-health/samples` (batches) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /apple-health/measurements` | Safe once used: takes a `client_id` (the server's 0.41.0); the app doesn't add measurements by hand yet |
-| `POST /injuries`, `POST /injuries/{id}/check-ins` | Not yet: the engine looks for an identical one first; `client_id` coming in the server's 0.49.0 ([terminator#61](https://github.com/jzucker2/terminator/pull/61)) |
-| `POST /auth/device-login`, `/auth/device-pair` | Not yet: a retry adds a second device; `client_id` coming in the server's 0.49.0 |
+| `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
+| `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
@@ -222,7 +224,9 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 ## Logging in
 
 The app logs in with `POST /auth/device-login`, which makes a **device** on the server for this
-phone and returns tokens tied to it, plus its push token if it has one. Access tokens last 30
+phone and returns tokens tied to it, plus its push token if it has one. The device carries the
+install's id (`client_id`, Apple's `identifierForVendor`), so a login retried after a lost
+answer, or a later login from the same install, gets the same device back rather than another. Access tokens last 30
 minutes and refresh tokens 14 days; `APIClient` refreshes as needed. If the refresh is refused
 (the device was removed, "log out everywhere", a password change), the login is cleared and the
 app returns to the login screen saying why.

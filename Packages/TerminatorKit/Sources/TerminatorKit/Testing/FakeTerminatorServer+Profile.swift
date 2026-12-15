@@ -55,7 +55,44 @@ extension FakeTerminatorServer {
         }
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    /// `POST /injuries`: with a `client_id` sent before, the one stored then (`200`).
+    private func addInjury(body: Data?, state: inout State) throws -> (Int, Data?) {
+        let fields = try decoder.decode(InjuryFields.self, from: body ?? Data())
+        let clientID = try decoder.decode(ClientIDBody.self, from: body ?? Data()).clientID
+        if let clientID, let stored = state.injuries.first(where: { $0.clientID == clientID }) {
+            return (200, try encoder.encode(stored))  // sent before: that one, whatever the rest says
+        }
+        do {
+            let tidy = try InjuryRules.validated(fields)
+            let made = InjuryDTO(id: UUID(), fields: tidy, createdAt: .now, checkIns: [], clientID: clientID)
+            state.injuries.append(made)
+            return (201, try encoder.encode(made))
+        } catch let problem as InjuryRules.Problem {
+            return (422, try encoder.encode(["detail": problem.message]))
+        }
+    }
+
+    /// `POST /injuries/{id}/check-ins`, as for an injury.
+    private func addCheckIn(body: Data?, at index: Int, state: inout State) throws -> (Int, Data?) {
+        let fields = try decoder.decode(CheckInFields.self, from: body ?? Data())
+        let clientID = try decoder.decode(ClientIDBody.self, from: body ?? Data()).clientID
+        if let clientID, let stored = state.injuries[index].checkIns?.first(where: { $0.clientID == clientID }) {
+            return (200, try encoder.encode(stored))
+        }
+        do {
+            let tidy = try InjuryRules.validated(fields, startedOn: state.injuries[index].startedOn)
+            let made = CheckInDTO(
+                id: UUID(), checkedOn: tidy.checkedOn, pain: tidy.pain, feeling: tidy.feeling, note: tidy.note, createdAt: .now,
+                clientID: clientID
+            )
+            state.injuries[index].checkIns = ([made] + (state.injuries[index].checkIns ?? []))
+                .sorted { ($0.checkedOn, $0.createdAt) > ($1.checkedOn, $1.createdAt) }
+            return (201, try encoder.encode(made))
+        } catch let problem as InjuryRules.Problem {
+            return (422, try encoder.encode(["detail": problem.message]))
+        }
+    }
+
     private func routeInjuries(method: String, parts: [String], body: Data?, state: inout State) throws -> (Int, Data?)? {
         let index = parts.count >= 2 ? state.injuries.firstIndex { $0.id.uuidString.lowercased() == parts[1] } : nil
         if parts.count >= 2, index == nil { return (404, try encoder.encode(["detail": "Injury not found"])) }
@@ -69,15 +106,7 @@ extension FakeTerminatorServer {
             }
             return (200, try encoder.encode(listed))
         case ("POST", 1):
-            let fields = try decoder.decode(InjuryFields.self, from: body ?? Data())
-            do {
-                let tidy = try InjuryRules.validated(fields)
-                let made = InjuryDTO(id: UUID(), fields: tidy, createdAt: .now, checkIns: [])
-                state.injuries.append(made)
-                return (201, try encoder.encode(made))
-            } catch let problem as InjuryRules.Problem {
-                return (422, try encoder.encode(["detail": problem.message]))
-            }
+            return try addInjury(body: body, state: &state)
         case ("GET", 2):
             return (200, try encoder.encode(state.injuries[index ?? 0]))
         case ("PATCH", 2):
@@ -94,19 +123,7 @@ extension FakeTerminatorServer {
             state.injuries.remove(at: index ?? 0)
             return (204, nil)
         case ("POST", 3) where parts[2] == "check-ins":
-            let index = index ?? 0
-            let fields = try decoder.decode(CheckInFields.self, from: body ?? Data())
-            do {
-                let tidy = try InjuryRules.validated(fields, startedOn: state.injuries[index].startedOn)
-                let made = CheckInDTO(
-                    id: UUID(), checkedOn: tidy.checkedOn, pain: tidy.pain, feeling: tidy.feeling, note: tidy.note, createdAt: .now
-                )
-                state.injuries[index].checkIns = ([made] + (state.injuries[index].checkIns ?? []))
-                    .sorted { ($0.checkedOn, $0.createdAt) > ($1.checkedOn, $1.createdAt) }
-                return (201, try encoder.encode(made))
-            } catch let problem as InjuryRules.Problem {
-                return (422, try encoder.encode(["detail": problem.message]))
-            }
+            return try addCheckIn(body: body, at: index ?? 0, state: &state)
         case ("DELETE", 4) where parts[2] == "check-ins":
             let index = index ?? 0
             let before = state.injuries[index].checkIns?.count ?? 0
@@ -143,5 +160,14 @@ extension FakeTerminatorServer {
             InjuryDTO(id: UUID(), fields: calf, createdAt: now - day * 6, checkIns: [checkIn]),
             InjuryDTO(id: UUID(), fields: ankle, createdAt: now - day * 120, checkIns: [])
         ]
+    }
+}
+
+/// A new injury's or check-in's `client_id`, if the request sent one.
+private struct ClientIDBody: Decodable {
+    var clientID: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case clientID = "client_id"
     }
 }

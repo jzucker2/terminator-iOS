@@ -305,7 +305,11 @@ final class AppModel {
     private func deviceInfo() -> DeviceInfo {
         DeviceInfo(
             name: UIDevice.current.name, appVersion: Self.appVersion,
-            pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox
+            pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox,
+            // This install's id, so a login retried after a lost answer gets the same device back.
+            // Apple's own: kept while any of the developer's apps stays installed. Nil only
+            // briefly after a restart, before the first unlock, when a login then goes without.
+            clientID: UIDevice.current.identifierForVendor?.uuidString
         )
     }
 

@@ -104,9 +104,14 @@ extension SyncStore {
         for row in existing {
             if let remoteID = row.remoteID { byRemoteID[remoteID] = row }
         }
+        let unsent = Self.byClientID(existing.filter { $0.remoteID == nil }, \.localID)
         for dto in dtos {
             let row: CachedInjury
-            if let cached = byRemoteID.removeValue(forKey: dto.id) {
+            if let made = dto.clientID.flatMap({ unsent[$0] }) {
+                // Added here, stored, and its answer lost: it's this one, with its change still queued.
+                made.remoteID = dto.id
+                row = made
+            } else if let cached = byRemoteID.removeValue(forKey: dto.id) {
                 row = cached
                 if row.syncState == .synced {
                     row.apply(dto.fields)
@@ -130,11 +135,15 @@ extension SyncStore {
 
     private func applyCheckIns(_ dtos: [CheckInDTO], injuryLocalID: UUID) throws {
         var byRemoteID: [UUID: CachedCheckIn] = [:]
-        for row in try checkIns(of: injuryLocalID) {
+        let rows = try checkIns(of: injuryLocalID)
+        for row in rows {
             if let remoteID = row.remoteID { byRemoteID[remoteID] = row }
         }
+        let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
         for dto in dtos {
-            if let row = byRemoteID.removeValue(forKey: dto.id) {
+            if let made = dto.clientID.flatMap({ unsent[$0] }) {
+                made.remoteID = dto.id  // as for an injury: its add's answer was lost
+            } else if let row = byRemoteID.removeValue(forKey: dto.id) {
                 if row.syncState == .synced { row.update(from: dto) }
             } else {
                 modelContext.insert(CachedCheckIn(dto: dto, injuryLocalID: injuryLocalID))
@@ -245,14 +254,6 @@ extension SyncStore {
 
     /// The server ids already cached: an injury or check-in on the server that isn't one of
     /// these may be an earlier try at an add whose answer was lost.
-    public func knownInjuryIDs() throws -> Set<UUID> {
-        Set(try modelContext.fetch(FetchDescriptor<CachedInjury>()).compactMap(\.remoteID))
-    }
-
-    public func knownCheckInIDs() throws -> Set<UUID> {
-        Set(try modelContext.fetch(FetchDescriptor<CachedCheckIn>()).compactMap(\.remoteID))
-    }
-
     public func checkInRemoteID(_ localID: UUID) throws -> UUID? {
         let target = localID
         return try modelContext.fetch(FetchDescriptor<CachedCheckIn>(predicate: #Predicate { $0.localID == target })).first?.remoteID
@@ -380,6 +381,11 @@ extension SyncStore {
     }
 
     /// Queued operations whose key starts with `prefix`, oldest first.
+    /// Rows not sent yet by the client id their add sends (their local id).
+    private static func byClientID<Row>(_ rows: [Row], _ localID: KeyPath<Row, UUID>) -> [String: Row] {
+        Dictionary(rows.map { ($0[keyPath: localID].uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     private func operations(withPrefix prefix: String) throws -> [PendingOperation] {
         let descriptor = FetchDescriptor<PendingOperation>(
             predicate: #Predicate { $0.entityKey.starts(with: prefix) }, sortBy: [SortDescriptor(\.createdAt)]

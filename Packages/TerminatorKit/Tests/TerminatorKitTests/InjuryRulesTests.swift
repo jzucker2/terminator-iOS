@@ -66,6 +66,16 @@ struct InjuryRulesTests {
         #expect(json.contains(#""body_part":null"#))
     }
 
+    @Test func aNewInjurySendsItsClientIDBesideItsFields() throws {
+        let id = try #require(UUID(uuidString: "3F2B8C1D-6E4A-4F0B-9A7C-2D5E8F1A3B6C"))
+        let request = API.addInjury(InjuryFields(name: "Knee", startedOn: today), clientID: id)
+        let json = try #require(request.body.flatMap { String(data: $0, encoding: .utf8) })
+        #expect(json.contains(#""client_id":"3F2B8C1D-6E4A-4F0B-9A7C-2D5E8F1A3B6C""#))
+        #expect(json.contains(#""name":"Knee""#) && json.contains(#""ended_on":null"#))
+        let checkIn = API.addCheckIn(id, CheckInFields(checkedOn: today, pain: 2), clientID: id)
+        #expect(checkIn.body.flatMap { String(data: $0, encoding: .utf8) }?.contains(#""client_id":"3F2B8C1D"#) == true)
+    }
+
     @Test func aGearSettingSendsOnlyItsField() throws {
         let body = try JSONCoding.makeEncoder().encode(GearUpdateBody(change: .active(nil)))
         #expect(String(data: body, encoding: .utf8) == #"{"is_active":null}"#)
