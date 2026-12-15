@@ -106,7 +106,9 @@ each row has a local id, and its server id (`remoteID`) once its add has been se
 operations name them by local id, and the engine looks the server ids up as it sends each one,
 so a check-in made offline on an injury made offline is sent after it, with its new id. A
 change to an injury not sent yet is queued after its add, never folded into it: the add keeps
-what it first sent, which the lookup below depends on. The engine sends each operation as it is
+what it first sent, which the lookup below depends on. A newer change to an injury replaces the
+one queued where it is, keeping its turn (unless that one is being sent): a check-in queued
+after it may only be valid with it (a start moved earlier), so it must still go first. The engine sends each operation as it is
 when its turn comes (`SyncStore.beginSending` returns it), not as it was when the queue was read. The server has
 no client id for injuries or check-ins (it has for measurements), so an add whose answer was
 lost (a timeout) could be made twice: before adding one, the engine looks on the server for an

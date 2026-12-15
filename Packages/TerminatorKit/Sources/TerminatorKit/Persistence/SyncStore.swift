@@ -260,7 +260,8 @@ public actor SyncStore {
 
     /// Marks it as being sent and returns it as it is now, or nil if it was replaced since it was
     /// read (a newer change to the same thing): the engine skips it, and sends the newer one.
-    /// What's sent is read here, not when the queue was, so it's always the latest.
+    /// What's sent is read here, not when the queue was: a change to an injury replaces one
+    /// already queued in place (keeping its turn), which may happen after the engine read it.
     public func beginSending(_ operationID: UUID) throws -> OutboxOperation? {
         let target = operationID
         guard let row = try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })).first,

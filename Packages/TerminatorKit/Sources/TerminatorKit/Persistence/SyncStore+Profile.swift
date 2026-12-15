@@ -157,16 +157,23 @@ extension SyncStore {
         return localID
     }
 
-    /// Changes it here at once, and queues the change, replacing an earlier one. One not sent yet
-    /// keeps its queued add as it is, the change sent after it: an add whose answer was lost is
-    /// found again by what it first sent (`SyncEngine`), so that mustn't change.
+    /// Changes it here at once, and queues the change. One not sent yet keeps its queued add as
+    /// it is, the change sent after it: an add whose answer was lost is found again by what it
+    /// first sent (`SyncEngine`), so that mustn't change. A change already queued (and not being
+    /// sent) is replaced where it is, keeping its place: a check-in queued after it may depend on
+    /// it (a start moved earlier), and must still be sent after it.
     public func updateInjury(_ localID: UUID, _ fields: InjuryFields, today: DayKey = DayKey(date: .now)) throws {
         guard let row = try injury(localID) else { return }
         let first = try checkIns(of: localID).filter { $0.syncState != .pendingDelete }.compactMap(\.day).min()
         let tidy = try InjuryRules.validated(fields, firstCheckIn: first, today: today)
         row.apply(tidy)
         if row.syncState != .pendingCreate { row.syncState = .pendingUpdate }
-        try enqueue(.updateInjury(localID: localID, fields: tidy))
+        let change = OutboxOperation.updateInjury(localID: localID, fields: tidy)
+        if let queued = try operations(withPrefix: change.entityKey).first(where: { $0.id != sending }) {
+            queued.payload = try JSONCoding.makeEncoder().encode(change)  // the engine reads it as it sends
+        } else {
+            try enqueue(change)
+        }
         try modelContext.save()
     }
 

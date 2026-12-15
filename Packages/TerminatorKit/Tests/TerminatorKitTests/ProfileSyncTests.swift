@@ -384,6 +384,40 @@ struct ProfileSyncTests {
         #expect(!server.requests.contains { $0 == "POST injuries" || $0.hasSuffix("/check-ins") })
     }
 
+    @Test func aCheckInThatDependsOnAQueuedChangeIsStillSentAfterItWhenItsReplaced() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let store = engine.store
+        func day(_ ago: Double) -> DayKey { DayKey(date: .now - 86400 * ago) }
+        server.isOffline = true
+        let id = try await store.addInjury(InjuryFields(name: "Shin splints", startedOn: day(2)))
+        try await store.updateInjury(id, InjuryFields(name: "Shin splints", startedOn: day(5)))  // started earlier
+        try await store.checkIn(id, CheckInFields(checkedOn: day(4), pain: 3))  // only valid with that start
+        try await store.updateInjury(id, InjuryFields(name: "Shin splints", side: .left, startedOn: day(5)))
+        server.isOffline = false
+        await engine.sync()
+        let onServer = try #require(server.withState { $0.injuries.first { $0.name == "Shin splints" } })
+        #expect(onServer.checkIns?.map(\.pain) == [3])
+        #expect(onServer.side == .left && onServer.startedOn == day(5))
+        #expect(try fetch(SyncIssue.self).isEmpty)
+    }
+
+    @Test func aChangeReplacedWhereItIsIsSentWholeEvenIfTheQueueWasReadBefore() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let store = engine.store
+        let calf = try #require(try injury("Sore calf"))
+        var first = calf.fields
+        first.note = "first"
+        try await store.updateInjury(calf.localID, first)
+        let read = try #require(try await store.pendingOperations().first)  // a sync reads the queue
+        var newer = calf.fields
+        newer.note = "newer"
+        try await store.updateInjury(calf.localID, newer)  // replaced where it is
+        #expect(try await store.beginSending(read.id) == .updateInjury(localID: calf.localID, fields: newer))
+        await store.endSending()
+    }
+
     // MARK: Migration
 
     @Test func aVersion4StoreOnDiskMigratesAndKeepsItsQueuedChanges() throws {
