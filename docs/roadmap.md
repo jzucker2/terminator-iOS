@@ -32,6 +32,11 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
+- [ ] **Send a sample run, workout or yoga notification** from Settings › Notifications, beside
+  the test one, to check the buttons (the shoes and presets, and the server's
+  `notification_actions` switch) without a new activity from Strava. Needs the server to send
+  one built from the newest real activity of that sport
+  ([terminator#58](https://github.com/jzucker2/terminator/issues/58)).
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
