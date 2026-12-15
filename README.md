@@ -42,7 +42,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
-- **Profile:** you, your injuries and your gear, with Settings in its toolbar. Add an injury
+- **Profile:** you and your injuries, a Gear screen, and Settings in its toolbar. Add an injury
   (what, where, which side, when) and check in on it (a pain score, better or worse, a note).
   See each pair of shoes' or bike's distance and use, make it your default, retire it, or mark
   it for runs. All of it works offline.

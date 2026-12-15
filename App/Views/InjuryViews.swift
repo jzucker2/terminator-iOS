@@ -326,9 +326,11 @@ struct CheckInSheet: View {
                 }
                 Section {
                     TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
-                    DatePicker(
-                        "Day", selection: $day, in: (injury.startDay?.date() ?? .distantPast)...Date.now, displayedComponents: .date
-                    )
+                    // Never a backwards range, which would crash: a start the phone thinks is after
+                    // today (a server ahead of the phone's clock) still allows today.
+                    let now = Date.now
+                    let start = min(injury.startDay?.date() ?? .distantPast, now)
+                    DatePicker("Day", selection: $day, in: start...now, displayedComponents: .date)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }

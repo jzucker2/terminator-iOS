@@ -401,8 +401,10 @@ struct AppModelTests {
     @Test func settingsOpensOnTheProfileTabAndClosesAtLogOut() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let stack = model.profileStackID
         model.openSettings()
         #expect(model.selectedTab == .profile && model.showsSettings)
+        #expect(model.profileStackID != stack)  // from Profile's root, over whatever was pushed
         await model.logOut()
         #expect(model.selectedTab == .home && !model.showsSettings)
     }

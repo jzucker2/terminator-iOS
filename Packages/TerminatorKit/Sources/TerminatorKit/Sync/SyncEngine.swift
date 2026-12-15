@@ -224,9 +224,9 @@ public actor SyncEngine {
         var sent = 0
         for queued in try await store.pendingOperations() {
             try Task.checkCancellation()
-            guard try await store.beginSending(queued.id) else { continue }
+            guard let operation = try await store.beginSending(queued.id) else { continue }
             do {
-                let outcome = try await send(queued.operation)
+                let outcome = try await send(operation)
                 try await store.complete(queued.id, outcome: outcome)
                 sent += 1
             } catch let error as APIError where error.isOffline || error == .unauthorized || error == .notLoggedIn {
@@ -281,6 +281,12 @@ public actor SyncEngine {
     private func sendInjury(_ operation: OutboxOperation) async throws -> OperationOutcome {
         switch operation {
         case let .addInjury(localID, fields):
+            // An earlier try may have reached the server with its answer lost (a timeout): the
+            // server has no client id for injuries, so look for that one before adding another.
+            let known = try await store.knownInjuryIDs()
+            if let made = try await api.send(API.injuries()).first(where: { !known.contains($0.id) && $0.fields == fields }) {
+                return .injuryAdded(localID: localID, made)
+            }
             return .injuryAdded(localID: localID, try await api.send(API.addInjury(fields)))
         case let .updateInjury(localID, fields):
             guard let remote = try await store.injuryRemoteID(localID) else { return .skipped }
@@ -302,6 +308,12 @@ public actor SyncEngine {
         case let .addCheckIn(injuryLocalID, localID, fields):
             guard let remote = try await store.injuryRemoteID(injuryLocalID) else {
                 throw InjuryRules.Problem(message: "its injury isn't on the server")
+            }
+            // As for an injury: an earlier try may have made it already.
+            let known = try await store.knownCheckInIDs()
+            let existing = try await api.send(API.injury(remote)).checkIns ?? []
+            if let made = existing.first(where: { !known.contains($0.id) && $0.fields == fields }) {
+                return .checkInAdded(localID: localID, made)
             }
             return .checkInAdded(localID: localID, try await api.send(API.addCheckIn(remote, fields)))
         case let .deleteCheckIn(injuryLocalID, localID):

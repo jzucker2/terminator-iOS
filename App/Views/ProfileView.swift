@@ -35,6 +35,7 @@ struct ProfileView: View {
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
             .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }
         }
+        .id(model.profileStackID)
     }
 
     private var youSection: some View {
@@ -46,13 +47,9 @@ struct ProfileView: View {
                     Text(email).foregroundStyle(.secondary)
                 }
             }
-            LabeledContent("Units", value: units == .imperial ? "Miles and feet" : "Kilometres and metres")
-            LabeledContent("Weeks start on", value: profile?.firstWeekday == 1 ? "Sunday" : "Monday")
             if let goal = profile?.dailyStepGoal, goal > 0 {
                 LabeledContent("Daily step goal", value: "\(goal.formatted()) steps")
             }
-        } footer: {
-            Text("These are your server's settings: change them there.")
         }
     }
 
@@ -80,26 +77,30 @@ struct ProfileView: View {
     }
 
     private var gearSection: some View {
-        let inUse = GearOrder.sorted(gear.filter(\.active))
-        let retired = gear.count - inUse.count
-        return Section {
-            ForEach(inUse) { item in
-                NavigationLink {
-                    GearDetailView(gear: item)
-                } label: {
-                    GearRow(gear: item, units: units)
+        Section {
+            NavigationLink {
+                GearListView(units: units)
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Gear")
+                        Text(gearSummary).font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(ServerIcon.forGear(kind: "shoe")).resizable().scaledToFit().foregroundStyle(.tint)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityIdentifier("profile.gear")
             }
-            if gear.isEmpty {
-                Text("Your shoes and bikes from Strava appear here after a sync.").foregroundStyle(.secondary)
-            }
-            if retired > 0 {
-                NavigationLink("Not in use (\(retired))") { RetiredGearView(units: units) }
-            }
-        } header: {
-            Text("Gear")
+            .accessibilityIdentifier("profile.gear")
         }
+    }
+
+    /// "4 in use · Daily trainers": how many, and the default shoes.
+    private var gearSummary: String {
+        guard !gear.isEmpty else { return "Your shoes and bikes, after a sync" }
+        let inUse = gear.filter(\.active).count
+        let shoes = gear.first { $0.kind == "shoe" && $0.isDefault }
+        return (["\(inUse) in use"] + [shoes?.displayName].compactMap(\.self)).joined(separator: " · ")
     }
 
     private func latest(of injury: CachedInjury) -> CachedCheckIn? {

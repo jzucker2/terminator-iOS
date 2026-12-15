@@ -20,6 +20,9 @@ public struct CheckInDTO: Codable, Sendable, Equatable, Identifiable {
     public var note: String?
     public var createdAt: Date
 
+    /// What the user said, to compare with a check-in queued here.
+    public var fields: CheckInFields { CheckInFields(checkedOn: checkedOn, pain: pain, feeling: feeling, note: note) }
+
     public init(id: UUID, checkedOn: DayKey, pain: Int?, feeling: CheckInFeeling?, note: String?, createdAt: Date) {
         self.id = id
         self.checkedOn = checkedOn

@@ -4,9 +4,11 @@ import TerminatorKit
 // The Profile tab's actions. Gear settings, injuries and check-ins change the cache at once and
 // are sent through the outbox (offline first); refreshing gear from Strava needs the server.
 extension AppModel {
-    /// Opens Settings, on top of the Profile tab.
+    /// Opens Settings, on top of the Profile tab: from its root, as Settings opens from there,
+    /// whatever page (an injury, gear) was pushed on it before.
     func openSettings() {
         selectedTab = .profile
+        profileStackID = UUID()
         showsSettings = true
     }
 

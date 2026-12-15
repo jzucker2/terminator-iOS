@@ -26,6 +26,12 @@ priority; **Done** is newest release first, each with the release it shipped in.
   unlocked: Health is locked until then), no weight today (not measured, which is fine), a
   sync that's failing or offline. Each with what to do, if anything (connect, upload now,
   check Strava on the server). Needs the server to say when it last heard from Strava.
+- [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
+  `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
+  background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
+  `UIColorName` (images in the asset catalog, no storyboard). To decide: the image's size and
+  whether it matches the icon's close-up or shows the whole robot; and it should look like
+  the first screen that follows, so the app seems to open at once.
 
 ### Notifications
 
@@ -52,15 +58,31 @@ priority; **Done** is newest release first, each with the release it shipped in.
   their routes, nutrition, mindful minutes), and read back what's useful in the app. To decide
   with the server: which kinds it accepts (its `apple-health.md`), and each kind's permission,
   background delivery and batching here. The items below are parts of it.
-- [ ] **A switch for automatic uploads**: Settings › Health gets an "Upload automatically"
-  toggle, and the app follows it: on, the observer queries and their background delivery run;
-  off, they're stopped (`disableBackgroundDelivery`) and only "Upload now" sends. Gated on
-  Health's permission like Notifications is on iOS's: "Connect Apple Health" until asked, a way
-  to Health's settings once refused, the switch only once allowed. Remembered on the phone;
-  maybe on the server too, if it should apply to every phone. Tested: the switch starting and
-  stopping observers (behind the protocol in "Test `HealthSyncService`"), and the section's
-  three states. Health doesn't say whether reading was refused (only writing), so "refused"
-  may have to mean "asked, and nothing comes back".
+- [ ] **Switches for Apple Health sync**, in Settings › Health, gated on Health's permission like
+  Notifications is on iOS's: "Connect Apple Health" until asked, a way to Health's settings once
+  refused, the switches only once allowed. Health doesn't say whether reading was refused (only
+  writing), so "refused" may have to mean "asked, and nothing comes back".
+  - **First, an overall switch**: "Sync with Apple Health", on or off. Off, nothing is read or
+    sent: the observer queries and their background delivery stop (`disableBackgroundDelivery`)
+    and "Send now" is hidden. Turning it back on picks up from the saved anchors, so nothing
+    is sent twice or missed. Under it, the upload switches below.
+  - **Then, separate switches for background and automatic uploads**, when they're built:
+    "Upload automatically" (sends new Health data on its own, whenever the app runs: on opening,
+    after a sync, from Health's observers while it's open) and "Upload in the background"
+    (lets iOS wake the app to send: Health's background delivery, and any `BGProcessingTask`
+    from "Investigate background uploads"). They overlap (background uploads are automatic
+    ones too), so to define then: whether background is a choice under automatic, what each
+    turns on and off exactly, and what "Send now" does with both off.
+  - **Later, a switch per group**: body measurements (weight, waist, body fat, ...), daily
+    totals (steps, distance, flights, energy), and activities (workouts) once the app sends
+    them, then per kind within each (weight but not body fat). A kind switched off isn't
+    read, and isn't asked permission for when Health is connected.
+  - Separate from the `healthSync` feature switch (Settings › Developer, set by the server),
+    which says whether the feature is there at all; these are the user's choices. Remembered
+    on the phone; maybe on the server too, if they should apply to every phone (it would need
+    a preference for them). Tested: the switches starting and stopping observers (behind the
+    protocol in "Test `HealthSyncService`"), only switched-on kinds read and sent, and the
+    section's three states.
 - [ ] **Backfill Health history**: send older data on request, in steps of 6 months, 1 year,
   2 years or everything, from Settings › Health. Measurements already go back to the start
   (their first anchored query has no anchor); daily totals go back only seven days, so a
@@ -74,7 +96,7 @@ priority; **Done** is newest release first, each with the release it shipped in.
 - [ ] **Investigate background uploads**: whether Health's background delivery (hourly at best,
   per kind) is enough, or a `BGProcessingTask` should also upload when charging, catch up after
   a missed wake, and send large first uploads in pieces. Measure how often iOS really wakes the
-  app, how long it may run, and what that costs in battery, then decide what the switch above
+  app, how long it may run, and what that costs in battery, then decide what "Upload automatically"
   turns on.
 - [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
   renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
@@ -84,7 +106,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 - [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
   both places.
 - [ ] **Workouts from Health** once the server keeps them (on its roadmap).
-- [ ] **Choose what to send**, per kind, rather than all or nothing.
 
 ### Offline and sync
 
@@ -180,6 +201,10 @@ logs directly from the Collector.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
+- [ ] **A client id for injuries and check-ins** on the server (as measurements have, its
+  0.41.0), so an add sent again after a lost answer isn't stored twice. Until then the app
+  looks for an identical one it doesn't know before adding (one more request each), which
+  would also take one made identically on the web since the last pull.
 - [ ] **Each injury's check-ins in `GET /injuries`** (an `include` the server would add): today a
   pull fetches the check-ins of each current injury, and of any whose latest changed, one
   request each. Few people have many injuries, but it's a request per current one each sync.
@@ -188,11 +213,14 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **A Profile tab** (0.7.0), in place of the Settings tab: you (name, email, units, week
-  start, step goal), your injuries and your gear, with Settings in its toolbar. All from the
+- [x] **Activity rows say when** (0.7.0): each row shows its start's day and time, in the
+  phone's time zone and clock, beside its moving time; a run's shows its distance too (other
+  sports' don't, for now).
+- [x] **A Profile tab** (0.7.0), in place of the Settings tab: you (name, email, step goal),
+  your injuries, and a row opening your gear, with Settings in its toolbar (units and week start are there). All from the
   cache, so it opens offline.
-- [x] **Gear** (0.7.0): shoes and bikes with their distance and use, each kind's default first,
-  with those not in use apart. Make one your default, retire it or mark it for runs (the
+- [x] **Gear** (0.7.0), a screen opened from Profile: shoes and bikes with their distance and
+  use, each kind's default first, with those not in use apart. Make one your default, retire it or mark it for runs (the
   server's `PATCH /gear/{id}`: kept on the server, as Strava's API can't change Strava's
   default), offline through the outbox; refresh one from Strava. An activity's page names its
   gear, and the Edit sheet picks from the cached gear, so offline too.

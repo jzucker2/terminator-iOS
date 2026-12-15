@@ -98,12 +98,20 @@ The Profile tab is the cache's too: the user's gear (`CachedGear`), injuries (`C
 their check-ins (`CachedCheckIn`), changed through the outbox like activities. Gear comes from
 Strava, so the app only changes the user's own settings for it (in use, for runs, their
 default); a new default replaces any other of its kind at once (`SyncStore.showQueuedGear`
-works each kind's default out as the server does). Injuries and check-ins can be made offline:
+works each kind's default out as the server does). Each row keeps the server's values for
+those settings beside the shown ones, and what's shown is always worked out again from them
+with the queue on top, so a change replaced or refused before it's sent leaves nothing behind
+(a default taken back gives the old one back). Injuries and check-ins can be made offline:
 each row has a local id, and its server id (`remoteID`) once its add has been sent. Queued
 operations name them by local id, and the engine looks the server ids up as it sends each one,
 so a check-in made offline on an injury made offline is sent after it, with its new id. A
 change to an injury not sent yet goes into its queued add, in place, so its check-ins still
-come after it. Injuries are health information: a refusal's `SyncIssue` and a bug report's
+come after it; the engine sends each operation as it is when its turn comes
+(`SyncStore.beginSending` returns it), not as it was when the queue was read. The server has
+no client id for injuries or check-ins (it has for measurements), so an add whose answer was
+lost (a timeout) could be made twice: before adding one, the engine looks on the server for an
+identical one the phone doesn't know yet, and takes that instead. A refused delete takes back
+what was dropped with it (check-ins made here go, ones deleted here come back). Injuries are health information: a refusal's `SyncIssue` and a bug report's
 outbox lines say what kind of change it was, never what it was about.
 
 ### The outbox

@@ -23,11 +23,11 @@ public enum InjuryRules {
         tidy.bodyPart = blankToNil(fields.bodyPart)
         tidy.note = blankToNil(fields.note)
         if tidy.name.isEmpty { throw Problem(message: "Say what it is.") }
-        if tidy.name.count > nameMax { throw Problem(message: "Its name can be at most \(nameMax) characters.") }
-        if (tidy.bodyPart?.count ?? 0) > bodyPartMax {
+        if length(tidy.name) > nameMax { throw Problem(message: "Its name can be at most \(nameMax) characters.") }
+        if length(tidy.bodyPart) > bodyPartMax {
             throw Problem(message: "Where it is can be at most \(bodyPartMax) characters.")
         }
-        if (tidy.note?.count ?? 0) > noteMax { throw Problem(message: "The note can be at most \(noteMax) characters.") }
+        if length(tidy.note) > noteMax { throw Problem(message: "The note can be at most \(noteMax) characters.") }
         if tidy.startedOn > today { throw Problem(message: "It can't start after today.") }
         if let ended = tidy.endedOn {
             if ended < tidy.startedOn { throw Problem(message: "It can't be over before it started.") }
@@ -49,7 +49,7 @@ public enum InjuryRules {
             throw Problem(message: "A check-in needs a pain score, how it feels or a note.")
         }
         if let pain = tidy.pain, !painRange.contains(pain) { throw Problem(message: "Pain is a score from 0 to 10.") }
-        if (tidy.note?.count ?? 0) > noteMax { throw Problem(message: "The note can be at most \(noteMax) characters.") }
+        if length(tidy.note) > noteMax { throw Problem(message: "The note can be at most \(noteMax) characters.") }
         if tidy.checkedOn > today { throw Problem(message: "A check-in can't be after today.") }
         if tidy.checkedOn < startedOn { throw Problem(message: "A check-in can't be before the injury started.") }
         return tidy
@@ -61,6 +61,10 @@ public enum InjuryRules {
         guard let side else { return bodyPart }
         return "\(bodyPart) (\(side.rawValue))"
     }
+
+    /// A length as the server counts it: Python's `len`, in code points (Unicode scalars), not
+    /// Swift's characters, which count a flag or an accented letter made of two as one.
+    static func length(_ text: String?) -> Int { text?.unicodeScalars.count ?? 0 }
 
     private static func blankToNil(_ text: String?) -> String? {
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

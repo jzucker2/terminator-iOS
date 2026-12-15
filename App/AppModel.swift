@@ -72,6 +72,9 @@ final class AppModel {
     var selectedActivityID: UUID?
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false
+    /// Changed to start the Profile tab's navigation again from its root (opening Settings over
+    /// a page pushed there).
+    var profileStackID = UUID()
 
     let container: ModelContainer
     let api: APIClient

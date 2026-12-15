@@ -83,6 +83,7 @@ struct SettingsView: View {
             }
             LabeledContent("Server", value: model.serverURL?.absoluteString ?? "…")
             LabeledContent("Units", value: profile?.units.capitalized ?? "…")
+            LabeledContent("Weeks start on", value: profile.map { $0.firstWeekday == 1 ? "Sunday" : "Monday" } ?? "…")
         }
     }
 

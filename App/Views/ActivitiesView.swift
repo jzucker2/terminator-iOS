@@ -120,9 +120,10 @@ struct ActivityRow: View {
     private var subtitle: String {
         var parts: [String] = []
         if let date = activity.startDate {
-            parts.append(DisplayFormat.day(date, format: .dateTime.weekday(.abbreviated).month().day()))
+            parts.append(DisplayFormat.start(date))
         }
-        if let meters = activity.distanceMeters, meters > 0 {
+        // Distance for runs only, for now: for a workout or yoga it's noise.
+        if SportType.isRun(activity.sportType), let meters = activity.distanceMeters, meters > 0 {
             parts.append(DisplayFormat.distance(meters: meters, system: units))
         }
         if let seconds = activity.movingTimeSeconds {

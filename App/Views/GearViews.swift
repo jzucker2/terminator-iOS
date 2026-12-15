@@ -175,19 +175,48 @@ struct GearDetailView: View {
     }
 }
 
-/// Gear the user (or Strava) has retired.
-struct RetiredGearView: View {
+/// All the user's gear, opened from Profile: shoes, then bikes, then the rest, each kind's
+/// default first; then what's not in use.
+struct GearListView: View {
+    @Environment(AppModel.self) private var model
     @Query private var gear: [CachedGear]
+    @Query private var pending: [PendingOperation]
     let units: UnitSystem
 
     var body: some View {
-        List(GearOrder.sorted(gear.filter { !$0.active })) { item in
-            NavigationLink {
-                GearDetailView(gear: item)
-            } label: {
-                GearRow(gear: item, units: units)
+        let inUse = GearOrder.sorted(gear.filter(\.active))
+        List {
+            section("Shoes", inUse.filter { $0.kind == "shoe" })
+            section("Bikes", inUse.filter { $0.kind == "bike" })
+            section("Other", inUse.filter { $0.kind != "shoe" && $0.kind != "bike" })
+            section("Not in use", GearOrder.sorted(gear.filter { !$0.active }))
+        }
+        .accessibilityIdentifier("gear.list")
+        .overlay {
+            if gear.isEmpty {
+                ContentUnavailableView(
+                    "No gear yet", systemImage: "shoe",
+                    description: Text("Your shoes and bikes from Strava appear here after a sync.")
+                )
             }
         }
-        .navigationTitle("Not in use")
+        .navigationTitle("Gear")
+        .refreshable { await model.refresh() }
+        .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+    }
+
+    @ViewBuilder private func section(_ title: String, _ items: [CachedGear]) -> some View {
+        if !items.isEmpty {
+            Section(title) {
+                ForEach(items) { item in
+                    NavigationLink {
+                        GearDetailView(gear: item)
+                    } label: {
+                        GearRow(gear: item, units: units)
+                    }
+                    .accessibilityIdentifier("gear.row")
+                }
+            }
+        }
     }
 }

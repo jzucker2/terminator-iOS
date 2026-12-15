@@ -5,6 +5,11 @@ import Foundation
 /// here; one Strava adds later is still shown, by its raw value, but can't be picked until it's
 /// added here.
 public enum SportType {
+    /// The runs, as the server groups them (`push.RUN_SPORTS`): what gets a distance in a list.
+    public static let runs: Set<String> = ["Run", "TrailRun", "VirtualRun"]
+
+    public static func isRun(_ sport: String?) -> Bool { runs.contains(sport ?? "") }
+
     public static let all: [String] = [
         "AlpineSki", "BackcountrySki", "Badminton", "Basketball", "Canoeing", "Cricket", "Crossfit", "Dance",
         "EBikeRide", "EMountainBikeRide", "Elliptical", "Golf", "GravelRide", "Handcycle",

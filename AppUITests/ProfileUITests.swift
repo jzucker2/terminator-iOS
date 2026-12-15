@@ -25,9 +25,18 @@ final class ProfileUITests: UITestCase {
         logIn()
         waitForHome()
         openTab("Profile")
-        let flats = app.buttons.matching(NSPredicate(format: "identifier == 'profile.gear' AND label CONTAINS 'Race flats'")).firstMatch
+        // Gear is a screen of its own, opened from Profile's Gear row.
+        let gearRow = app.buttons["profile.gear"]
+        scrollTo(gearRow)
+        XCTAssertTrue(gearRow.waitForExistence(timeout: 10))
+        let title = app.navigationBars["Gear"]
+        for _ in 0..<3 where !title.exists {
+            gearRow.tap()
+            _ = title.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(title.exists, "Gear didn't open")
+        let flats = app.buttons.matching(NSPredicate(format: "identifier == 'gear.row' AND label CONTAINS 'Race flats'")).firstMatch
         XCTAssertTrue(flats.waitForExistence(timeout: 15))
-        scrollTo(flats)
         flats.tap()
         let makeDefault = app.buttons["gear.makeDefault"]
         XCTAssertTrue(makeDefault.waitForExistence(timeout: 10))

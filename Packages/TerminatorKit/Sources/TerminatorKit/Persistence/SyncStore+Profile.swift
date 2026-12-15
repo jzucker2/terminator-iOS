@@ -46,17 +46,19 @@ extension SyncStore {
         }
         if dto.localDefault {
             for other in rows where other.kind == dto.kind && other.gearID != dto.id {
-                other.localDefault = false
+                other.serverLocalDefault = false
             }
         }
         try showQueuedGear()
     }
 
-    /// Shows the queued settings, oldest first, marks what's waiting, and works out each kind's
-    /// default as the server does: the user's if they set one, otherwise Strava's.
+    /// Shows the server's settings with the queued ones on top, oldest first (so one replaced or
+    /// refused leaves nothing behind), marks what's waiting, and works out each kind's default
+    /// as the server does: the user's if they set one, otherwise Strava's.
     func showQueuedGear() throws {
         let rows = try modelContext.fetch(FetchDescriptor<CachedGear>())
         let byID = Dictionary(rows.map { ($0.gearID, $0) }, uniquingKeysWith: { first, _ in first })
+        rows.forEach { $0.showServerSettings() }
         var waiting: Set<String> = []
         for case let .updateGear(id, change) in try pendingOperations().map(\.operation) {
             guard let row = byID[id] else { continue }
@@ -233,6 +235,16 @@ extension SyncStore {
         try injury(localID)?.remoteID
     }
 
+    /// The server ids already cached: an injury or check-in on the server that isn't one of
+    /// these may be an earlier try at an add whose answer was lost.
+    public func knownInjuryIDs() throws -> Set<UUID> {
+        Set(try modelContext.fetch(FetchDescriptor<CachedInjury>()).compactMap(\.remoteID))
+    }
+
+    public func knownCheckInIDs() throws -> Set<UUID> {
+        Set(try modelContext.fetch(FetchDescriptor<CachedCheckIn>()).compactMap(\.remoteID))
+    }
+
     public func checkInRemoteID(_ localID: UUID) throws -> UUID? {
         let target = localID
         return try modelContext.fetch(FetchDescriptor<CachedCheckIn>(predicate: #Predicate { $0.localID == target })).first?.remoteID
@@ -294,15 +306,31 @@ extension SyncStore {
             }
             if let row = try injury(localID) { try deleteInjuryRow(row) }
             return "Couldn't add an injury"
-        case let .updateInjury(localID, _):
-            // The next pull puts the server's back.
-            if let row = try injury(localID), row.syncState == .pendingUpdate { row.syncState = .synced }
+        case let .updateInjury(localID, fields):
+            // The next pull puts the server's back, unless a newer change is still queued.
+            let newer = try operations(withPrefix: OutboxOperation.updateInjury(localID: localID, fields: fields).entityKey)
+            if let row = try injury(localID), row.syncState == .pendingUpdate, newer.isEmpty { row.syncState = .synced }
             return "Couldn't change an injury"
         case let .deleteInjury(localID):
+            // It's back, as the server has it: what was dropped with the delete is taken back too
+            // (check-ins made here go, ones deleted here return; the next pull restores the rest).
             if let row = try injury(localID) { row.syncState = .synced }
+            try takeBackCheckIns(of: localID)
             return "Couldn't delete an injury"
         default:
             return try failCheckIn(operation)
+        }
+    }
+
+    /// After a refused delete of their injury: check-ins made here go (their adds went with the
+    /// delete), and ones deleted here are back.
+    private func takeBackCheckIns(of injuryLocalID: UUID) throws {
+        for checkIn in try checkIns(of: injuryLocalID) {
+            if checkIn.remoteID == nil {
+                modelContext.delete(checkIn)
+            } else if checkIn.syncState == .pendingDelete {
+                checkIn.syncState = .synced
+            }
         }
     }
 

@@ -30,6 +30,15 @@ struct InjuryRulesTests {
         }
     }
 
+    @Test func lengthsCountAsTheServersPythonDoes() throws {
+        // "é" written as e and a combining accent: one character to Swift, two code points.
+        let name = String(repeating: "e\u{301}", count: 60)
+        #expect(name.count == 60)
+        #expect(throws: InjuryRules.Problem.self) {
+            try InjuryRules.validated(InjuryFields(name: name, startedOn: today), today: today)
+        }
+    }
+
     @Test func checkInsNeedSomethingAndADayInRange() throws {
         let started = day("2026-12-01")
         #expect(try InjuryRules.validated(CheckInFields(checkedOn: today, note: " ok "), startedOn: started, today: today).note == "ok")

@@ -15,9 +15,15 @@ public final class CachedGear {
     public var retired: Bool?
     public var distanceMeters: Double?
     public var deletedInStrava: Bool
+    /// The user's settings as shown: the server's (below), with what's queued on top.
     public var isActive: Bool?
     public var isRunning: Bool?
     public var localDefault: Bool
+    /// The server's values for them, as last sent: what's shown again when a queued change is
+    /// replaced or refused (a default taken back gives the old default back).
+    public var serverIsActive: Bool?
+    public var serverIsRunning: Bool?
+    public var serverLocalDefault: Bool
     public var activityCount: Int
     public var activityDistanceMeters: Double
     public var firstUsedAt: Date?
@@ -52,6 +58,7 @@ public final class CachedGear {
         kind = dto.kind
         deletedInStrava = false
         localDefault = false
+        serverLocalDefault = false
         activityCount = 0
         activityDistanceMeters = 0
         isDefault = false
@@ -72,11 +79,21 @@ public final class CachedGear {
         isActive = dto.isActive
         isRunning = dto.isRunning
         localDefault = dto.localDefault
+        serverIsActive = dto.isActive
+        serverIsRunning = dto.isRunning
+        serverLocalDefault = dto.localDefault
         activityCount = dto.activityCount
         activityDistanceMeters = dto.activityDistanceMeters
         firstUsedAt = dto.firstUsedAt
         lastUsedAt = dto.lastUsedAt
         isDefault = dto.isDefault
+    }
+
+    /// Back to the server's settings, before what's queued is shown again.
+    func showServerSettings() {
+        isActive = serverIsActive
+        isRunning = serverIsRunning
+        localDefault = serverLocalDefault
     }
 
     /// Shows a setting before the server has it. A new default's others of its kind stop being

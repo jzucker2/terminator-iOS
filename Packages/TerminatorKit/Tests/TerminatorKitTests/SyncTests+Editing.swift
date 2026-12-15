@@ -156,7 +156,7 @@ extension SyncTests {
         let activity = try #require(server.withState { $0.activities.first })
         try await store.editActivity(activity.id, ActivityEdit(gearID: "g9999"))  // not the user's: refused
         let first = try #require(try await store.pendingOperations().first)
-        #expect(try await store.beginSending(first.id))
+        #expect(try await store.beginSending(first.id) != nil)
         // While it's on its way, the user changes something else.
         try await store.editActivity(activity.id, ActivityEdit(trainer: true))
         #expect(try await store.pendingCount() == 2)
@@ -179,7 +179,7 @@ extension SyncTests {
         try await store.renameActivity(activity.id, to: "First", onStrava: false)
         let read = try #require(try await store.pendingOperations().first)
         try await store.renameActivity(activity.id, to: "Second", onStrava: false)  // replaces it
-        #expect(try await store.beginSending(read.id) == false)
+        #expect(try await store.beginSending(read.id) == nil)
     }
 
     @Test func anEditAfterAnInterruptedSendKeepsEveryEarlierChange() async throws {
@@ -189,7 +189,7 @@ extension SyncTests {
         let activity = try #require(server.withState { $0.activities.first })
         try await store.editActivity(activity.id, ActivityEdit(sportType: "TrailRun"))
         let first = try #require(try await store.pendingOperations().first)
-        #expect(try await store.beginSending(first.id))
+        #expect(try await store.beginSending(first.id) != nil)
         try await store.editActivity(activity.id, ActivityEdit(commute: true))  // queued beside it
         // The send fails in a way that may pass, so the first stays queued too.
         try await store.recordAttempt(first.id, error: "The server answered 503.")

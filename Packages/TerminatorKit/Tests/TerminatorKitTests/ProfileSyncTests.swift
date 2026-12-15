@@ -128,10 +128,13 @@ struct ProfileSyncTests {
         let engine = try await makeEngine()
         await engine.sync()
         server.isOffline = true
-        let id = try await engine.addInjury(InjuryFields(name: "  Shin splints ", bodyPart: "Shin", startedOn: today))
-        try await engine.checkIn(id, CheckInFields(checkedOn: today, pain: 5, feeling: .worse))
+        // On the store, so no sync is trying to send the add when the change comes (then the
+        // change is queued beside it, as `aCheckInMadeWhileItsInjuryIsBeingAddedWaitsForIt` checks).
+        let store = engine.store
+        let id = try await store.addInjury(InjuryFields(name: "  Shin splints ", bodyPart: "Shin", startedOn: today))
+        try await store.checkIn(id, CheckInFields(checkedOn: today, pain: 5, feeling: .worse))
         // A change before it's ever sent goes into what's queued to add it.
-        try await engine.updateInjury(id, InjuryFields(name: "Shin splints", bodyPart: "Shin", side: .both, startedOn: today))
+        try await store.updateInjury(id, InjuryFields(name: "Shin splints", bodyPart: "Shin", side: .both, startedOn: today))
         let made = try #require(try injury("Shin splints"))  // tidied
         #expect(made.syncState == .pendingCreate && made.side == .both)
         #expect(try fetch(PendingOperation.self).count == 2)
@@ -204,9 +207,10 @@ struct ProfileSyncTests {
         let engine = try await makeEngine()
         await engine.sync()
         server.isOffline = true
-        let id = try await engine.addInjury(InjuryFields(name: "Blister", startedOn: today))
-        try await engine.checkIn(id, CheckInFields(checkedOn: today, pain: 1))
-        try await engine.deleteInjury(id)
+        // On the store, so no sync is trying to send the add when it's deleted.
+        let id = try await engine.store.addInjury(InjuryFields(name: "Blister", startedOn: today))
+        try await engine.store.checkIn(id, CheckInFields(checkedOn: today, pain: 1))
+        try await engine.store.deleteInjury(id)
         #expect(try injury("Blister") == nil)
         #expect(try fetch(PendingOperation.self).isEmpty)
         server.isOffline = false
@@ -277,6 +281,102 @@ struct ProfileSyncTests {
             try await engine.updateInjury(calf.localID, later)
         }
         #expect(try fetch(PendingOperation.self).isEmpty)
+    }
+
+    // MARK: Review fixes
+
+    @Test func aChangeFoldedIntoAQueuedAddIsSentEvenIfTheQueueWasReadBefore() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        server.isOffline = true
+        let id = try await engine.store.addInjury(InjuryFields(name: "Shin splints", startedOn: today))
+        let read = try #require(try await engine.store.pendingOperations().first)  // a sync reads the queue
+        try await engine.store.updateInjury(id, InjuryFields(name: "Shin splints", side: .both, startedOn: today))
+        let sent = try await engine.store.beginSending(read.id)  // then its turn comes
+        #expect(sent == .addInjury(localID: id, fields: InjuryFields(name: "Shin splints", side: .both, startedOn: today)))
+        await engine.store.endSending()
+    }
+
+    @Test func aRefusedDeleteTakesBackWhatWasDroppedWithIt() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let calf = try #require(try injury("Sore calf"))
+        let old = try #require(try checkIns(of: calf).first)
+        // On the store, so no sync is sending the new check-in when the injury is deleted.
+        try await engine.store.checkIn(calf.localID, CheckInFields(checkedOn: today, pain: 4))
+        try await engine.store.deleteCheckIn(old.localID)
+        try await engine.store.deleteInjury(calf.localID)
+        server.withState { $0.failingRoutes["DELETE injuries/"] = 403 }
+        server.isOffline = false
+        await engine.sync()
+        #expect(try injury("Sore calf")?.syncState == .synced)
+        let left = try checkIns(of: calf)
+        #expect(left.map(\.localID) == [old.localID])  // the new one went, the deleted one is back
+        #expect(left.first?.syncState == .synced)
+        #expect(try fetch(PendingOperation.self).isEmpty)
+    }
+
+    @Test func aRefusedChangeKeepsANewerOneWaiting() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let store = engine.store
+        let calf = try #require(try injury("Sore calf"))
+        let original = calf.fields
+        var first = original
+        first.note = "first"
+        try await store.updateInjury(calf.localID, first)
+        let sending = try #require(try await store.pendingOperations().first)
+        _ = try await store.beginSending(sending.id)
+        var newer = original
+        newer.name = "Calf strain"
+        try await store.updateInjury(calf.localID, newer)  // queued beside the one being sent
+        try await store.fail(sending.id, message: "no")
+        await store.endSending()
+        #expect(try injury("Calf strain")?.syncState == .pendingUpdate)
+        // A pull before the newer one is sent keeps it on show.
+        let dtos = server.withState { state in state.injuries.map { var dto = $0; dto.checkIns = nil; return dto } }
+        try await store.applyInjuries(dtos, checkIns: [:])
+        #expect(try injury("Calf strain") != nil)
+    }
+
+    @Test func aDefaultTakenBackBeforeItsSentGivesTheOldOneBack() async throws {
+        // The daily trainers are the user's own default here, not Strava's.
+        server.withState { state in
+            let index = state.gear.firstIndex { $0.id == "g1001" } ?? 0
+            state.gear[index].primary = false
+            state.gear[index].localDefault = true
+        }
+        let engine = try await makeEngine()
+        await engine.sync()
+        // On the store, so no sync is sending the first while the second replaces it (then both
+        // would be sent, and the server would end with no default of the user's own either).
+        try await engine.store.changeGear("g1002", .localDefault(true))
+        #expect(try gear("g1001")?.isDefault == false)
+        try await engine.store.changeGear("g1002", .localDefault(false))  // replaces it
+        #expect(try fetch(PendingOperation.self).count == 1)
+        #expect(try gear("g1001")?.isDefault == true)
+        #expect(try gear("g1002")?.isDefault == false)
+    }
+
+    @Test func anAddWhoseAnswerWasLostIsntMadeTwice() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let fields = InjuryFields(name: "Shin splints", startedOn: today)
+        let checkIn = CheckInFields(checkedOn: today, pain: 2)
+        // As if earlier tries reached the server and their answers were lost.
+        let made = UUID()
+        let madeCheckIn = CheckInDTO(id: UUID(), checkedOn: today, pain: 2, feeling: nil, note: nil, createdAt: .now)
+        server.isOffline = true
+        let id = try await engine.addInjury(fields)
+        try await engine.checkIn(id, checkIn)
+        server.withState { $0.injuries.append(InjuryDTO(id: made, fields: fields, createdAt: .now, checkIns: [madeCheckIn])) }
+        server.isOffline = false
+        await engine.sync()
+        #expect(server.withState { $0.injuries.count(where: { $0.name == "Shin splints" }) } == 1)
+        #expect(server.withState { $0.injuries.first { $0.id == made }?.checkIns?.count } == 1)
+        #expect(try injury("Shin splints")?.remoteID == made)
+        #expect(try checkIns(of: injury("Shin splints")).map(\.remoteID) == [madeCheckIn.id])
+        #expect(!server.requests.contains { $0 == "POST injuries" || $0.hasSuffix("/check-ins") })
     }
 
     // MARK: Migration
