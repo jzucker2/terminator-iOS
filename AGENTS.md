@@ -145,7 +145,10 @@ predicates can't compare enums.
 `FakeTerminatorServer` and `TerminatorStore.makeContainer(inMemory: true)`, never a real
 server. Suites that make SwiftData stores run `.serialized` (Core Data can crash when
 in-memory stores are set up in parallel). Avoid sleeps; await the engine instead
-(`await engine.sync()` waits for any sync already running). UI elements tests use get an
+(`await engine.sync()` waits for any sync already running). To act while a request is under
+way, hold it at the fake server (`server.gate.hold`, `await server.gate.arrival(of:)`,
+`server.gate.release`) rather than guessing how long it takes: a sleep long enough on a Mac
+can be too short on CI. UI elements tests use get an
 `accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
 
 **UI tests must not be flaky.** They're the most brittle tests: a slower CI machine, a smaller

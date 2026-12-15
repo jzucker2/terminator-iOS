@@ -111,9 +111,11 @@ struct AppModelTests {
             $0.validRefreshToken = nil
         }
         await model.refresh()
-        // The session-expired stream is handled on its own task: give it a moment.
-        for _ in 0..<50 where model.phase != .loggedOut {
-            try await Task.sleep(for: .milliseconds(20))
+        // The session-expired stream is handled on its own task: wake when the phase changes.
+        while model.phase != .loggedOut {
+            await withCheckedContinuation { changed in
+                withObservationTracking { _ = model.phase } onChange: { changed.resume() }
+            }
         }
         #expect(model.phase == .loggedOut)
         #expect(model.loginMessage != nil)
@@ -285,10 +287,11 @@ struct AppModelTests {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         try await model.engine?.store.wipe()
-        server.withState { $0.responseDelay = .milliseconds(100) }
+        server.gate.hold("GET ")
         let refreshing = Task { await model.refresh() }
-        try await Task.sleep(for: .milliseconds(150))  // the pull is under way
+        await server.gate.arrival(of: "GET ")  // the pull is under way
         await model.logOut()
+        server.gate.release("GET ")
         await refreshing.value
         try await Task.sleep(for: .milliseconds(400))
         #expect(model.phase == .loggedOut)

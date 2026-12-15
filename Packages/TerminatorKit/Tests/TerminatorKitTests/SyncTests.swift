@@ -278,11 +278,12 @@ struct SyncTests {
 
     @Test func cancellingASyncStopsItWritingAfterAWipe() async throws {
         let engine = try await makeEngine()
-        server.withState { $0.responseDelay = .milliseconds(100) }
+        server.gate.hold("GET ")
         let syncing = Task { await engine.sync() }
-        try await Task.sleep(for: .milliseconds(150))  // the pull is under way
+        await server.gate.arrival(of: "GET ")  // the pull is under way
         await engine.cancelSyncs()
         try await engine.store.wipe()
+        server.gate.release("GET ")
         let report = await syncing.value
         #expect(report.outcome == .cancelled)
         try await Task.sleep(for: .milliseconds(400))

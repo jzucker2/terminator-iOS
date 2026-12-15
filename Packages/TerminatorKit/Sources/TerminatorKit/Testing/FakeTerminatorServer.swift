@@ -26,7 +26,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var forcedStatus: Int?
         /// Answer requests starting with one of these (`"POST activities"`) with its status.
         public var failingRoutes: [String: Int] = [:]
-        /// Wait this long before answering each request (for testing work that's under way).
+        /// Wait this long before answering each request (to slow work down; to act while a request
+        /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
         public var serverVersion = "0.41.0"
@@ -40,6 +41,8 @@ public final class FakeTerminatorServer: HTTPTransport {
     }
 
     private let state: Mutex<State>
+    /// Holds requests until a test releases them, to act while one is under way.
+    public let gate = RequestGate()
     private let encoder = JSONCoding.makeEncoder()
     private let decoder = JSONCoding.makeDecoder()
 
@@ -77,6 +80,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             return state.responseDelay
         }
         defer { withState { $0.inFlight -= 1 } }
+        try await gate.pass("\(method) \(path)")
         if let delay {
             try await Task.sleep(for: delay)
         }
