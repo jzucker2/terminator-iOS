@@ -10,8 +10,9 @@ DESTINATION ?= $(shell scripts/simulator-destination.sh)
 # ahead of any others on PATH.
 TOOLS       := $(CURDIR)/.tools
 export PATH := $(TOOLS)/swiftlint:$(TOOLS)/xcodegen/bin:$(PATH)
-# The UI tests run on two clones of the simulator at once, as CI runs them.
-PARALLEL_UI = -parallel-testing-enabled YES -parallel-testing-worker-count 2
+# The UI tests run on one simulator, as CI runs them. PARALLEL=1 runs them on two clones at once,
+# a class at a time: faster on a Mac with cores to spare, slower on CI's runner.
+PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-worker-count 2)
 XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED)
 
 .DEFAULT_GOAL := help
@@ -61,13 +62,12 @@ test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 test-unit: project ## The app's unit tests on the simulator
 	$(XCODEBUILD) test -only-testing:TerminatorTests -quiet
 
-test-ui: project ## The UI tests on two simulators at once (against the built-in fake server)
+test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
 	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) -quiet
 
 test: project ## Every test: the package's, then the app's unit and UI tests
 	swift test --package-path $(KIT)
-	$(XCODEBUILD) test -only-testing:TerminatorTests -quiet
-	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) -quiet
+	$(XCODEBUILD) test -quiet
 
 check: lint test ## Lint and every test: run before you push
 

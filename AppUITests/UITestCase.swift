@@ -2,8 +2,8 @@ import XCTest
 
 /// The UI tests' shared setup and helpers. Each test runs the app against its built-in fake
 /// server (`-ui-testing`): no backend needed. The tests are split into classes by area because
-/// Xcode runs them in parallel a class at a time (`make test-ui` and CI use two simulators), so
-/// one class would all run on one. Each test must stand alone (AGENTS.md).
+/// Xcode runs them in parallel a class at a time (`make test-ui PARALLEL=1`), so one class would
+/// all run on one simulator. Each test must stand alone (AGENTS.md).
 @MainActor
 class UITestCase: XCTestCase {
     let app = XCUIApplication()

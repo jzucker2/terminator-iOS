@@ -170,8 +170,8 @@ through the screens. In a UI test:
   it, and check rows lower in a form before typing, since the keyboard covers them.
 - Check what a tap did (a switch's value, a button becoming enabled) before going on; a tap
   can be lost on a busy machine.
-- They run two at a time, on clones of the simulator, in CI and in `make test-ui`: each must
-  stand alone, never relying on another having run first or on what it left behind.
+- Each must stand alone, never relying on another having run first or on what it left behind:
+  `make test-ui PARALLEL=1` runs them on two simulator clones at once, a class at a time.
 - Never use sleeps or fixed waits. When one fails on CI only, fix the cause, and run it a few
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.

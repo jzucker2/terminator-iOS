@@ -124,7 +124,7 @@ Run `make help` for the list.
 | Lint (warnings fail, as in CI) | `make lint`; `make lint-fix` fixes what it can |
 | Scan every commit for secrets (needs Docker) | `make secrets-check` |
 | Package tests (fast, on the Mac) | `make test-kit` |
-| App unit tests / UI tests (two simulators at once) | `make test-unit` / `make test-ui` |
+| App unit tests / UI tests | `make test-unit` / `make test-ui` (`PARALLEL=1`: two simulators at once) |
 | Everything CI runs | `make check` |
 | Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 
@@ -135,9 +135,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, a se
 package tests, and the app's build with its unit and UI tests on every push and pull request,
 and checks a pull request's version (see [Releases](#releases)). A pull request skips the app's
 build and tests (the longest job, about 15 minutes) when everything since its last passing
-commit is docs: Markdown files and `docs/` (`scripts/ci-changes.sh`). The app job starts
-booting the simulator first, so it boots while the app builds, then runs the unit tests and
-the UI tests, the UI tests on two clones of the simulator at once. Lint and the project use
+commit is docs: Markdown files and `docs/` (`scripts/ci-changes.sh`). Lint and the project use
 the pinned tools (`scripts/install-tools.sh`).
 
 ### Releases

@@ -186,9 +186,15 @@ logs directly from the Collector.
   Rename sheet, a name typed into a notification, a preset) loses its padding and runs of
   spaces and line breaks before it's queued, and a blank or too long one is refused, so the
   outbox never holds one the server would refuse (`ActivityName`).
-- [x] **A faster, pinned CI** (0.3.1): the app job boots the simulator while it builds, runs
-  the UI tests on two simulators at once, and installs SwiftLint and XcodeGen at pinned
-  versions, checked against their checksums (as `make tools` does locally).
+- [x] **Pinned tools in CI, and two speed-ups tried** (0.3.1): SwiftLint and XcodeGen are
+  installed at pinned versions, checked against their checksums (as `make tools` does
+  locally). Booting the simulator early, beside the build, and running the UI tests on two
+  simulator clones were tried and measured on GitHub's runner: the app job took 28 minutes
+  instead of 16. The early boot slowed the build and tool installs as much as it saved
+  (generating the project went from 0 to 76 seconds), and the UI tests took 17 minutes on two
+  clones instead of 7.5 on one, each clone booting fresh on few cores. Both were taken out of
+  CI; parallel UI tests stay as `make test-ui PARALLEL=1`, faster on a Mac. Worth trying
+  again on a larger runner.
 - [x] **Tested against the server's own example notifications** (0.3.1): its docs' payloads,
   as they are, in `ServerPayloadTests`.
 - [x] **Docs-only changes skip the app's CI job** (0.3.0): a pull request whose changes since
