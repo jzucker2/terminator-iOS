@@ -148,6 +148,17 @@ logs directly from the Collector.
 
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
+- [ ] **Boot the simulator early in CI**: booting a fresh simulator and installing the app takes
+  about 5 of the app job's 16 minutes, after the build. Boot it in the background at the start
+  of the job (`xcrun simctl boot`, then `bootstatus -b` before testing), so it overlaps
+  XcodeGen and the build: about 1.5 to 2 minutes saved.
+- [ ] **Pin the Homebrew tools in CI** (SwiftLint, XcodeGen) to the versions used here, so a
+  new release can't change lint results or the generated project under a pull request; and
+  say which versions in the README's requirements.
+- [ ] **Run UI tests in parallel** on simulator clones (`-parallel-testing-enabled YES`): the
+  UI tests take about 7.5 minutes, and two workers could save 3 or 4. Try it only if the tests
+  stay steady (AGENTS.md: UI tests must not be flaky); CI runners have few cores, and parallel
+  UI tests are a common cause of flakiness.
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
