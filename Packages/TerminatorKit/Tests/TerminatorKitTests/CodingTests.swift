@@ -143,7 +143,7 @@ struct ActivityNameTests {
     }
 }
 
-/// The server's own `services/names.tidy` (its 0.46.0), run on these names: what it answered,
+/// The server's own `services/names.tidy` (its 0.46.0, at 90c05ff), run on these names: what it answered,
 /// as it answered. Regenerate them from the server's code when it changes how it tidies.
 @Suite("Activity names, as the server tidies them")
 struct ServerNameTidyingTests {
@@ -166,9 +166,17 @@ struct ServerNameTidyingTests {
         ("\u{1F468}\u{200D}\u{1F469}\u{200D}", "\u{1F468}\u{200D}\u{1F469}"),
         (
             "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
-            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"  // Scotland's flag keeps its tags
+            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
         ),
         ("Run \u{E0067}\u{E0062}\u{E007F}", "Run"),
+        (
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}",
+            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}"
+        ),
+        ("\u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E007F}", "\u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E007F}"),
+        ("Run \u{FE0F}\u{E0067}\u{E007F}", "Run \u{FE0F}"),
+        ("Run \u{1F3F4}\u{FE0F}", "Run \u{1F3F4}\u{FE0F}"),
+        ("Run \u{1F3F4}\u{FE0F}\u{FE0F}\u{E0067}\u{E007F}", "Run \u{1F3F4}\u{FE0F}\u{FE0F}"),
         ("\u{202E}Run\u{202C}", "Run"),
         ("Run\u{200E}", "Run"),
         ("a\u{200B}b", "a\u{200B}b"),

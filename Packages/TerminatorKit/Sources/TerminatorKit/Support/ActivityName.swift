@@ -14,6 +14,8 @@ public enum ActivityName {
 
     /// Begins a subdivision flag (Scotland's, Wales's), which tag characters then finish.
     private static let blackFlag: Unicode.Scalar = "\u{1F3F4}"
+    /// "Show as emoji": some keyboards put one between the black flag and its tags.
+    private static let variationSelector: Unicode.Scalar = "\u{FE0F}"
 
     /// As Python's `str.isspace`: Unicode's whitespace, plus the information separators
     /// U+001C to U+001F, which Python counts and Unicode doesn't.
@@ -37,14 +39,10 @@ public enum ActivityName {
         (0xE0020...0xE007F).contains(scalar.value)
     }
 
-    /// Single spaces, no line breaks, no control characters, and nothing invisible at either
-    /// end, so a name with nothing visible comes out "". Inside, invisible characters are kept:
-    /// a zero-width joiner holds an emoji such as a family together, and a flag keeps its tags.
-    public static func tidy(_ name: String) -> String {
-        let kept = name.unicodeScalars.filter { !isControl($0) }
-        // Runs of whitespace become one space, none at the ends (Python's " ".join(s.split())).
+    /// Runs of whitespace become one space, none at the ends (Python's `" ".join(s.split())`).
+    private static func singleSpaced(_ scalars: [Unicode.Scalar]) -> [Unicode.Scalar] {
         var words: [[Unicode.Scalar]] = [[]]
-        for scalar in kept {
+        for scalar in scalars {
             if isSpace(scalar) {
                 if !(words.last?.isEmpty ?? true) { words.append([]) }
             } else {
@@ -52,7 +50,15 @@ public enum ActivityName {
             }
         }
         if words.last?.isEmpty == true { words.removeLast() }
-        let tidied = Array(words.joined(separator: [" "]))
+        return Array(words.joined(separator: [" "]))
+    }
+
+    /// Single spaces, no line breaks, no control characters, and nothing invisible at either
+    /// end, so a name with nothing visible comes out "". Inside, invisible characters are kept:
+    /// a zero-width joiner holds an emoji such as a family together, and a flag keeps its tags
+    /// (with or without a variation selector between).
+    public static func tidy(_ name: String) -> String {
+        let tidied = singleSpaced(name.unicodeScalars.filter { !isControl($0) })
 
         var start = 0
         var end = tidied.count
@@ -61,7 +67,9 @@ public enum ActivityName {
             if isTag(tidied[end - 1]) {
                 var run = end
                 while run > start, isTag(tidied[run - 1]) { run -= 1 }
-                if run > start, tidied[run - 1] == blackFlag { break }  // a flag's own tags
+                var flag = run - 1
+                if flag > start, tidied[flag] == variationSelector { flag -= 1 }
+                if flag >= start, tidied[flag] == blackFlag { break }  // a flag's own tags
                 end = run  // tags with no flag: invisible
             } else if isInvisible(tidied[end - 1]) {
                 end -= 1
