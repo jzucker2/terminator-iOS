@@ -11,6 +11,8 @@ struct HomeView: View {
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
     @Query private var issues: [SyncIssue]
+    @State private var renaming: CachedActivity?
+    @State private var editing: CachedActivity?
 
     private var profile: CachedProfile? { profiles.first }
     private var units: UnitSystem { profile?.unitSystem ?? .metric }
@@ -23,25 +25,62 @@ struct HomeView: View {
             let thisWeek = activities.filter {
                 $0.syncState != .pendingDelete && HomeSummary.isIn(week, start: $0.startDate)
             }
+            // What's missing from the last week's activities: older ones aren't asked about, as
+            // the server only sends a notification for recent ones.
+            let recent = now.addingTimeInterval(-HomeSummary.needsDoingDays * 24 * 3600)
+            let unfinished = activities.filter {
+                $0.syncState != .pendingDelete && !$0.missing.isEmpty && ($0.startDate ?? .distantPast) >= recent
+            }
             List {
                 TodaySection(
                     day: days.first { Calendar.current.isDate($0.date, inSameDayAs: now) },
                     goal: profile?.dailyStepGoal, units: units
                 )
                 WeekSection(week: week, activities: thisWeek, units: units)
-                needsDoing
+                needsDoing(unfinished)
                 status
             }
             .navigationTitle("Home")
             .accessibilityIdentifier("home.list")
             .refreshable { await model.refresh() }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+            .sheet(item: $renaming) { RenameActivitySheet(activity: $0) }
+            .sheet(item: $editing) { EditActivitySheet(activity: $0) }
         }
     }
 
-    @ViewBuilder private var needsDoing: some View {
+    @ViewBuilder private func needsDoing(_ unfinished: [CachedActivity]) -> some View {
         Section("Needs doing") {
-            if pending.isEmpty && issues.isEmpty {
+            ForEach(unfinished) { activity in
+                Button {
+                    // What fixes the first thing missing: shoes are picked in Edit, the rest in Rename.
+                    if activity.missing.first == .shoes { editing = activity } else { renaming = activity }
+                } label: {
+                    LabeledContent {
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    } label: {
+                        Label {
+                            Text(activity.displayName)
+                            Text(ActivityGap.summary(activity.missing))
+                        } icon: {
+                            Image(ServerIcon.forActivity(
+                                sport: activity.sportType, presetName: activity.presetName, name: activity.displayName
+                            ))
+                            .resizable()
+                            .scaledToFit()
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("home.needs")
+                .contextMenu {
+                    Button("Rename", systemImage: "pencil") { renaming = activity }
+                    Button("Edit", systemImage: "slider.horizontal.3") { editing = activity }
+                }
+            }
+            if unfinished.isEmpty && pending.isEmpty && issues.isEmpty {
                 Label("Nothing to do", systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
             }
@@ -172,6 +211,7 @@ private struct WeekSection: View {
                         ActivityRow(activity: activity, units: units)
                     }
                     .foregroundStyle(.primary)
+                    .todayHighlight(activity.startDate)
                 }
             }
         } header: {

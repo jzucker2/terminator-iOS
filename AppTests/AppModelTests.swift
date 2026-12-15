@@ -250,6 +250,33 @@ struct AppModelTests {
         #expect(PushRegistrar.registeredWithActions == true)
     }
 
+    @Test func theUsersPresetsAreReadForTheRenameSheetAndForgottenAtLogOut() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        #expect(model.namePresets?.forSport("Workout") == ["Leg day", "Upper body", "Full body"])
+        #expect(model.namePresets?.find("upper  BODY") == "Upper body")
+
+        await model.logOut()
+        #expect(model.namePresets == nil)
+    }
+
+    @Test func aRenameToAPresetClearsWhatHomeAsksFor() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let leg = try #require(server.withState { $0.activities.first { $0.name == "Leg Day" } })
+        // Renamed away from its preset, the workout needs one again, as the server says.
+        try await model.rename(activity: leg.id, to: "Squats", onStrava: false)
+        await model.refresh()
+        let cached = { try self.model.container.mainContext.fetch(FetchDescriptor<CachedActivity>()).first { $0.remoteID == leg.id } }
+        #expect(try cached()?.missing == [.preset])
+
+        try await model.rename(activity: leg.id, to: "Upper body", onStrava: false, preset: true)
+        #expect(try cached()?.missing.isEmpty == true)  // at once
+        await model.refresh()
+        #expect(try cached()?.missing.isEmpty == true)  // and as the server says
+        #expect(try cached()?.presetName == "Upper body")
+    }
+
     @Test func aServerWithoutSwitchesLeavesTheAppsDefaults() async throws {
         defer { FeatureFlag.forgetServer() }
         FeatureFlag.applyServer(ClientFeatures(healthSync: false))  // left over, as from a crash

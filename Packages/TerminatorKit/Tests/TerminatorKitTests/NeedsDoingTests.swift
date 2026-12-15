@@ -1,0 +1,60 @@
+import Foundation
+import Testing
+
+@testable import TerminatorKit
+
+@Suite("What needs doing, today, and Strava")
+struct NeedsDoingTests {
+    @Test func gapsReadAsWords() {
+        #expect(ActivityGap.summary([.shoes, .name]) == "Needs shoes and a name")
+        #expect(ActivityGap.summary([.preset]) == "Needs a preset")
+    }
+
+    @Test func activitiesReadWhatTheyreMissing() throws {
+        let json = #"{"id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f", "strava_id": 1, "missing": ["shoes", "name", "gloves"]}"#
+        let dto = try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: Data(json.utf8))
+        #expect(dto.missing == ["shoes", "name", "gloves"])
+        let cached = CachedActivity(dto: dto)
+        #expect(cached.missing == [.shoes, .name])  // what the app doesn't know is left out
+
+        let older = #"{"id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f", "strava_id": 1}"#
+        #expect(CachedActivity(dto: try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: Data(older.utf8))).missing == [])
+    }
+
+    @Test func aChangeHereClearsWhatItGives() throws {
+        let json = #"{"id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f", "strava_id": 1, "missing": ["shoes", "name", "preset"]}"#
+        let cached = CachedActivity(dto: try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: Data(json.utf8)))
+        cached.applyRename("Hill repeats", preset: false)
+        #expect(cached.missing == [.shoes, .preset])
+        cached.applyRename("Leg Day", preset: true)
+        #expect(cached.missing == [.shoes])
+        #expect(cached.presetName == "Leg Day")
+        cached.apply(ActivityEdit(gearID: "g1002"))
+        #expect(cached.missing.isEmpty)
+        #expect(cached.missingRaw == nil)
+    }
+
+    @Test func aTypedNameThatsAPresetIsFoundAsTheServerFindsIt() {
+        let presets = NamePresets(presets: ["Workout": ["Leg Day", "Back & Bis"], "Yoga": ["Flow"]], defaults: false)
+        #expect(presets.find("  leg   day ") == "Leg Day")
+        #expect(presets.find("FLOW") == "Flow")
+        #expect(presets.find("Legs") == nil)
+        #expect(presets.forSport("Workout") == ["Leg Day", "Back & Bis"])
+        #expect(presets.forSport("Run").isEmpty)
+    }
+
+    @Test func todaySaysTodayInWords() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 0, minute: 30)))
+        let lateYesterday = now.addingTimeInterval(-3600)
+        #expect(DisplayFormat.isToday(now.addingTimeInterval(60), now: now, calendar: calendar))
+        #expect(!DisplayFormat.isToday(lateYesterday, now: now, calendar: calendar))
+        #expect(DisplayFormat.day(now, format: .dateTime.month().day(), now: now, calendar: calendar) == "Today")
+        #expect(DisplayFormat.day(lateYesterday, format: .dateTime.month().day(), now: now, calendar: calendar) != "Today")
+    }
+
+    @Test func stravaLinksToTheActivity() {
+        #expect(StravaLink.activity(1_234_567).absoluteString == "https://www.strava.com/activities/1234567")
+    }
+}

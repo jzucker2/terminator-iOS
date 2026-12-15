@@ -122,6 +122,10 @@ public enum API {
         Endpoint(.get, "gear")
     }
 
+    public static func namePresets() -> Endpoint<NamePresets> {
+        Endpoint(.get, "users/me/name-presets")
+    }
+
     /// The server's feature switches (its 0.46.0; an older server answers 404).
     public static func clientConfig() -> Endpoint<ClientConfig> {
         Endpoint(.get, "client-config")

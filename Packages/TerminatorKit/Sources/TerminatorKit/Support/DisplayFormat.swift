@@ -38,4 +38,17 @@ public enum DisplayFormat {
         let perUnit = Int((Double(seconds) / (meters / unitMeters)).rounded())
         return "\(duration(seconds: perUnit)) /\(system == .metric ? "km" : "mi")"
     }
+
+    /// Whether a date is today, in the phone's calendar and time zone, as the lists' dates are.
+    public static func isToday(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        calendar.isDate(date, inSameDayAs: now)
+    }
+
+    /// "Today" for today, so today's rows say so in words (not by their tint alone); otherwise
+    /// the date in `format`.
+    public static func day(
+        _ date: Date, format: Date.FormatStyle, now: Date = .now, calendar: Calendar = .current
+    ) -> String {
+        isToday(date, now: now, calendar: calendar) ? "Today" : date.formatted(format)
+    }
 }

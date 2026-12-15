@@ -246,6 +246,9 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     public var trainer: Bool?
     public var attribution: String?
     public var genericName: Bool?
+    /// What it's missing, by the rules of a new activity's notification (the server's 0.47.0):
+    /// a run `shoes` and `name`, a workout `preset`, yoga `name`. `nil` from an older server.
+    public var missing: [String]?
 
     /// What the app shows: a local rename wins over Strava's name.
     public var displayName: String {
@@ -253,7 +256,7 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, attribution, description, commute, trainer
+        case id, name, attribution, description, commute, trainer, missing
         case stravaID = "strava_id"
         case localName = "local_name"
         case presetName = "preset_name"

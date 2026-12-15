@@ -85,8 +85,11 @@ their totals per sport, the changes waiting or refused, and when the last sync a
 upload were. So it opens at once and offline, with no request of its own. Its week starts on
 the user's `week_start`, in the phone's calendar and time zone (the server's web app uses the
 server's, so the two can differ near midnight when the zones are far apart). What each activity
-is missing (shoes, a name, a preset) is the server's to say, not the app's to copy:
-[terminator#56](https://github.com/jzucker2/terminator/issues/56) asks for it.
+is missing (shoes, a name, a preset) is the server's to say, not the app's to copy: it sends
+`missing` with each activity (its 0.47.0), kept as `CachedActivity.missingRaw`. A change made
+here clears what it gives at once (`CachedActivity.applyRename` and `apply`), as the server will,
+both when it's made and over a pull while it's queued, so Home stops asking without waiting.
+Home lists those from the last week.
 
 ### The outbox
 

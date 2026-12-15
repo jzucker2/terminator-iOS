@@ -57,7 +57,7 @@ public enum SchemaV2: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV2.CachedProfile.self,
+            SchemaV3.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV2.CachedProfile.self,
             PendingOperation.self, SyncIssue.self
         ]
     }
@@ -91,6 +91,54 @@ public enum SchemaV3: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            SchemaV3.CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            PendingOperation.self, SyncIssue.self
+        ]
+    }
+
+    /// An activity from 0.3.0 to 0.5.0: no `missing`. Don't change it: the migration reads stores
+    /// of this shape (SchemaV2's too).
+    @Model
+    public final class CachedActivity {
+        #Index<CachedActivity>([\.startDate])
+
+        @Attribute(.unique) public var remoteID: UUID
+        public var stravaID: Int64
+        public var displayName: String
+        public var sportType: String?
+        public var startDate: Date?
+        public var distanceMeters: Double?
+        public var movingTimeSeconds: Int?
+        public var elapsedTimeSeconds: Int?
+        public var elevationGainMeters: Double?
+        public var averageHeartrate: Double?
+        public var gearID: String?
+        public var presetName: String?
+        public var activityDescription: String?
+        public var commute: Bool?
+        public var trainer: Bool?
+        public var attribution: String?
+        public var isGenericName: Bool
+        public var syncStateRaw: String
+
+        init(remoteID: UUID, stravaID: Int64, displayName: String, sportType: String?, startDate: Date?) {
+            self.remoteID = remoteID
+            self.stravaID = stravaID
+            self.displayName = displayName
+            self.sportType = sportType
+            self.startDate = startDate
+            isGenericName = false
+            syncStateRaw = SyncState.synced.rawValue
+        }
+    }
+}
+
+/// 0.6.0: activities keep what they're missing, for Home's "Needs doing".
+public enum SchemaV4: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(4, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self
         ]
@@ -98,21 +146,24 @@ public enum SchemaV3: VersionedSchema {
 }
 
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
-    public static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self] }
+    public static var schemas: [any VersionedSchema.Type] {
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self]
+    }
 
     public static var stages: [MigrationStage] {
         // Each added only optional properties, which a lightweight migration fills with nil;
         // the next pull fills them in.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self)
+            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
+            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self)
         ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV3
+    public typealias CurrentSchema = SchemaV4
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
