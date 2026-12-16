@@ -293,6 +293,11 @@ final class AppModel {
         guard storeProblem == .matchesNoVersion, !isStartingOver else { return }
         isStartingOver = true
         defer { isStartingOver = false }
+        // The start makes the engine on the container of the moment, across a wait: if this ran in
+        // that wait, it would find no engine to make again, and the start would then leave it on
+        // the old cache, in memory. So the start finishes first. (No test: nothing can hold the
+        // start in that wait without guessing at timing.)
+        await start()
         await engine?.cancelSyncs()
         do {
             container = try TerminatorStore.startOver(at: storeURL)

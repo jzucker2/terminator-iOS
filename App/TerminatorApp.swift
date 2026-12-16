@@ -12,7 +12,8 @@ struct TerminatorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRoot(model: appDelegate.model)
+            RootView()
+                .environment(appDelegate.model)
                 .onOpenURL { url in
                     Task { await appDelegate.model.open(url) }
                 }
@@ -59,15 +60,5 @@ struct TerminatorApp: App {
             Log.app.error("Couldn't schedule a background refresh: \(error.localizedDescription, privacy: .public)")
         }
         #endif
-    }
-}
-
-/// The app's views. They take the cache from the model (`RootView`), as it can be replaced.
-private struct AppRoot: View {
-    let model: AppModel
-
-    var body: some View {
-        RootView()
-            .environment(model)
     }
 }
