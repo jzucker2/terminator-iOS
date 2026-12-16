@@ -45,18 +45,20 @@ priority; **Done** is newest release first, each with the release it shipped in.
 ### Notifications
 
 - [ ] **Send an activity's notifications again, from its page**: a button on an activity's
-  detail page that has the server send that activity's follow-up notifications again (its
-  shoes, its name, a workout's preset), for one that was missed, dismissed or came before the
-  app was set up. Their buttons then change the activity, as a real notification's do. Needs the
-  server: today it sends only a sample of the newest activity of a sport
-  (`POST /devices/current/test-push` with `kind`), not a chosen one. Asked for in
-  [terminator#68](https://github.com/jzucker2/terminator/issues/68): an activity id on that
-  request or a route of its own (`POST /activities/{id}/notify`),
-  and to decide: whether it's sent to this phone only or every phone, whether it respects the
-  per-kind switches and "only when something is missing", whether it sets the last-sent times,
-  and what it answers when there's nothing to send (`409` with why, as a job's result
-  `nothing_missing` or `off`). The app's side: the button (online only, like a sample), its
-  message, and a route in `FakeTerminatorServer`.
+  detail page that has the server send that activity's notifications again, for one that was
+  missed, dismissed or came before the app was set up. The server has it since its 0.53.0
+  ([terminator#69](https://github.com/jzucker2/terminator/pull/69), for
+  [terminator#68](https://github.com/jzucker2/terminator/issues/68); merged and deployed):
+  `POST /activities/{id}/notify`, `202` with a job (`already_queued` when one is waiting). They're
+  the activity's own notifications, not a sample, so their buttons change it, and they count as
+  the last one sent of each kind. They go to every phone of the user with a push token, for an
+  activity of any age, offering everything its sport gets, even with nothing missing, whatever
+  kinds are off and without `notify_new_activities`. Refusals: `422` for a sport without
+  notifications (show the button only for runs, workouts and yoga, as the web app's "Send
+  notification" does), `409` with no phone that has a push token or a workout with no presets
+  for its sport, `503` when the server can't send any, `404` for an activity that isn't the
+  user's. The app's side: the button (online only, like a sample), the server's `detail` as its
+  message, and the route with these codes in `FakeTerminatorServer`.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -127,7 +129,7 @@ priority; **Done** is newest release first, each with the release it shipped in.
 ### Offline and sync
 
 - [ ] **Home from one request** (`GET /home?tz=`, the server's 0.52.0,
-  [terminator#67](https://github.com/jzucker2/terminator/pull/67)): today's steps toward the
+  [terminator#67](https://github.com/jzucker2/terminator/pull/67), merged and deployed): today's steps toward the
   goal and the week's, this week's totals in all and per sport (with `garmin_devices` for
   Garmin's attribution), this week's activities, what needs doing (the last 7 days), the Strava
   account's freshness, current injuries and the workout rotation when it's shown on Home. Sent
