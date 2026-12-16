@@ -31,19 +31,40 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
+    // The completion-handler forms, not the async ones: an async one can finish on a background
+    // thread, and UIKit asserts when its answer reaches it there ("Call must be made on main
+    // thread"), as a notification arriving while the app was open showed. These answer on the
+    // thread iOS called on, and do the app's work on the main actor.
+
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
     }
 
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         // Read what's needed here: the response itself can't cross to the main actor.
         let action = response.actionIdentifier
         let text = (response as? UNTextInputNotificationResponse)?.userText
-        guard let payload = PushPayload.from(userInfo: response.notification.request.content.userInfo) else { return }
-        await model.handleNotification(payload, action: action, text: text)
+        guard let payload = PushPayload.from(userInfo: response.notification.request.content.userInfo) else {
+            completionHandler()
+            return
+        }
+        let done = UncheckedCompletion(completionHandler)
+        Task { @MainActor in
+            await model.handleNotification(payload, action: action, text: text)
+            done.call()  // on the main thread, where UIKit wants it
+        }
     }
+}
+
+/// iOS's completion handler, carried to the main actor and called there once. It isn't marked
+/// Sendable by the SDK, but calling it on the main thread is what UIKit asks.
+private struct UncheckedCompletion: @unchecked Sendable {
+    let call: () -> Void
+    init(_ call: @escaping () -> Void) { self.call = call }
 }
