@@ -90,8 +90,7 @@ struct ProfileView: View {
                         Text(gearSummary).font(.caption).foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(ServerIcon.forGear(kind: "shoe")).resizable().scaledToFit().foregroundStyle(.tint)
-                        .accessibilityHidden(true)
+                    ServerIconImage(ServerIcon.forGear(kind: "shoe"))
                 }
             }
             .accessibilityIdentifier("profile.gear")

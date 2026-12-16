@@ -92,8 +92,7 @@ struct GearDetailView: View {
                         if let made = gear.madeBy { Text(made).foregroundStyle(.secondary) }
                     }
                 } icon: {
-                    Image(ServerIcon.forGear(kind: gear.kind)).resizable().scaledToFit().foregroundStyle(.tint)
-                        .accessibilityHidden(true)
+                    ServerIconImage(ServerIcon.forGear(kind: gear.kind), size: 32, relativeTo: .title2)
                 }
                 if let text = gear.gearDescription, !text.isEmpty { Text(text) }
                 if gear.deletedInStrava {
