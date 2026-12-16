@@ -236,6 +236,13 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **The rotation's time zone, on the server's side**
+  ([terminator#76](https://github.com/jzucker2/terminator/issues/76)). `GET /home` works the
+  rotation out in the `tz` it's sent, but its `RotationStatus` docstring and `docs/api.md` say
+  the server's `TIMEZONE`, which is why 0.10.0 first left `tz` out (Bugbot caught it). The app
+  sends `tz` now, so nothing's broken. When the issue closes: check the app's comments
+  (`API/Home.swift`, `SyncEngine.pullHome`) and `docs/architecture.md` still match what the
+  server says, and if `GET /rotation` gains `tz`, use it in "Setting up the workout rotation".
 - [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
   a store planted on disk; no phone has a store no version matches any more. The setting
