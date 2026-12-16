@@ -1,6 +1,6 @@
 # Once a month, checks what the project is behind on (scripts/check-current.sh): a newer Xcode
-# from Apple, CI's runner image behind the project's Xcode without an issue saying so, and new
-# releases of the pinned tools. It keeps one issue, "Staying current: what's behind", up to date:
+# from Apple, CI's runner image behind the project's Xcode without an issue saying so (or such
+# an issue still open once it has caught up), and new releases of the pinned tools. It keeps one issue, "Staying current: what's behind", up to date:
 # opened or updated when something is behind, closed when nothing is. A check that couldn't
 # finish (a lookup failed) never closes it, and fails the run so it shows. It only reports; the
 # upgrades are pull requests, as AGENTS.md ("Staying current with iOS, Xcode and the tools")

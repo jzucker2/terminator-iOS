@@ -168,7 +168,7 @@ release you notice, says something's behind:
   only with an open issue saying so (what's behind, what to watch for, when to close it; #18
   is the first). Until it closes, use nothing that only the newer Xcode has, since CI would fail
   on it; close the issue in the change that moves CI to it. `check-current.sh` flags CI behind
-  with no such issue open.
+  with no such issue open, and such an issue still open once CI's runner has caught up.
 - **A pinned tool's new release** (SwiftLint, XcodeGen, gitleaks): its version (and checksums)
   in `scripts/install-tools.sh` or the Makefile and the README, in one pull request, with lint
   and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
