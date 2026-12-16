@@ -17,7 +17,7 @@ PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-w
 # Shard 1 is these UI test classes; shard 2 is everything else (the unit tests and the other UI
 # classes), so a new class runs in shard 2 without being listed. Keep the two about even in time
 # (the result bundle's durations); a class listed here that doesn't exist fails the run.
-SHARD_1_CLASSES := SettingsUITests ActivityUITests
+SHARD_1_CLASSES := SettingsUITests ActivityUITests ProfileUITests
 SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%),$(SHARD_1_CLASSES:%=-skip-testing:TerminatorUITests/%))
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
 # XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO.

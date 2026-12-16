@@ -307,7 +307,10 @@ logs directly from the Collector.
   the UI tests are quicker: those not about logging in start logged in (`-ui-testing-logged-in`,
   through the same login code), animations are off in UI tests, and scrolling a form checks
   that a row exists before asking whether it can be tapped. Locally the UI tests went from 360
-  seconds to 270.
+  seconds to 270; on CI the app's tests took 12 minutes instead of 17 to 19 (the shards 10.1
+  and 12.1 minutes, then evened out by moving `ProfileUITests`). The workflows' actions are on
+  their current versions (`actions/checkout` and `actions/upload-artifact` v7, on Node 24), and
+  Dependabot opens one grouped pull request a month to keep them so.
 - [x] **No crash after tapping a notification's button with the app open** (0.8.0): the
   notification callbacks answered iOS off the main thread, which UIKit asserts on. Seen with a
   sample's button.

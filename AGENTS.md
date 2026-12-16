@@ -194,6 +194,23 @@ way, hold it at the fake server (`server.gate.hold`, `await server.gate.arrival(
 can be too short on CI. UI elements tests use get an
 `accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
 
+**Keep the tests fast.** CI's app job once crept from 11 minutes to 19 without anyone deciding
+it should; don't let that happen again. Where they stand (0.8.1): each of CI's two app shards
+takes about 11 minutes (1.5 building, about 4 booting the simulator, the rest testing), the
+package tests about 1.5, and locally the UI tests about 4.5 minutes (`make test-ui`). Each UI
+test costs 15 to 45 seconds on CI, a unit test a fraction of one.
+
+- Prefer a unit test. Add a UI test only for a path through the screens that a unit test can't
+  cover, and extend an existing one where it already goes there rather than launching again.
+- After a change that adds tests, compare the shards' times with the last run on master (the
+  job's log has each test's time). If a shard got more than about a minute slower, or a single
+  test takes over a minute, find out why before pushing more: a wait that always runs to its
+  timeout, a scroll that searches the whole form, a fake server call that's slow.
+- When a change makes the tests noticeably slower and it's worth it, say so: in the pull
+  request's description and to the user, with the numbers, rather than letting it pass
+  quietly. When it isn't worth it, fix it in the same change.
+- Update the numbers above when they change for good (a new shard, a new runner).
+
 **UI tests must not be flaky.** They're the most brittle tests: a slower CI machine, a smaller
 simulator or the keyboard coming up can break one that passes on your Mac, and a flaky test
 teaches everyone to ignore red. So test logic in unit tests, and keep UI tests to a few paths
@@ -281,6 +298,10 @@ and so does Claude Code's SessionStart hook (`.claude/hooks/protect-master.sh`).
 Every merge to `master` publishes a release (`.github/workflows/release.yml`), so every pull
 request bumps the version with `make bump`: `patch` for fixes, `minor` for features, `major`
 for breaking changes. CI's Version check fails until it does. Commit subjects become the
-release notes, so write them for someone reading what changed. Master's branch protection
+release notes, so write them for someone reading what changed. Dependabot's monthly pull
+request for the workflows' actions (`.github/dependabot.yml`) is no exception: before merging
+it, push a `make bump part=patch` commit to its branch, or the Version check stays red. Read the
+actions' release notes for breaking changes first (a new `runs.using`, a changed input), and
+check the release workflow too, since only a merge runs it. Master's branch protection
 should have "Require branches to be up to date before merging" on, so two pull requests can't
 both merge the same version.

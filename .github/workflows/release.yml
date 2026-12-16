@@ -41,7 +41,7 @@ jobs:
     outputs:
       tag: ${{ steps.prep.outputs.tag }} # for the Latest job
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # full history and tags, for the notes
 
@@ -113,7 +113,7 @@ jobs:
     permissions:
       contents: write # mark a release latest
     steps:
-      - uses: actions/checkout@v4 # for the script
+      - uses: actions/checkout@v7 # for the script
       - name: Mark the highest version latest
         env:
           GH_TOKEN: ${{ github.token }}
