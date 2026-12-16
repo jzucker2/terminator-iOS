@@ -158,10 +158,11 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
-- [ ] **The workout rotation** in the Profile tab (`GET /rotation`, `GET`/`PUT /rotation/rules`):
-  yesterday, today and tomorrow, and pausing workouts (`paused`), which a current injury's page
-  could suggest, as the server's web app does. Offline like injuries: rules cached, a change
-  queued.
+- [ ] **Setting up the workout rotation** in the Profile tab (`GET`/`PUT /rotation/rules`): its
+  days, whether Home shows it (`show_on_home`), and pausing workouts (`paused`), which a current
+  injury's page could suggest, as the server's web app does. Offline like injuries: rules
+  cached, a change queued. Home already shows yesterday, today and tomorrow (0.10.0, from
+  `GET /home`).
 - [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
   activities, narrowed to a sport or a preset, as on the server's injury page. Online only
   unless the activities it needs are cached (the newest 600 may not reach back far enough).
