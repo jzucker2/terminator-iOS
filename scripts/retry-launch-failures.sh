@@ -29,7 +29,7 @@ LAUNCH_FAILURES = (
 )
 
 def walk(node, bundle=None):
-    if node.get("nodeType") == "Unit test bundle":
+    if node.get("nodeType", "").endswith("test bundle"):  # "Unit test bundle", "UI test bundle"
         bundle = node.get("name")
     if node.get("nodeType") == "Test Case":
         if node.get("result") == "Failed":
@@ -47,6 +47,10 @@ for root in json.load(sys.stdin)["testNodes"]:
     walk(root)
 ')
 
+if [[ $? -ne 0 ]]; then
+  echo "Couldn't read the failed tests from $bundle, so nothing is retried." >&2
+  exit "$status"
+fi
 if [[ -z "$failures" ]]; then
   echo "The tests failed (exit $status) with no failed test to retry." >&2
   exit "$status"
