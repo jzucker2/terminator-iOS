@@ -1,6 +1,7 @@
 # Keeps the workflows' actions current (GitHub Actions only: the Swift package has no outside
-# dependencies, and the tools pinned in scripts/install-tools.sh and the Makefile are updated by
-# hand). One grouped pull request a month. Like every pull request, it must bump the version
+# dependencies). Xcode, the runner images and the tools pinned in scripts/install-tools.sh and
+# the Makefile are watched by the monthly stay-current workflow instead, and updated by hand
+# (AGENTS.md, "Staying current with iOS, Xcode and the tools"). One grouped pull request a month. Like every pull request, it must bump the version
 # before merging (CI's Version check): push `make bump part=patch` to its branch (AGENTS.md).
 version: 2
 updates:

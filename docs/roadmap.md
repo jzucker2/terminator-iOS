@@ -270,14 +270,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **A UI test's first launch sometimes timed out on CI** ([Testing](testing.md), "Known
-  flakes"): the simulator's own first-boot work starved the app's first launch on the 3-CPU
-  runner. 0.8.3 warms the simulator up before the tests (`scripts/warm-up-simulator.sh`); check
-  over the next runs that the timeout has stopped, and how long the warm-up takes (the
-  "warm-up:" lines in the shards' logs). If it hasn't stopped, try the indexing switch next.
-  CI also tested on the oldest simulator runtime (iOS 27.0, whose keyboard crashed under Xcode
-  27.2); 0.8.3 picks the newest. With that, see whether the warm-up is still needed (whether
-  27.2's first launch is still slow), and take it out if not.
+- [ ] **Confirm the warm-up has ended the first-launch timeouts** ([Testing](testing.md), "Known
+  flakes"): no timeout in the runs since 0.8.3 (on iOS 27.2 the first launch still takes 43 to
+  64 seconds, so it's still needed). Close this after a few more clean runs; if one comes back,
+  try the indexing switch next.
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)
@@ -311,6 +307,11 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Staying current with iOS, Xcode and the tools** (0.8.4): AGENTS.md has a checklist for
+  each new Xcode, major iOS and pinned tool's release, covering the project, CI and the tests,
+  and a rule for CI's Xcode lagging the project's (allowed short term, with an open issue: #18).
+  A monthly workflow (`stay-current.yml`, `scripts/check-current.sh`) keeps one issue listing
+  what's behind. CI's log names the simulator and iOS version it tested on.
 - [x] **Three test shards** (0.8.3): the app's tests run on three runners at once (`make
   test-shard SHARD=3`), with the last shard still everything not listed, and notes and a script
   (`scripts/shard-times.sh`) for keeping them balanced. SwiftLint on Linux, to free a macOS

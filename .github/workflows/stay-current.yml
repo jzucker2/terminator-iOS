@@ -1,0 +1,55 @@
+# Once a month, checks what the project is behind on (scripts/check-current.sh): a newer Xcode
+# from Apple, CI's runner image behind the project's Xcode without an issue saying so, and new
+# releases of the pinned tools. It keeps one issue, "Staying current: what's behind", up to date:
+# opened or updated when something is behind, closed when nothing is. It only reports; the
+# upgrades are pull requests, as AGENTS.md ("Staying current with iOS, Xcode and the tools")
+# says. Dependabot covers the workflows' actions. Run it by hand from the Actions tab too.
+name: Stay current
+
+on:
+  schedule:
+    - cron: "0 14 1 * *" # the 1st of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: What's behind
+    # CI's runner image, so the Xcodes it lists are the ones CI can build with.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-current.sh | tee "$RUNNER_TEMP/report.md"
+      - name: Update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Staying current: what's behind"
+        run: |
+          report="$RUNNER_TEMP/report.md"
+          behind=$(sed -n 's/^behind: //p' "$report")
+          issue=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number -q '.[0].number')
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "From the monthly check ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo "AGENTS.md (\"Staying current with iOS, Xcode and the tools\") says what to do about each line in bold."
+            echo
+            sed '/^behind: /d' "$report"
+          } > "$body"
+          if [ "${behind:-0}" -gt 0 ]; then
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --body-file "$body"
+              echo "Updated #$issue"
+            else
+              gh issue create --title "$TITLE" --body-file "$body"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Nothing behind in this month's check: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
+            echo "Nothing behind."
+          fi

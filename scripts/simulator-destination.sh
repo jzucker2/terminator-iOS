@@ -7,7 +7,7 @@
 # lists runtimes oldest first, so taking the first iPhone listed picked it.
 set -euo pipefail
 
-udid=$(xcrun simctl list --json devices available | SIMULATOR_NAME="${SIMULATOR_NAME:-}" python3 -c '
+udid=$(xcrun simctl list --json devices available | SIMULATOR_NAME="${SIMULATOR_NAME:-}" CI="${CI:-}" python3 -c '
 import json, os, re, sys
 
 def version(runtime):  # com.apple.CoreSimulator.SimRuntime.iOS-27-2 -> (27, 2)
@@ -18,10 +18,13 @@ wanted = os.environ["SIMULATOR_NAME"]
 runtimes = sorted(((version(r), d) for r, d in json.load(sys.stdin)["devices"].items() if version(r)),
                   key=lambda rd: rd[0], reverse=True)
 for want in ([wanted] if wanted else []) + [None]:
-    for _, devices in runtimes:
+    for v, devices in runtimes:
         for device in devices:
             if device["name"].startswith("iPhone") and (want is None or device["name"] == want):
                 print(device["udid"])
+                # On CI, logged, so a run says what it tested on (stderr: stdout is the destination).
+                if os.environ.get("CI"):
+                    print("Simulator: %s, iOS %d.%d (%s)" % (device["name"], v[0], v[1], device["udid"]), file=sys.stderr)
                 sys.exit()
 ')
 if [[ -z "$udid" ]]; then
