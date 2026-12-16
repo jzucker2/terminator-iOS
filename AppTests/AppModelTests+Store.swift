@@ -45,10 +45,12 @@ extension AppModelTests {
         #expect(model.storeProblem == .matchesNoVersion)
         #expect(model.storeCouldNotOpen)  // the alert offering to start over
         #expect(model.container.configurations.first?.isStoredInMemoryOnly == true)
+        #expect(model.containerGeneration == 0)
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
 
         await model.startOverWithNewSavedData()
+        #expect(model.containerGeneration == 1)  // the views are made again on the new one
         #expect(model.storeProblem == nil)
         #expect(!model.storeCouldNotOpen)
         #expect(model.container.configurations.first?.isStoredInMemoryOnly == false)
@@ -82,6 +84,7 @@ extension AppModelTests {
         try FileManager.default.removeItem(at: store)
         unlock.continuation.yield()
         await starting.value
+        #expect(model.containerGeneration == 1)
         #expect(!model.waitsForUnlock)
         #expect(model.storeProblem == nil)
         #expect(model.container.configurations.first?.isStoredInMemoryOnly == false)

@@ -46,7 +46,12 @@ final class AppModel {
     var profileStackID = UUID()
 
     /// The cache. Replaced when the saved data starts over, or opens once the phone is unlocked.
-    private(set) var container: ModelContainer
+    private(set) var container: ModelContainer {
+        didSet { containerGeneration += 1 }
+    }
+    /// Goes up each time ``container`` is replaced, for the views to be made again on the new one.
+    /// (Not the container's identity: a new one can reuse a freed one's address.)
+    private(set) var containerGeneration = 0
     /// Why the saved data couldn't be opened, if it couldn't: the app then runs from memory.
     private(set) var storeProblem: TerminatorStore.StoreProblem?
     /// The saved data matches no version, so nothing is kept between launches: the app says so

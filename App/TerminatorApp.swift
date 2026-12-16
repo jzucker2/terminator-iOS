@@ -72,6 +72,6 @@ private struct AppRoot: View {
         RootView()
             .environment(model)
             .modelContainer(model.container)
-            .id(ObjectIdentifier(model.container))
+            .id(model.containerGeneration)
     }
 }
