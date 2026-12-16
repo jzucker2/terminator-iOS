@@ -82,6 +82,16 @@ and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start); the r
 shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and check-ins) freezes
 nothing. `SyncTests` and `ProfileSyncTests` migrate stores of each older shape on disk.
 
+A store that can't be opened leaves the app with a container in memory
+(`TerminatorStore.makeAppContainer`): nothing is kept that launch, and the file is left as it
+is. SwiftData throws the same error whatever went wrong, so the app reads the file's metadata
+to tell the two cases apart. A store none of the schema versions matches (saved by a build
+whose models changed without a new version) can never be opened by this app, so an alert says
+to delete and reinstall it. A file that can't be read at all, such as a locked one when the
+app launches in the background before the phone's first unlock, gets no alert, because a
+relaunch opens it. Handling either better is on the roadmap ("Schema versions that can't go
+wrong").
+
 Home works only from the cache (`HomeSummary`): today's steps, this week's activities and
 their totals per sport, the changes waiting or refused, and when the last sync and Health
 upload were. So it opens at once and offline, with no request of its own. Its week starts on
@@ -293,6 +303,25 @@ option), and `AppModel.handleNotification` reads it (`PushAction`): shoes become
 outbox and syncs at once, without opening the app; a refused one shows in Settings › Sync on
 the next launch. So the extension never calls the server and needs no login: no app group and
 no shared keychain. Tapping the notification itself opens its activity.
+
+The notification center's delegate methods are the completion-handler forms, not the async
+ones: an async one can finish on a background thread, and UIKit asserts when its answer
+arrives there. They answer on the main thread and do the work on the main actor.
+
+A **sample** (Settings › Notifications › Send a sample: `POST /devices/current/test-push` with
+`kind`) is a real activity's notifications with `sample: true` in `terminator`. Its buttons
+change nothing (`SampleTry`). The app sends the button's real request with `?dry_run=true`, so
+the server runs every check and answers with the activity as it would be, or refuses as it
+would. It doesn't go through the outbox, since nothing is to be kept. A local notification then
+says what came back. The server's version is asked first: one older than 0.51.0 ignores
+`dry_run` and would make the change, so with one the app sends nothing and says what the
+button would do.
+
+Each kind of notification has its own switch on the server (its 0.51.0: `notify_run_shoes`,
+`notify_run_rename`, `notify_workout`, `notify_yoga`, with when one of each was last sent).
+Settings reads them from `GET /users/me` as it shows them and changes them online, like the
+other notification settings. They aren't cached, so no schema change, and with an older server
+there are none.
 
 Acting on one of a run's two leaves the other, which still asks for its part. When a name or
 shoes are given some other way (in the app, or from the other notification), `AppModel` removes

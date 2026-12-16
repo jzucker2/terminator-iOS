@@ -7,6 +7,13 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Look and feel
 
+- [ ] **Go over the activity's page** (`ActivityDetailView`): it looks unfinished. Two causes
+  are known. The icon beside the sport is too big: it's `.resizable().scaledToFit()` in a `Label`
+  with no frame, so it grows to the room it's given; size it to the text, as the rows do. And
+  it shows the sport's icon even when the activity has a preset: it uses
+  `ServerIcon.forSport`, where the rows use `ServerIcon.forActivity` (the preset's icon, then
+  the sport's, as the server's web app does). Beyond those, look at its layout as a whole: the
+  header, the stat grid, the gear row, and how it reads on a small phone and an iPad.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -25,7 +32,9 @@ priority; **Done** is newest release first, each with the release it shipped in.
   data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
   unlocked: Health is locked until then), no weight today (not measured, which is fine), a
   sync that's failing or offline. Each with what to do, if anything (connect, upload now,
-  check Strava on the server). Needs the server to say when it last heard from Strava.
+  check Strava on the server). The server now says when it last heard from Strava
+  (`strava.last_synced_at`, `last_event_at` and `webhook` on `GET /home`, its 0.52.0; or
+  `GET /strava/account`).
 - [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
   `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
   background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
@@ -35,13 +44,21 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
-- [ ] **Send a sample run, workout or yoga notification** from Settings › Notifications, beside
-  the test one, to check the buttons (the shoes and presets, and the server's
-  `notification_actions` switch) without a new activity from Strava. The server's 0.49.0
-  ([terminator#61](https://github.com/jzucker2/terminator/pull/61)) has it:
-  `POST /devices/current/test-push` with `{"kind": "run" | "workout" | "yoga"}` sends the
-  newest activity of that sport's notifications, every button offered, titled "Sample: ", with
-  `sample: true` (which the app can ignore). `404` when there's no such activity: say so.
+- [ ] **Send an activity's notifications again, from its page**: a button on an activity's
+  detail page that has the server send that activity's notifications again, for one that was
+  missed, dismissed or came before the app was set up. The server has it since its 0.53.0
+  ([terminator#69](https://github.com/jzucker2/terminator/pull/69), for
+  [terminator#68](https://github.com/jzucker2/terminator/issues/68); merged and deployed):
+  `POST /activities/{id}/notify`, `202` with a job (`already_queued` when one is waiting). They're
+  the activity's own notifications, not a sample, so their buttons change it, and they count as
+  the last one sent of each kind. They go to every phone of the user with a push token, for an
+  activity of any age, offering everything its sport gets, even with nothing missing, whatever
+  kinds are off and without `notify_new_activities`. Refusals: `422` for a sport without
+  notifications (show the button only for runs, workouts and yoga, as the web app's "Send
+  notification" does), `409` with no phone that has a push token or a workout with no presets
+  for its sport, `503` when the server can't send any, `404` for an activity that isn't the
+  user's. The app's side: the button (online only, like a sample), the server's `detail` as its
+  message, and the route with these codes in `FakeTerminatorServer`.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -111,6 +128,59 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Offline and sync
 
+- [ ] **Home from one request** (`GET /home?tz=`, the server's 0.52.0,
+  [terminator#67](https://github.com/jzucker2/terminator/pull/67), merged and deployed): today's steps toward the
+  goal and the week's, this week's totals in all and per sport (with `garmin_devices` for
+  Garmin's attribution), this week's activities, what needs doing (the last 7 days), the Strava
+  account's freshness, current injuries and the workout rotation when it's shown on Home. Sent
+  with the phone's time zone (`TimeZone.current.identifier`), so today and this week follow the
+  phone's calendar and week start, not the server's `TIMEZONE`. To decide, keeping Home offline
+  first: cache the answer (a new `@Model`, so a new schema version and its migration test, after
+  "Schema versions that can't go wrong") or keep it in memory and fall back to what Home works
+  out from the cache today; and how a change still queued shows on top (an activity renamed
+  offline shouldn't jump back in "needs doing"). Needs a `/home` route in
+  `FakeTerminatorServer` with its `422` for an unknown time zone. Then Home can show the
+  rotation and when Strava was last heard from ("Say what's missing today").
+- [ ] **Schema versions that can't go wrong** (major). Seen testing 0.8.0: a phone that ran an
+  early 0.7.0 build has a store that no version in `TerminatorMigrationPlan` matches, because
+  stored fields were added to `SchemaV5` after that build had saved with it. With a migration
+  plan, Core Data must match the store to a known version before it migrates (it won't infer
+  from an unknown one), so it fails with "Cannot use staged migration with an unknown model
+  version". The app then falls back to a cache in memory, silently: nothing is kept between
+  launches, queued changes included, and it happens again on every launch, since nothing moves
+  the file. Only deleting and reinstalling the app clears it. To decide:
+  - **A rule** (AGENTS.md): once a schema version has been on any phone, a test build included,
+    a stored change always gets a new version, never an edit to that one. And a check that
+    enforces it (for example a test comparing each frozen version's entity hashes to a recorded
+    copy, so editing one fails).
+  - **What the app does with a store it can't open**: move it aside and start a new one on disk
+    (the cache refills from the server; what was queued in it is lost, but it couldn't be read
+    anyway), or keep it and tell the user. Either way, say so in the app and in bug reports
+    rather than running from memory without a word.
+  - **Until then** (0.8.0): an alert at launch says the saved data couldn't be opened, that
+    nothing will be kept, and to delete and reinstall the app (`TerminatorStore.makeAppContainer`).
+    Only for a store that matches no version (read from its file's metadata, since SwiftData
+    throws the same error for every failure).
+  - **A store that's only locked**: a launch in the background before the phone's first unlock
+    can't open it either. There's no alert then, but that process keeps running from memory
+    after the unlock, so changes made in it are lost. Open the store again once protected data
+    is available (`UIApplication.protectedDataDidBecomeAvailableNotification`), or don't start
+    a sync until then.
+- [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
+  are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
+  server reported as offline without ending the login
+  (`APIClientTests.offlineIsReportedAsOfflineAndKeepsTheLogin`), and the server's switches
+  holding while it can't be reached. Nothing tests the app as a whole:
+  - **Cold launch offline**, logged in, with a cache on disk: the app opens on its tabs (not
+    the login screen), shows what's cached, says it's offline, keeps queued changes, and sends
+    them once the network is back. An `AppModelTests` case with an on-disk store and the fake
+    server offline, then a second launch from the same store; and one UI test launching with
+    the fake server offline (a launch argument), kept as stable as AGENTS.md asks.
+  - **Resuming offline**: back to the foreground with no network, the refresh (`scenePhase`
+    `.active`) fails quietly, nothing is undone, and the network coming back syncs
+    (`NetworkMonitor`).
+  - **A cache that can't be opened**: see "Schema versions that can't go wrong" above; a
+    two-launch test would catch the fallback.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
 - [ ] **Incremental pulls** once the server can list what changed since a time (and what was
@@ -201,6 +271,14 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Show the phone's and the server's time zones** in Settings, perhaps in About, perhaps
+  only when they differ (where it goes is still to decide). The server works in its own
+  `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
+  follow it, so a phone in another zone can see a day's totals split differently than expected.
+  The phone's zone is `TimeZone.current`. The server's is `timezone` on `GET /home` asked
+  without `tz` (its 0.52.0); with "Home from one request" below, the app sends its own zone and
+  the difference matters less (check-in dates and `GET /activities` filters still follow the
+  server's).
 - [ ] **Measurement and daily total labels from the server's kinds lists**
   (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
   They agree today; the app's are built in.
@@ -222,6 +300,33 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **No crash after tapping a notification's button with the app open** (0.8.0): the
+  notification callbacks answered iOS off the main thread, which UIKit asserts on. Seen with a
+  sample's button.
+- [x] **Says when its saved data can't be opened** (0.8.0): rather than running from memory
+  without a word, the app shows an alert at launch saying nothing will be kept and to delete
+  and reinstall it. Handling such a store properly is the planned "Schema versions that can't go
+  wrong".
+- [x] **A switch for each kind of notification** (0.8.0): Settings › Notifications turns a
+  run's shoes, a run's name, a workout's preset and a yoga session's name on or off on their own,
+  each saying when one was last sent (the server's 0.51.0,
+  [terminator#64](https://github.com/jzucker2/terminator/issues/64)). Read from the server as
+  Settings shows them, not cached; with an older server there are none.
+- [x] **Edit's gear in the server's order** (0.8.0): for a run, gear for runs first; then the
+  defaults; each most recently used first, as the server's web app offers it (its
+  `gear.for_edit`). Before, shoes always came first, and a run didn't look at "For runs"
+  ([#10](https://github.com/jzucker2/terminator-iOS/issues/10)).
+- [x] **Sample notifications** (0.8.0): Settings › Notifications › Send a sample sends the
+  newest run's, workout's or yoga session's own notifications, every button offered, to try
+  them without a new activity (the server's 0.49.0). Its buttons change nothing: they send their
+  request as a dry run, and the app says what the server would do, or why it would refuse (the
+  server's 0.51.0, [terminator#66](https://github.com/jzucker2/terminator/issues/66)). With no
+  such activity the server says so.
+- [x] **Waiting changes show on rows** (0.8.0): the not-sent mark is on every list's rows, not
+  only an item's page: injuries (one with a check-in waiting too), gear, Profile's Gear row,
+  check-ins, activities and measurements.
+- [x] **A check-in starts at the last pain** (0.8.0): the slider starts where the injury's last
+  scored check-in left it, or at 5, the middle, for its first.
 - [x] **Sent again safely** (0.7.0): new injuries and check-ins send their local id as
   `client_id`, and a login sends the install's (`identifierForVendor`), so a request whose answer
   was lost and is sent again finds what the first stored instead of adding a second injury,

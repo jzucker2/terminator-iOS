@@ -30,6 +30,14 @@ struct InjuryRulesTests {
         }
     }
 
+    @Test func aCheckInsPainStartsWhereTheLastScoredOneLeftIt() {
+        #expect(InjuryRules.startingPain(after: []) == 5)  // the first: the middle
+        #expect(InjuryRules.startingPain(after: [7, 3]) == 7)  // newest first
+        #expect(InjuryRules.startingPain(after: [nil, 2]) == 2)  // the last one without a score is skipped
+        #expect(InjuryRules.startingPain(after: [nil, nil]) == 5)
+        #expect(InjuryRules.startingPain(after: [12]) == 10)  // kept in range
+    }
+
     @Test func lengthsCountAsTheServersPythonDoes() throws {
         // "é" written as e and a combining accent: one character to Swift, two code points.
         let name = String(repeating: "e\u{301}", count: 60)

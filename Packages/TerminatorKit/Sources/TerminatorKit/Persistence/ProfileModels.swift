@@ -132,6 +132,13 @@ public final class CachedInjury {
 
     public var side: InjurySide? { sideRaw.flatMap(InjurySide.init(rawValue:)) }
     public var isCurrent: Bool { endedOn == nil }
+
+    /// What its row shows: waiting if its own change is, or one of its check-ins (given; others
+    /// are ignored) is still waiting to be sent.
+    public func rowState(checkIns: [CachedCheckIn]) -> SyncState {
+        guard syncState == .synced else { return syncState }
+        return checkIns.contains { $0.injuryLocalID == localID && $0.syncState != .synced } ? .pendingUpdate : .synced
+    }
     public var startDay: DayKey? { DayKey(rawValue: startedOn) }
     public var endDay: DayKey? { endedOn.flatMap(DayKey.init(rawValue:)) }
     /// "Knee (left)".

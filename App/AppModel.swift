@@ -77,6 +77,8 @@ final class AppModel {
     var profileStackID = UUID()
 
     let container: ModelContainer
+    /// The saved data couldn't be opened, so nothing is kept between launches: the app says so.
+    var storeCouldNotOpen: Bool
     let api: APIClient
     let network = NetworkMonitor()
     let health: HealthSyncService?
@@ -92,13 +94,9 @@ final class AppModel {
     @ObservationIgnored private var startTask: Task<Void, Never>?
 
     init(configuration: AppConfiguration = .current()) {
-        do {
-            container = try TerminatorStore.makeContainer(inMemory: configuration.inMemoryStore)
-        } catch {
-            // The cache can be rebuilt from the server: start empty rather than not at all.
-            // swiftlint:disable:next force_try
-            container = try! TerminatorStore.makeContainer(inMemory: true)
-        }
+        let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore)
+        (container, storeCouldNotOpen) = opened
+        if opened.matchesNoVersion { Log.app.error("The saved data matches no schema version: running from memory") }
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
         health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
         usesPush = configuration.usesPush
@@ -413,6 +411,19 @@ final class AppModel {
         try await engine?.store.applyProfile(user)
     }
 
+    /// Each kind's switch and when one was last sent, read live (not cached). Nil from a server
+    /// older than 0.51.0.
+    func notificationKinds() async throws -> [NotificationKindSetting]? {
+        try await api.send(API.me()).notificationKinds
+    }
+
+    /// One kind of notification on or off; what the server says they all are now.
+    func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting]? {
+        // Not written to the cache: the kinds aren't cached, and an answer arriving after a change
+        // to the master switches would put those back.
+        try await api.send(API.updatePreferences(.notifications(kind, on: on))).notificationKinds
+    }
+
     /// Turns notifications for new activities on (asking iOS first) or off.
     func setNotifications(enabled: Bool) async throws {
         if enabled, usesPush {
@@ -423,8 +434,9 @@ final class AppModel {
         try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
     }
 
-    func sendTestPush() async throws -> JobAccepted {
-        try await api.send(API.testPush())
+    /// A test notification, or a sample of the newest run's, workout's or yoga session's.
+    func sendTestPush(sample: SampleKind? = nil) async throws -> JobAccepted {
+        try await api.send(API.testPush(sample: sample))
     }
 
     // MARK: Push
@@ -444,7 +456,16 @@ final class AppModel {
     func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
         guard let activityID = payload.activityID else { return }
         await start()  // may be launching right now: wait for it
-        switch PushAction(identifier: action, text: text, payload: payload) {
+        let tapped = PushAction(identifier: action, text: text, payload: payload)
+        if payload.sample, tapped != .open {
+            // A sample's buttons change nothing: the server tries the request as a dry run, and
+            // the app says what it answered.
+            if let summary = await SampleTry.run(tapped, activityID: activityID, payload: payload, api: api) {
+                await SampleResultNotice.show(summary)
+            }
+            return
+        }
+        switch tapped {
         case let .rename(name):
             // Nothing typed, or only spaces: nothing to do (the store would refuse it anyway).
             guard FeatureFlag.notificationActions.isEnabled(), ActivityName.isValid(name) else { return }

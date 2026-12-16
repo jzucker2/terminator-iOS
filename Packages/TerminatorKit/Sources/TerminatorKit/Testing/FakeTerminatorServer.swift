@@ -21,6 +21,10 @@ public final class FakeTerminatorServer: HTTPTransport {
         )
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
+        /// The samples asked for (`run`, `workout`, `yoga`), in order.
+        public var samplesSent: [String] = []
+        /// Requests sent with `?dry_run=true`, answered as the real ones but changing nothing.
+        public var dryRuns = 0
         /// Each install's device, by the `client_id` its login sent.
         public var deviceClientIDs: [String: UUID] = [:]
         public var gear: [GearDTO] = []
@@ -43,7 +47,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.41.0"
+        public var serverVersion = "0.51.0"
+        /// `GET /version` answers `503` with a `detail`, as a proxy in front of a server that's down.
+        public var versionIsDown = false
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -123,6 +129,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         let route = path.split(separator: "/").joined(separator: "/")
         switch (method, route) {
         case ("GET", "version"):
+            if state.versionIsDown { return (503, try encoder.encode(["detail": "Service Unavailable"])) }
             return (200, try encoder.encode(ServerVersion(version: state.serverVersion)))
         case ("POST", "auth/device-login"):
             let login = try decoder.decode(LoginBody.self, from: body ?? Data())
@@ -161,6 +168,10 @@ public final class FakeTerminatorServer: HTTPTransport {
 
         let parts = route.split(separator: "/").map(String.init)
         let last = parts.last ?? ""
+        // Only from 0.51.0: an older server ignores the query and makes the change.
+        let dryRun = SampleTry.serverDoesDryRuns(state.serverVersion)
+            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .contains { $0.name == "dry_run" && $0.value == "true" } == true
         switch (method, route) {
         case ("POST", "auth/logout-all"):
             state.validAccessToken = nil
@@ -186,6 +197,11 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let units = prefs["units"] as? String { state.user.units = units }
             if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
             if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
+            // Each kind's switch, as the server's 0.51.0 takes them.
+            if let on = prefs["notify_run_shoes"] as? Bool { state.user.notifyRunShoes = on }
+            if let on = prefs["notify_run_rename"] as? Bool { state.user.notifyRunRename = on }
+            if let on = prefs["notify_workout"] as? Bool { state.user.notifyWorkout = on }
+            if let on = prefs["notify_yoga"] as? Bool { state.user.notifyYoga = on }
             return (200, try encoder.encode(state.user))
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
@@ -208,6 +224,14 @@ public final class FakeTerminatorServer: HTTPTransport {
             let id = last
             state.devices.removeAll { $0.id.uuidString.lowercased() == id }
             return (204, nil)
+        case ("POST", "devices/current/test-push") where body != nil:
+            // A sample: of the newest activity of its sport, or 404 without one.
+            let kind = try decoder.decode([String: String].self, from: body ?? Data())["kind"].flatMap(SampleKind.init)
+            guard let kind, state.activities.contains(where: { kind.sportTypes.contains($0.sportType ?? "") }) else {
+                return (404, try encoder.encode(["detail": "No \(kind?.rawValue ?? "activity") to send a sample of."]))
+            }
+            state.samplesSent.append(kind.rawValue)
+            return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
         case ("POST", "devices/current/test-push"):
             return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
         case ("GET", "activities"):
@@ -229,15 +253,18 @@ public final class FakeTerminatorServer: HTTPTransport {
             if rename.preset, !state.presets.contains(rename.name) {
                 return (422, try encoder.encode(["detail": "That isn't one of your name presets."]))
             }
-            state.activities[index].presetName = rename.preset ? rename.name : nil
+            var activity = state.activities[index]
+            activity.presetName = rename.preset ? rename.name : nil
             if rename.strava {
-                state.activities[index].name = rename.name
-                state.activities[index].localName = nil
+                activity.name = rename.name
+                activity.localName = nil
             } else {
-                state.activities[index].localName = rename.name
+                activity.localName = rename.name
             }
-            state.activities[index].genericName = false
-            return (200, try encoder.encode(Self.served(state.activities[index], state: state)))
+            activity.genericName = false
+            // A dry run answers as the real one would and stores nothing (the server's 0.51.0).
+            if dryRun { state.dryRuns += 1 } else { state.activities[index] = activity }
+            return (200, try encoder.encode(Self.served(activity, state: state)))
         case ("PATCH", _) where parts.count == 2 && parts[0] == "activities":
             let id = parts[1]
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
@@ -259,7 +286,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let text = edit.description { activity.description = text }
             if let commute = edit.commute { activity.commute = commute }
             if let trainer = edit.trainer { activity.trainer = trainer }
-            state.activities[index] = activity
+            if dryRun { state.dryRuns += 1 } else { state.activities[index] = activity }
             return (200, try encoder.encode(Self.served(activity, state: state)))
         case ("GET", "gear"):
             return (200, try encoder.encode(state.gear))
@@ -397,7 +424,10 @@ public extension FakeTerminatorServer {
         }
         let user = UserDTO(
             id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
-            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
+            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000,
+            // As the server's 0.51.0 sends them: every kind on, a run's shoes sent once.
+            notifyRunShoes: true, notifyRunRename: true, notifyWorkout: true, notifyYoga: true,
+            runShoesNotifiedAt: now - day * 2.3
         )
         let gear = [
             GearDTO(

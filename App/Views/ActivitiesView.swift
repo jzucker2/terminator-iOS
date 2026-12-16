@@ -101,12 +101,7 @@ struct ActivityRow: View {
                     Text(activity.displayName)
                         .font(.headline)
                         .lineLimit(1)
-                    if activity.syncState != .synced {
-                        Image(systemName: "icloud.and.arrow.up")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Not sent yet")
-                    }
+                    NotSentIcon(state: activity.syncState)
                 }
                 Text(subtitle)
                     .font(.subheadline)

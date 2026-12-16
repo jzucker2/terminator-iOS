@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 import SwiftData
 
@@ -183,6 +184,36 @@ public enum TerminatorStore {
             "Terminator", schema: schema, isStoredInMemoryOnly: inMemory, allowsSave: true
         )
         return try ModelContainer(for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration])
+    }
+
+    /// The app's container. If the store on disk can't be opened the container is in memory
+    /// (nothing kept this launch) and the file is left as it is. `matchesNoVersion` says the
+    /// store is one no schema version here matches, so no launch of this app will open it and
+    /// the app says to reinstall (the roadmap's "Schema versions that can't go wrong"). Any
+    /// other failure, such as a launch in the background before the phone's first unlock, when
+    /// the file is still locked, isn't: a later launch opens it. `url` is for tests.
+    public static func makeAppContainer(inMemory: Bool, at url: URL? = nil) -> (container: ModelContainer, matchesNoVersion: Bool) {
+        do {
+            return (try url.map { try makeContainer(url: $0) } ?? makeContainer(inMemory: inMemory), false)
+        } catch {
+            // SwiftData throws the same error whatever went wrong, so the file itself is asked.
+            let file = url ?? (inMemory ? nil : ModelConfiguration("Terminator", schema: Schema(versionedSchema: CurrentSchema.self)).url)
+            // The cache can be rebuilt from the server: start empty rather than not at all.
+            // swiftlint:disable:next force_try
+            return (try! makeContainer(inMemory: true), file.map(storeMatchesNoVersion) ?? false)
+        }
+    }
+
+    /// Whether the store at `url` was saved with a shape none of the schema versions has. False
+    /// when its file can't be read at all (locked, or missing): that's not known to be lasting.
+    static func storeMatchesNoVersion(at url: URL) -> Bool {
+        guard let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url) else {
+            return false
+        }
+        return !TerminatorMigrationPlan.schemas.contains { version in
+            NSManagedObjectModel.makeManagedObjectModel(for: version.models)?
+                .isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) == true
+        }
     }
 
     /// A container for the store at `url`, migrated to the current schema (for testing migrations).

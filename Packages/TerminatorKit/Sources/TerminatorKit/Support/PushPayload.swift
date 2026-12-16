@@ -21,9 +21,11 @@ public struct PushPayload: Decodable, Sendable, Equatable {
     public var shoes: [Shoe]
     public var presets: [String]
     public var rename: Bool
+    /// A sample from Settings (the server's 0.49.0): its buttons are shown but change nothing here.
+    public var sample: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case event, missing, shoes, presets, rename
+        case event, missing, shoes, presets, rename, sample
         case version = "v"
         case activityID = "activity_id"
         case sportType = "sport_type"
@@ -41,6 +43,7 @@ public struct PushPayload: Decodable, Sendable, Equatable {
         shoes = try container.decodeIfPresent([Shoe].self, forKey: .shoes) ?? []
         presets = try container.decodeIfPresent([String].self, forKey: .presets) ?? []
         rename = try container.decodeIfPresent(Bool.self, forKey: .rename) ?? false
+        sample = try container.decodeIfPresent(Bool.self, forKey: .sample) ?? false
     }
 
     /// The version this app reads. The server raises it only for changes that would break apps.

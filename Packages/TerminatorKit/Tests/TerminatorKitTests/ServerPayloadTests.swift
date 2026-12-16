@@ -103,6 +103,25 @@ struct ServerPayloadTests {
         #expect(DeliveredNotification.shoes(Self.activityID) == ["6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f:shoes"])
     }
 
+    @Test func aSamplesButtonsSayWhatTheyWouldDoInstead() throws {
+        // A sample is a real one's payload with `"sample": true` in `terminator` (the server's docs).
+        let sample = Self.runShoes.replacingOccurrences(of: #""terminator": {"#, with: #""terminator": {"sample": true, "#)
+        let payload = try #require(PushPayload.from(userInfo: try notification(sample).userInfo))
+        #expect(payload.sample)
+        #expect(PushPayload.from(userInfo: try notification(Self.runShoes).userInfo)?.sample == false)
+        // Its buttons send the real request as a dry run (the server's 0.51.0).
+        let id = Self.activityID
+        let shoes = try #require(SampleTry.endpoint(for: .shoes(gearID: "g67890"), activityID: id, payload: payload))
+        #expect(shoes.method == .patch)
+        #expect(shoes.query == [URLQueryItem(name: "dry_run", value: "true")])
+        let rename = try #require(SampleTry.endpoint(for: .rename("Hill repeats"), activityID: id, payload: payload))
+        #expect(rename.path.hasSuffix("/rename") && rename.query.map(\.name) == ["dry_run"])
+        #expect(SampleTry.endpoint(for: .rename(""), activityID: id, payload: payload) == nil)  // nothing typed
+        #expect(SampleTry.endpoint(for: .open, activityID: id, payload: payload) == nil)  // opening it is fine
+        // A real one's buttons send no dry run.
+        #expect(API.editActivity(id, ActivityEdit(gearID: "g67890")).query.isEmpty)
+    }
+
     @Test func aRunsNameNotificationAsksForAName() throws {
         let (userInfo, category) = try notification(Self.runRename)
         #expect(category == PushCategory.runRename)
