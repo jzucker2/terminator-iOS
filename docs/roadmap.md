@@ -302,7 +302,10 @@ logs directly from the Collector.
   `POST /bug-reports`). Online only, not queued; one `client_id` per report, so a second tap
   after a lost answer stores it once. A report over the server's 400,000 bytes leaves out the
   launch before's logs, then this launch's oldest lines, saying so. The server's refusals (10 a
-  day, 20 waiting to be read) show in its words. From the login screen it stays share-only.
+  day, 20 waiting to be read) show in its words. Servers older than 0.54.0 aren't supported, so
+  Send doesn't check for them. An edit sent after a lost answer gets a new `client_id`, so it's
+  stored too.
+  From the login screen it stays share-only.
 - [x] **Setting up the workout rotation** (0.12.0): Profile's Workout rotation row opens an
   editor like the server's web page: a day for each name preset (and anything already in the
   rotation), the workouts paused for now, Show on Home, and Clear rotation. Offline like gear:

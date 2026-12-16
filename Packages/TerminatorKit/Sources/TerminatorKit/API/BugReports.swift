@@ -86,3 +86,19 @@ public extension BugReport {
         return facts + heading + kept.reversed().joined(separator: "\n") + "\n" + earlierNote
     }
 }
+
+/// The `client_id` for sending something again: the same id while what's sent is the same, so
+/// a retry after a lost answer is stored once, and a new one once it changes, so an edit sent
+/// after a lost answer isn't taken for the copy the server already has.
+public struct SendAttempt<Content: Equatable & Sendable>: Sendable {
+    private var last: (content: Content, id: UUID)?
+
+    public init() {}
+
+    public mutating func id(for content: Content) -> UUID {
+        if let last, last.content == content { return last.id }
+        let id = UUID()
+        last = (content, id)
+        return id
+    }
+}

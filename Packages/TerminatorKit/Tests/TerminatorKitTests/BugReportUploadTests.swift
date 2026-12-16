@@ -61,6 +61,19 @@ struct BugReportUploadTests {
         #expect(server.withState { $0.bugReports.count } == 1)
     }
 
+    @Test func anEditSentAfterALostAnswerIsStoredToo() async throws {
+        let client = try await loggedIn()
+        var attempt = SendAttempt<String>()
+        let first = attempt.id(for: "The list didn't refresh.")
+        _ = try await client.send(API.sendBugReport(upload(first.uuidString)))
+        // The answer was lost; the same report again keeps its id, an edited one gets a new one.
+        #expect(attempt.id(for: "The list didn't refresh.") == first)
+        let edited = attempt.id(for: "The list didn't refresh after a pull.")
+        #expect(edited != first)
+        _ = try await client.send(API.sendBugReport(upload(edited.uuidString)))
+        #expect(server.withState { $0.bugReports.count } == 2)
+    }
+
     @Test func aRefusalSaysWhyInTheServersWords() async throws {
         let client = try await loggedIn()
         server.withState { $0.bugReportsSentToday = FakeTerminatorServer.bugReportsPerDay }

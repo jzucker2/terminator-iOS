@@ -18,8 +18,8 @@ struct BugReportView: View {
     @State private var logsText = ""
     @State private var recentLines: [String] = []
     @State private var earlierLines: [String] = []
-    /// This screen's report's id on the server: the same on every try to send it.
-    @State private var clientID = UUID()
+    /// The report's id on the server: the same on every try to send it, a new one once it's edited.
+    @State private var attempt = SendAttempt<Sent>()
     @State private var sending = false
     @State private var sent = false
     @State private var sendError: String?
@@ -131,7 +131,8 @@ struct BugReportView: View {
 
     private func send() async {
         guard let report else { return }
-        guard summary.count <= BugReportUpload.summaryMax else {
+        // Counted as it's sent: trimmed.
+        guard summary.trimmingCharacters(in: .whitespacesAndNewlines).count <= BugReportUpload.summaryMax else {
             sendError = "Keep what happened under \(BugReportUpload.summaryMax.formatted()) characters to send it."
             return
         }
@@ -139,11 +140,18 @@ struct BugReportView: View {
         sendError = nil
         defer { sending = false }
         do {
+            let clientID = attempt.id(for: Sent(summary: summary, includeLogs: includeLogs))
             try await model.sendBugReport(withSummary(report), shared: shared(report), includingLogs: includeLogs, clientID: clientID)
             sent = true
         } catch {
             sendError = error.localizedDescription
         }
+    }
+
+    /// What the user can change in what's sent: the rest of the report is collected once.
+    private struct Sent: Equatable {
+        var summary: String
+        var includeLogs: Bool
     }
 
     private func withSummary(_ report: BugReport) -> BugReport {
