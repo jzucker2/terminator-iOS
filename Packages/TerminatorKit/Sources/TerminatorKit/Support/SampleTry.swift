@@ -40,9 +40,14 @@ public enum SampleTry {
         _ action: PushAction, activityID: UUID, payload: PushPayload, api: APIClient
     ) async -> String? {
         guard let endpoint = endpoint(for: action, activityID: activityID, payload: payload) else { return nil }
+        let version: String
         do {
-            let version = try await api.send(API.serverVersion()).version
-            guard serverDoesDryRuns(version) else { return unasked(action, payload: payload) }
+            version = try await api.send(API.serverVersion()).version
+        } catch {
+            return couldNotAsk(error)  // the button's request wasn't sent: nothing was refused
+        }
+        guard serverDoesDryRuns(version) else { return unasked(action, payload: payload) }
+        do {
             return summary(of: action, answer: try await api.send(endpoint), payload: payload)
         } catch {
             return summary(of: error)
@@ -79,7 +84,10 @@ public enum SampleTry {
         if case let .http(_, detail?) = error as? APIError {
             return "The server would refuse it: \(detail) \(nothingChanged)"
         }
-        return "Couldn't ask the server: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) "
-            + nothingChanged
+        return couldNotAsk(error)
+    }
+
+    static func couldNotAsk(_ error: Error) -> String {
+        "Couldn't ask the server: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription) " + nothingChanged
     }
 }

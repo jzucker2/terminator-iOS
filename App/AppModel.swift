@@ -96,7 +96,7 @@ final class AppModel {
     init(configuration: AppConfiguration = .current()) {
         let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore)
         (container, storeCouldNotOpen) = opened
-        if opened.couldNotOpen { Log.app.error("The saved data couldn't be opened: running from memory") }
+        if opened.matchesNoVersion { Log.app.error("The saved data matches no schema version: running from memory") }
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
         health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
         usesPush = configuration.usesPush

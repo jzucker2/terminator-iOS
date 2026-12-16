@@ -103,6 +103,13 @@ struct APIClientTests {
         #expect(SampleTry.serverDoesDryRuns("0.51.0") && SampleTry.serverDoesDryRuns("0.100.2"))
         #expect(!SampleTry.serverDoesDryRuns("0.50.9") && !SampleTry.serverDoesDryRuns(nil))
 
+        // The version check failing isn't the server refusing the button, which wasn't sent.
+        server.withState { $0.serverVersion = "0.51.0"; $0.versionIsDown = true }
+        let down = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
+        #expect(down?.hasPrefix("Couldn't ask the server:") == true)
+        #expect(server.withState { $0.dryRuns } == 1)  // still only the first
+        server.withState { $0.versionIsDown = false }
+
         // Offline, it says it couldn't ask.
         server.isOffline = true
         let offline = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)

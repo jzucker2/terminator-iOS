@@ -48,6 +48,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var responseDelay: Duration?
         /// What `GET /version` answers.
         public var serverVersion = "0.51.0"
+        /// `GET /version` answers `503` with a `detail`, as a proxy in front of a server that's down.
+        public var versionIsDown = false
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -127,6 +129,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         let route = path.split(separator: "/").joined(separator: "/")
         switch (method, route) {
         case ("GET", "version"):
+            if state.versionIsDown { return (503, try encoder.encode(["detail": "Service Unavailable"])) }
             return (200, try encoder.encode(ServerVersion(version: state.serverVersion)))
         case ("POST", "auth/device-login"):
             let login = try decoder.decode(LoginBody.self, from: body ?? Data())
