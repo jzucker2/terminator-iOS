@@ -14,15 +14,21 @@ trap 'rm -rf "$logs"' EXIT
 gh run view "$run" --json jobs \
   -q '.jobs[] | select(.name | startswith("App tests")) | "\(.databaseId) \(.name)"' |
 while read -r job name; do
-  gh api --allow-escape-sequences "repos/{owner}/{repo}/actions/jobs/$job/logs" > "$logs/$job.log" 2>/dev/null || true
+  # gh run view's log has the job's and step's names in front of each line: keep the rest.
+  # (gh api's raw log needs --allow-escape-sequences, which older versions of gh don't have.)
+  if ! gh run view "$run" --job "$job" --log 2> "$logs/$job.err" | cut -f3- > "$logs/$job.log"; then
+    : # a job still running has no log yet; gh's own error is shown below
+  fi
   echo "== $name"
   python3 - "$logs/$job.log" <<'EOF'
 import collections, datetime, re, sys
 
 text = open(sys.argv[1], encoding="utf-8-sig", errors="replace").read()
-lines = [re.sub(r"\x1b\[[0-9;]*m", "", l) for l in text.splitlines() if l[:2] == "20"]
+lines = [re.sub(r"\x1b\[[0-9;]*m", "", l.lstrip("\ufeff")) for l in text.splitlines()]
+lines = [l for l in lines if l[:2] == "20"]  # timestamped (each step's first line has a BOM)
 if not lines:
-    print("   no log (still running, or skipped)")
+    err = open(sys.argv[1][:-4] + ".err", errors="replace").read().strip()
+    print("   no log" + (f": {err.splitlines()[0]}" if err else " (still running, or skipped)"))
     sys.exit()
 at = lambda l: datetime.datetime.fromisoformat(l[:26])
 def first(pattern):
