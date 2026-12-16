@@ -7,6 +7,13 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Look and feel
 
+- [ ] **Go over the activity's page** (`ActivityDetailView`): it looks unfinished. Two causes
+  are known. The icon beside the sport is too big: it's `.resizable().scaledToFit()` in a `Label`
+  with no frame, so it grows to the room it's given; size it to the text, as the rows do. And
+  it shows the sport's icon even when the activity has a preset: it uses
+  `ServerIcon.forSport`, where the rows use `ServerIcon.forActivity` (the preset's icon, then
+  the sport's, as the server's web app does). Beyond those, look at its layout as a whole: the
+  header, the stat grid, the gear row, and how it reads on a small phone and an iPad.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -42,8 +49,9 @@ priority; **Done** is newest release first, each with the release it shipped in.
   shoes, its name, a workout's preset), for one that was missed, dismissed or came before the
   app was set up. Their buttons then change the activity, as a real notification's do. Needs the
   server: today it sends only a sample of the newest activity of a sport
-  (`POST /devices/current/test-push` with `kind`), not a chosen one. To ask for on the server's
-  repo: an activity id on that request or a route of its own (`POST /activities/{id}/notify`),
+  (`POST /devices/current/test-push` with `kind`), not a chosen one. Asked for in
+  [terminator#68](https://github.com/jzucker2/terminator/issues/68): an activity id on that
+  request or a route of its own (`POST /activities/{id}/notify`),
   and to decide: whether it's sent to this phone only or every phone, whether it respects the
   per-kind switches and "only when something is missing", whether it sets the last-sent times,
   and what it answers when there's nothing to send (`409` with why, as a job's result
@@ -149,6 +157,13 @@ priority; **Done** is newest release first, each with the release it shipped in.
     rather than running from memory without a word.
   - **Until then** (0.8.0): an alert at launch says the saved data couldn't be opened, that
     nothing will be kept, and to delete and reinstall the app (`TerminatorStore.makeAppContainer`).
+    Only for a store that matches no version (read from its file's metadata, since SwiftData
+    throws the same error for every failure).
+  - **A store that's only locked**: a launch in the background before the phone's first unlock
+    can't open it either. There's no alert then, but that process keeps running from memory
+    after the unlock, so changes made in it are lost. Open the store again once protected data
+    is available (`UIApplication.protectedDataDidBecomeAvailableNotification`), or don't start
+    a sync until then.
 - [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
   are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
   server reported as offline without ending the login
