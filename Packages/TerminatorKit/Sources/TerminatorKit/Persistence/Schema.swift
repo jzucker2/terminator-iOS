@@ -156,26 +156,37 @@ public enum SchemaV5: VersionedSchema {
     }
 }
 
+/// 0.10.0: what Home shows from `GET /home` (the Strava account's freshness, the workout
+/// rotation). A new model only: the others are SchemaV5's.
+public enum SchemaV6: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(6, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        SchemaV5.models + [CachedHome.self]
+    }
+}
+
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
     }
 
     public static var stages: [MigrationStage] {
-        // Each added only optional properties, which a lightweight migration fills with nil;
-        // the next pull fills them in.
+        // Each added only optional properties or new models, which a lightweight migration
+        // fills with nil or leaves empty; the next pull fills them in.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
             .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self)
+            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
+            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self)
         ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV5
+    public typealias CurrentSchema = SchemaV6
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {

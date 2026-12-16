@@ -357,5 +357,19 @@ public actor SyncEngine {
         }
         try Task.checkCancellation()
         try await store.applyInjuries(injuries, checkIns: checkIns)
+
+        let home = try await pullHome()
+        try Task.checkCancellation()
+        try await store.applyHome(home)
+    }
+
+    /// `GET /home`, or nil from a server older than its 0.52.0, which answers 404: Home then
+    /// shows nothing from it, rather than the sync failing.
+    private func pullHome() async throws -> HomeDTO? {
+        do {
+            return try await api.send(API.home())
+        } catch APIError.http(status: 404, _) {
+            return nil
+        }
     }
 }

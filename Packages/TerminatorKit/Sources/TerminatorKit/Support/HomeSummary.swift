@@ -77,6 +77,28 @@ public enum HomeSummary {
         return (week, ordered)
     }
 
+    /// The Garmin devices behind activities (their `attribution`s), each once, sorted: Garmin
+    /// asks totals built from its devices' data to name them. As the server's `garmin_devices`.
+    public static func garminDevices(_ attributions: [String?]) -> [String] {
+        Set(attributions.compactMap { $0 }.filter { !$0.isEmpty }).sorted()
+    }
+
+    /// The rotation's days from the phone's yesterday to its tomorrow, each with how many days
+    /// it is from the phone's today (-1, 0 or 1). Its dates are in the server's time zone, and
+    /// it was sent at the last pull: so an answer kept from yesterday still shows today and
+    /// tomorrow, named right, and one older shows nothing.
+    public static func rotationDays(
+        _ rotation: RotationStatusDTO, now: Date, calendar: Calendar = .current
+    ) -> [(day: RotationDayDTO, offset: Int)] {
+        let today = calendar.startOfDay(for: now)
+        return rotation.days.compactMap { day in
+            guard let date = day.date.date(calendar: calendar),
+                  let offset = calendar.dateComponents([.day], from: today, to: date).day,
+                  (-1...1).contains(offset) else { return nil }
+            return (day, offset)
+        }
+    }
+
     /// How far today's steps are toward the goal, from 0 to 1 (nil without a goal).
     public static func stepProgress(steps: Int?, goal: Int?) -> Double? {
         guard let goal, goal > 0 else { return nil }

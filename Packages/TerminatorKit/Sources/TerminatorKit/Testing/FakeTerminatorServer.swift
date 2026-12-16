@@ -30,6 +30,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var gear: [GearDTO] = []
         /// Each with all its check-ins (`check_ins`), newest first.
         public var injuries: [InjuryDTO] = []
+        /// What `GET /home` answers (the parts the app reads); nil answers 404, as before 0.52.0.
+        public var home: HomeDTO?
         /// Gear `POST /gear/{id}/refresh` was asked for.
         public var gearRefreshes: [String] = []
         /// The user's name presets: a rename with `preset: true` must be one of them.
@@ -325,6 +327,8 @@ public final class FakeTerminatorServer: HTTPTransport {
                 daily: .init(stored: upload.daily.count, updated: 0, unchanged: 0, refused: [])
             )
             return (200, try encoder.encode(result))
+        case ("GET", "home"):
+            return try routeHome(url: url, state: state)
         default:
             if let answer = try routeProfile(method: method, parts: parts, body: body, state: &state) { return answer }
             return (404, try encoder.encode(["detail": "Not Found"]))
@@ -444,6 +448,7 @@ public extension FakeTerminatorServer {
         var state = State(user: user, activities: activities, measurements: measurements, days: days)
         state.gear = gear
         state.injuries = sampleInjuries(now: now)
+        state.home = sampleHome(now: now)
         state.activities[0].gearID = "g1001"
         return state
     }

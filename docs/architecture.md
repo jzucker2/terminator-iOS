@@ -79,8 +79,8 @@ server, but its queued changes couldn't, so a change to a stored property gets a
 and a migration stage rather than a wipe. A model that changed keeps its old shape, frozen,
 in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
 and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start); the rest are
-shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and check-ins) freezes
-nothing. `SyncTests` and `ProfileSyncTests` migrate stores of each older shape on disk.
+shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and check-ins;
+SchemaV6, 0.10.0's `CachedHome`) freezes nothing. `SyncTests` and `ProfileSyncTests` migrate stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
 (`TerminatorStore.makeAppContainer`), and the file as it is, until one of the cases below
@@ -120,7 +120,15 @@ fails when one changes (AGENTS.md, "SwiftData schema").
 
 Home works only from the cache (`HomeSummary`): today's steps, this week's activities and
 their totals per sport, the changes waiting or refused, and when the last sync and Health
-upload were. So it opens at once and offline, with no request of its own. Its week starts on
+upload were. So it opens at once and offline, with no request of its own. What only the server
+knows, the workout rotation and when it last heard from Strava, comes from `GET /home`, which
+each pull fetches last and saves as one `CachedHome` row, replaced each time (nothing changes it
+here, so there's no outbox to respect). The rest of that answer (its totals, lists and what
+needs doing) the app doesn't read: Home works those out from the cached activities, where
+unsent changes already show, rather than drawing from two sources. It's asked without `tz`,
+since neither part depends on it; the rotation's dates are in the server's time zone, so Home
+places them in the phone's days (`HomeSummary.rotationDays`) and shows only yesterday to
+tomorrow. A server older than 0.52.0 answers 404, and Home then shows neither. Its week starts on
 the user's `week_start`, in the phone's calendar and time zone (the server's web app uses the
 server's, so the two can differ near midnight when the zones are far apart). What each activity
 is missing (shoes, a name, a preset) is the server's to say, not the app's to copy: it sends
