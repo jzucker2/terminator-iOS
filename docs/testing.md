@@ -85,6 +85,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 | Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
 | --- | --- | --- | --- |
+| 0.8.5 | Settings; Login, Home; Profile, Activity, unit tests | Before: 3.7, 2.0, 4.0 (0.8.4's last run; 2.6 against 4.0 the run before). After: to measure | Shard 2 finished more than a minute before shard 3 on two runs. By class time Home (58 seconds) evens them best: 221, 179 and 181 seconds, where Activity (72) would leave 221, 193, 167 |
 | 0.8.3 | Settings; Login; Profile, Home, Activity, unit tests | 3.9, about 2.2, 3.2 (shard 2's 4.8 held a 2.6-minute launch timeout, "Known flakes") | Login ran slower (178 seconds, from 126), leaving shard 2 at 3.9 and shard 3 at 2.4 |
 | 0.8.3 | Settings; Login, Profile; Home, Activity, unit tests | 3.7, 3.9, 2.4 | The first three-way split, from the two-shard run's class times |
 | 0.8.1 | Settings, Activity, Profile; the rest | 5.9, 5.1 | Shard 2 had 6.1 minutes against shard 1's 4.5 |
