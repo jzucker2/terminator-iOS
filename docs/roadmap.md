@@ -25,7 +25,9 @@ priority; **Done** is newest release first, each with the release it shipped in.
   data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
   unlocked: Health is locked until then), no weight today (not measured, which is fine), a
   sync that's failing or offline. Each with what to do, if anything (connect, upload now,
-  check Strava on the server). Needs the server to say when it last heard from Strava.
+  check Strava on the server). The server now says when it last heard from Strava
+  (`strava.last_synced_at`, `last_event_at` and `webhook` on `GET /home`, its 0.52.0; or
+  `GET /strava/account`).
 - [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
   `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
   background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
@@ -104,6 +106,19 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Offline and sync
 
+- [ ] **Home from one request** (`GET /home?tz=`, the server's 0.52.0,
+  [terminator#67](https://github.com/jzucker2/terminator/pull/67)): today's steps toward the
+  goal and the week's, this week's totals in all and per sport (with `garmin_devices` for
+  Garmin's attribution), this week's activities, what needs doing (the last 7 days), the Strava
+  account's freshness, current injuries and the workout rotation when it's shown on Home. Sent
+  with the phone's time zone (`TimeZone.current.identifier`), so today and this week follow the
+  phone's calendar and week start, not the server's `TIMEZONE`. To decide, keeping Home offline
+  first: cache the answer (a new `@Model`, so a new schema version and its migration test, after
+  "Schema versions that can't go wrong") or keep it in memory and fall back to what Home works
+  out from the cache today; and how a change still queued shows on top (an activity renamed
+  offline shouldn't jump back in "needs doing"). Needs a `/home` route in
+  `FakeTerminatorServer` with its `422` for an unknown time zone. Then Home can show the
+  rotation and when Strava was last heard from ("Say what's missing today").
 - [ ] **Schema versions that can't go wrong** (major). Seen testing 0.8.0: a phone that ran an
   early 0.7.0 build has a store that no version in `TerminatorMigrationPlan` matches, because
   stored fields were added to `SchemaV5` after that build had saved with it. With a migration
@@ -120,8 +135,8 @@ priority; **Done** is newest release first, each with the release it shipped in.
     (the cache refills from the server; what was queued in it is lost, but it couldn't be read
     anyway), or keep it and tell the user. Either way, say so in the app and in bug reports
     rather than running from memory without a word.
-  - **Until then**: an alert at launch when the store couldn't be opened, saying nothing will be
-    kept and to delete and reinstall the app.
+  - **Until then** (0.8.0): an alert at launch says the saved data couldn't be opened, that
+    nothing will be kept, and to delete and reinstall the app (`TerminatorStore.makeAppContainer`).
 - [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
   are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
   server reported as offline without ending the login
@@ -231,9 +246,10 @@ logs directly from the Collector.
   only when they differ (where it goes is still to decide). The server works in its own
   `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
   follow it, so a phone in another zone can see a day's totals split differently than expected.
-  The phone's zone is `TimeZone.current`; the server's isn't sent anywhere yet (`/version`
-  answers only `version`), so this needs a server change first, such as a `timezone` field on
-  `/version` or `GET /client-config`. Ask for it on the server's repo.
+  The phone's zone is `TimeZone.current`. The server's is `timezone` on `GET /home` asked
+  without `tz` (its 0.52.0); with "Home from one request" below, the app sends its own zone and
+  the difference matters less (check-in dates and `GET /activities` filters still follow the
+  server's).
 - [ ] **Why a new run got its rename notification but no shoes one** (seen on 0.7.0). The
   server skips the shoes one when the run already has shoes that aren't a default, when it can't
   write to Strava (`activity:write`), or when no shoe is both "In use" and "For runs" (its
@@ -260,6 +276,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Says when its saved data can't be opened** (0.8.0): rather than running from memory
+  without a word, the app shows an alert at launch saying nothing will be kept and to delete
+  and reinstall it. Handling such a store properly is the planned "Schema versions that can't go
+  wrong".
 - [x] **A switch for each kind of notification** (0.8.0): Settings › Notifications turns a
   run's shoes, a run's name, a workout's preset and a yoga session's name on or off on their own,
   each saying when one was last sent (the server's 0.51.0,
