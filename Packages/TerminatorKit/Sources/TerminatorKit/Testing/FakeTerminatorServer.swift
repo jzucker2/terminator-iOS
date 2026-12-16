@@ -23,6 +23,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.
         public var samplesSent: [String] = []
+        /// Requests sent with `?dry_run=true`, answered as the real ones but changing nothing.
+        public var dryRuns = 0
         /// Each install's device, by the `client_id` its login sent.
         public var deviceClientIDs: [String: UUID] = [:]
         public var gear: [GearDTO] = []
@@ -163,6 +165,8 @@ public final class FakeTerminatorServer: HTTPTransport {
 
         let parts = route.split(separator: "/").map(String.init)
         let last = parts.last ?? ""
+        let dryRun = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .contains { $0.name == "dry_run" && $0.value == "true" } ?? false
         switch (method, route) {
         case ("POST", "auth/logout-all"):
             state.validAccessToken = nil
@@ -188,6 +192,11 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let units = prefs["units"] as? String { state.user.units = units }
             if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
             if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
+            // Each kind's switch, as the server's 0.51.0 takes them.
+            if let on = prefs["notify_run_shoes"] as? Bool { state.user.notifyRunShoes = on }
+            if let on = prefs["notify_run_rename"] as? Bool { state.user.notifyRunRename = on }
+            if let on = prefs["notify_workout"] as? Bool { state.user.notifyWorkout = on }
+            if let on = prefs["notify_yoga"] as? Bool { state.user.notifyYoga = on }
             return (200, try encoder.encode(state.user))
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
@@ -239,15 +248,18 @@ public final class FakeTerminatorServer: HTTPTransport {
             if rename.preset, !state.presets.contains(rename.name) {
                 return (422, try encoder.encode(["detail": "That isn't one of your name presets."]))
             }
-            state.activities[index].presetName = rename.preset ? rename.name : nil
+            var activity = state.activities[index]
+            activity.presetName = rename.preset ? rename.name : nil
             if rename.strava {
-                state.activities[index].name = rename.name
-                state.activities[index].localName = nil
+                activity.name = rename.name
+                activity.localName = nil
             } else {
-                state.activities[index].localName = rename.name
+                activity.localName = rename.name
             }
-            state.activities[index].genericName = false
-            return (200, try encoder.encode(Self.served(state.activities[index], state: state)))
+            activity.genericName = false
+            // A dry run answers as the real one would and stores nothing (the server's 0.51.0).
+            if dryRun { state.dryRuns += 1 } else { state.activities[index] = activity }
+            return (200, try encoder.encode(Self.served(activity, state: state)))
         case ("PATCH", _) where parts.count == 2 && parts[0] == "activities":
             let id = parts[1]
             guard let index = state.activities.firstIndex(where: { $0.id.uuidString.lowercased() == id }) else {
@@ -269,7 +281,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let text = edit.description { activity.description = text }
             if let commute = edit.commute { activity.commute = commute }
             if let trainer = edit.trainer { activity.trainer = trainer }
-            state.activities[index] = activity
+            if dryRun { state.dryRuns += 1 } else { state.activities[index] = activity }
             return (200, try encoder.encode(Self.served(activity, state: state)))
         case ("GET", "gear"):
             return (200, try encoder.encode(state.gear))
@@ -407,7 +419,10 @@ public extension FakeTerminatorServer {
         }
         let user = UserDTO(
             id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
-            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000
+            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000,
+            // As the server's 0.51.0 sends them: every kind on, a run's shoes sent once.
+            notifyRunShoes: true, notifyRunRename: true, notifyWorkout: true, notifyYoga: true,
+            runShoesNotifiedAt: now - day * 2.3
         )
         let gear = [
             GearDTO(

@@ -413,6 +413,19 @@ final class AppModel {
         try await engine?.store.applyProfile(user)
     }
 
+    /// Each kind's switch and when one was last sent, read live (not cached). Nil from a server
+    /// older than 0.51.0.
+    func notificationKinds() async throws -> [NotificationKindSetting]? {
+        try await api.send(API.me()).notificationKinds
+    }
+
+    /// One kind of notification on or off; what the server says they all are now.
+    func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting]? {
+        let user = try await api.send(API.updatePreferences(.notifications(kind, on: on)))
+        try await engine?.store.applyProfile(user)
+        return user.notificationKinds
+    }
+
     /// Turns notifications for new activities on (asking iOS first) or off.
     func setNotifications(enabled: Bool) async throws {
         if enabled, usesPush {
@@ -446,9 +459,12 @@ final class AppModel {
         guard let activityID = payload.activityID else { return }
         await start()  // may be launching right now: wait for it
         let tapped = PushAction(identifier: action, text: text, payload: payload)
-        if payload.sample, let summary = tapped.sampleSummary(payload) {
-            // A sample's buttons change nothing: say what they would have done.
-            await SampleResultNotice.show(summary)
+        if payload.sample, tapped != .open {
+            // A sample's buttons change nothing: the server tries the request as a dry run, and
+            // the app says what it answered.
+            if let summary = await SampleTry.run(tapped, activityID: activityID, payload: payload, api: api) {
+                await SampleResultNotice.show(summary)
+            }
             return
         }
         switch tapped {

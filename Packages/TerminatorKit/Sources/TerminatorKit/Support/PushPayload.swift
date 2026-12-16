@@ -157,26 +157,6 @@ public enum PushAction: Equatable, Sendable {
     }
 }
 
-public extension PushAction {
-    /// What a sample's button would have done, said instead of doing it: a sample is of a real
-    /// activity, and trying its buttons shouldn't rename it or change its shoes. Nil for opening it.
-    func sampleSummary(_ payload: PushPayload) -> String? {
-        let done: String
-        switch self {
-        case let .rename(name):
-            guard !name.isEmpty else { return nil }
-            done = "rename it to “\(name)”"
-        case let .shoes(gearID):
-            done = "set its shoes to \(payload.shoes.first { $0.id == gearID }?.name ?? "those shoes")"
-        case let .preset(name):
-            done = "rename it to “\(name)”"
-        case .open:
-            return nil
-        }
-        return "This would \(done). Nothing changed: it was a sample."
-    }
-}
-
 public enum PushToken {
     /// APNs device tokens are sent to the server as lowercase hex.
     public static func hex(_ token: Data) -> String {

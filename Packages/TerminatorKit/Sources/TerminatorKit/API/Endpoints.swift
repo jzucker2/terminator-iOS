@@ -35,10 +35,12 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
         self.timeout = timeout
     }
 
-    init(_ method: HTTPMethod, _ path: String, json: some Encodable, requiresAuth: Bool = true) {
+    init(
+        _ method: HTTPMethod, _ path: String, query: [URLQueryItem] = [], json: some Encodable, requiresAuth: Bool = true
+    ) {
         // The DTOs are plain structs, so encoding them can't fail in practice.
         let body = try? JSONCoding.makeEncoder().encode(json)
-        self.init(method, path, body: body, requiresAuth: requiresAuth)
+        self.init(method, path, query: query, body: body, requiresAuth: requiresAuth)
     }
 }
 
@@ -113,12 +115,18 @@ public enum API {
         ])
     }
 
-    public static func renameActivity(_ id: UUID, _ rename: ActivityRename) -> Endpoint<ActivityDTO> {
-        Endpoint(.post, "activities/\(id.uuidString.lowercased())/rename", json: rename)
+    /// `dryRun`: every check runs and the answer is the activity as it would be, but nothing
+    /// changes (the server's 0.51.0). For a sample's buttons.
+    public static func renameActivity(_ id: UUID, _ rename: ActivityRename, dryRun: Bool = false) -> Endpoint<ActivityDTO> {
+        Endpoint(.post, "activities/\(id.uuidString.lowercased())/rename", query: dryRunQuery(dryRun), json: rename)
     }
 
-    public static func editActivity(_ id: UUID, _ edit: ActivityEdit) -> Endpoint<ActivityDTO> {
-        Endpoint(.patch, "activities/\(id.uuidString.lowercased())", json: edit)
+    public static func editActivity(_ id: UUID, _ edit: ActivityEdit, dryRun: Bool = false) -> Endpoint<ActivityDTO> {
+        Endpoint(.patch, "activities/\(id.uuidString.lowercased())", query: dryRunQuery(dryRun), json: edit)
+    }
+
+    private static func dryRunQuery(_ dryRun: Bool) -> [URLQueryItem] {
+        dryRun ? [URLQueryItem(name: "dry_run", value: "true")] : []
     }
 
     public static func gear() -> Endpoint<[GearDTO]> {

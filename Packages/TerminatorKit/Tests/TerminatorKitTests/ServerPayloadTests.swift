@@ -109,12 +109,17 @@ struct ServerPayloadTests {
         let payload = try #require(PushPayload.from(userInfo: try notification(sample).userInfo))
         #expect(payload.sample)
         #expect(PushPayload.from(userInfo: try notification(Self.runShoes).userInfo)?.sample == false)
-        let shoes = PushAction(identifier: "shoes:g67890", text: nil, payload: payload)
-        #expect(shoes.sampleSummary(payload) == "This would set its shoes to Vaporfly 3. Nothing changed: it was a sample.")
-        let rename = PushAction.rename("Hill repeats").sampleSummary(payload)
-        #expect(rename == "This would rename it to “Hill repeats”. Nothing changed: it was a sample.")
-        #expect(PushAction.rename("").sampleSummary(payload) == nil)  // nothing typed: nothing to say
-        #expect(PushAction.open.sampleSummary(payload) == nil)  // opening it is fine
+        // Its buttons send the real request as a dry run (the server's 0.51.0).
+        let id = Self.activityID
+        let shoes = try #require(SampleTry.endpoint(for: .shoes(gearID: "g67890"), activityID: id, payload: payload))
+        #expect(shoes.method == .patch)
+        #expect(shoes.query == [URLQueryItem(name: "dry_run", value: "true")])
+        let rename = try #require(SampleTry.endpoint(for: .rename("Hill repeats"), activityID: id, payload: payload))
+        #expect(rename.path.hasSuffix("/rename") && rename.query.map(\.name) == ["dry_run"])
+        #expect(SampleTry.endpoint(for: .rename(""), activityID: id, payload: payload) == nil)  // nothing typed
+        #expect(SampleTry.endpoint(for: .open, activityID: id, payload: payload) == nil)  // opening it is fine
+        // A real one's buttons send no dry run.
+        #expect(API.editActivity(id, ActivityEdit(gearID: "g67890")).query.isEmpty)
     }
 
     @Test func aRunsNameNotificationAsksForAName() throws {

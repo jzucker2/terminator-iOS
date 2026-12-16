@@ -190,6 +190,16 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var notifyNewActivities: Bool
     public var notifyAlways: Bool
     public var dailyStepGoal: Int?
+    // Each kind of notification on its own, and when one was last sent (the server's 0.51.0):
+    // optional, so an older server, which sends none of them, still works.
+    public var notifyRunShoes: Bool?
+    public var notifyRunRename: Bool?
+    public var notifyWorkout: Bool?
+    public var notifyYoga: Bool?
+    public var runShoesNotifiedAt: Date?
+    public var runRenameNotifiedAt: Date?
+    public var workoutNotifiedAt: Date?
+    public var yogaNotifiedAt: Date?
 
     private enum CodingKeys: String, CodingKey {
         case id, email, units
@@ -199,6 +209,14 @@ public struct UserDTO: Codable, Sendable, Equatable {
         case notifyNewActivities = "notify_new_activities"
         case notifyAlways = "notify_always"
         case dailyStepGoal = "daily_step_goal"
+        case notifyRunShoes = "notify_run_shoes"
+        case notifyRunRename = "notify_run_rename"
+        case notifyWorkout = "notify_workout"
+        case notifyYoga = "notify_yoga"
+        case runShoesNotifiedAt = "run_shoes_notified_at"
+        case runRenameNotifiedAt = "run_rename_notified_at"
+        case workoutNotifiedAt = "workout_notified_at"
+        case yogaNotifiedAt = "yoga_notified_at"
     }
 }
 
@@ -209,6 +227,10 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
     public var notifyAlways: Bool?
     /// `0` removes the goal.
     public var dailyStepGoal: Int?
+    public var notifyRunShoes: Bool?
+    public var notifyRunRename: Bool?
+    public var notifyWorkout: Bool?
+    public var notifyYoga: Bool?
 
     public init(
         units: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
@@ -220,11 +242,27 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
         self.dailyStepGoal = dailyStepGoal
     }
 
+    /// One kind of notification on or off (the server's 0.51.0); the rest stay as they are.
+    public static func notifications(_ kind: NotificationKind, on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        switch kind {
+        case .runShoes: update.notifyRunShoes = on
+        case .runRename: update.notifyRunRename = on
+        case .workout: update.notifyWorkout = on
+        case .yoga: update.notifyYoga = on
+        }
+        return update
+    }
+
     private enum CodingKeys: String, CodingKey {
         case units
         case notifyNewActivities = "notify_new_activities"
         case notifyAlways = "notify_always"
         case dailyStepGoal = "daily_step_goal"
+        case notifyRunShoes = "notify_run_shoes"
+        case notifyRunRename = "notify_run_rename"
+        case notifyWorkout = "notify_workout"
+        case notifyYoga = "notify_yoga"
     }
 }
 

@@ -70,6 +70,7 @@ struct NotificationSettingsSection: View {
             }
         ))
         .disabled(profile?.notifyNewActivities != true)
+        NotificationKindSwitches(enabled: profile?.notifyNewActivities == true, message: $message)
         Button("Send a test notification") { send(nil) }
         // A real activity's notifications, every button offered, to try them without a new one.
         Menu("Send a sample") {
@@ -103,8 +104,10 @@ struct NotificationSettingsSection: View {
             "Notifications are off for Terminator in iOS Settings. Turn them on there to choose which ones you get."
         case .allowed, nil:
             "When a run, workout or yoga session arrives: pick its shoes or rename it from the notification. "
-                + "Off “For every activity”, only when something is missing. A sample sends your newest one's "
-                + "notifications, every button offered, to try them: they change nothing. Needs the network."
+                + "Off “For every activity”, only when something is missing. Each kind can be turned off on its own. "
+                + "A sample sends your newest one's "
+                + "notifications, every button offered, to try them: the server says what one would do, "
+                + "and nothing changes. Needs the network."
         }
     }
 
@@ -130,5 +133,44 @@ struct NotificationSettingsSection: View {
             message = error.localizedDescription
         }
         await readPermission()
+    }
+}
+
+/// A switch for each kind of notification (a run's shoes, its name, a workout's preset, yoga's
+/// name), each saying when one was last sent. Read from the server as they show (the server's
+/// 0.51.0): with an older one, or offline, there are none.
+private struct NotificationKindSwitches: View {
+    @Environment(AppModel.self) private var model
+    let enabled: Bool
+    @Binding var message: String?
+    @State private var kinds: [NotificationKindSetting]?
+
+    var body: some View {
+        ForEach(kinds ?? []) { setting in
+            Toggle(isOn: Binding(get: { setting.isOn }, set: { set(setting.kind, on: $0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(setting.kind.title)
+                    Text(setting.lastSent.map { "Last sent \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not sent yet")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!enabled)
+            .accessibilityIdentifier("settings.notifications.\(setting.kind.rawValue)")
+        }
+        .task { kinds = try? await model.notificationKinds() }
+    }
+
+    private func set(_ kind: NotificationKind, on: Bool) {
+        let before = kinds
+        if let index = kinds?.firstIndex(where: { $0.kind == kind }) { kinds?[index].isOn = on }  // at once
+        Task {
+            do {
+                kinds = try await model.setNotifications(kind, on: on) ?? kinds
+            } catch {
+                kinds = before
+                message = error.localizedDescription
+            }
+        }
     }
 }

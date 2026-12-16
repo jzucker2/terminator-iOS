@@ -44,6 +44,64 @@ struct APIClientTests {
         }
     }
 
+    @Test func eachKindOfNotificationHasItsSwitchAndLastTime() async throws {
+        let json = """
+        {"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7", "email": "ada@example.com", "full_name": null, "units": "metric",
+         "week_start": "monday", "time_format": "24h", "notify_new_activities": true, "notify_always": false,
+         "daily_step_goal": null, "notify_run_shoes": false, "notify_run_rename": true, "notify_workout": true,
+         "notify_yoga": true, "run_shoes_notified_at": "2026-12-14T15:42:00.123456Z", "run_rename_notified_at": null,
+         "workout_notified_at": null, "yoga_notified_at": null}
+        """
+        let user = try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(json.utf8))
+        let kinds = try #require(user.notificationKinds)
+        #expect(kinds.map(\.kind) == NotificationKind.allCases)
+        #expect(kinds.map(\.isOn) == [false, true, true, true])
+        #expect(kinds[0].lastSent == ServerDate.parse("2026-12-14T15:42:00.123456Z"))
+        #expect(kinds[1].lastSent == nil)  // never sent
+
+        // A server older than 0.51.0 sends none of them: no switches, and nothing breaks.
+        let older = json.replacingOccurrences(of: #""notify_run_shoes": false"#, with: #""x": 0"#)
+        #expect(try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(older.utf8)).notificationKinds == nil)
+
+        // Turning one off sends only it.
+        let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.notifications(.workout, on: false))
+        #expect(String(data: body, encoding: .utf8) == #"{"notify_workout":false}"#)
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let changed = try await api.send(API.updatePreferences(.notifications(.runShoes, on: false)))
+        #expect(changed.notificationKinds?.first { $0.kind == .runShoes }?.isOn == false)
+        #expect(changed.notificationKinds?.first { $0.kind == .runRename }?.isOn == true)  // the rest stay
+    }
+
+    @Test func aSamplesButtonIsADryRunThatChangesNothing() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let activity = try #require(server.withState { $0.activities.first })
+        let json = ServerPayloadTests.runShoes
+            .replacingOccurrences(of: ServerPayloadTests.activityID.uuidString.lowercased(), with: activity.id.uuidString.lowercased())
+            .replacingOccurrences(of: #""terminator": {"#, with: #""terminator": {"sample": true, "#)
+        let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
+        let userInfo = try #require(object as? [AnyHashable: Any])
+        let payload = try #require(PushPayload.from(userInfo: userInfo))
+        #expect(payload.activityID == activity.id)
+
+        // The server answers with what it would be, and the run stays as it was.
+        let renamed = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
+        #expect(renamed == "The server would rename it to “Hill repeats”. Nothing changed: it was a sample.")
+        #expect(server.withState { $0.activities.first { $0.id == activity.id } } == activity)
+        #expect(server.withState { $0.dryRuns } == 1)
+
+        // A refusal says the server's detail; shoes that aren't the user's are refused.
+        let refused = await SampleTry.run(.shoes(gearID: "g67890"), activityID: activity.id, payload: payload, api: api)
+        #expect(refused == "The server would refuse it: That isn't one of your shoes or bikes. Nothing changed: it was a sample.")
+
+        // Offline, it says it couldn't ask.
+        server.isOffline = true
+        let offline = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
+        #expect(offline?.hasPrefix("Couldn't ask the server:") == true)
+        #expect(server.withState { $0.activities.first { $0.id == activity.id } } == activity)
+    }
+
     @Test func wrongPasswordIsAnHTTPErrorWithTheServersMessage() async throws {
         await #expect(throws: APIError.unauthorized) {
             try await client.logIn(server: serverURL, email: "ada@example.com", password: "nope", device: device)
