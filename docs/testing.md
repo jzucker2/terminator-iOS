@@ -92,6 +92,16 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **A test hangs after tapping a text field, then fails with "Timed out while evaluating UI
+  query"** (`LoginUITests.testLogInWithATypedCode`, 11 minutes, on 2026-12-16). Cause found:
+  CI tested on the **iOS 27.0** simulator while building with Xcode 27.2, and on that runner
+  27.0's keyboard process (`InputUI`) crashed at every launch ("Library not loaded:
+  SpringBoardUIServices.framework", 31 crash reports in the result bundle), so the app's main
+  thread waited on the keyboard forever. `scripts/simulator-destination.sh` took the first iPhone
+  `simctl` listed, which is the oldest runtime, though the runner also had an iPhone 18 Pro on
+  27.2. Fixed in 0.8.3: it picks an iPhone on the newest runtime. Check a result bundle's
+  `DiagnosticReports` for crashing system processes when a test hangs.
+
 - **"Timed out while launching application via Xcode"**, on the first UI test to launch the app
   in a shard, on a fresh runner: the launch waits about 2.5 minutes, the test fails, and the
   shard's other tests pass. Not in the 60 runs before 2026-12-16, then twice that day: on
@@ -138,6 +148,7 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
+| 0.8.3 | Testing on the newest iOS runtime installed, not the oldest (`scripts/simulator-destination.sh`) | Not a speed-up but a fix: the oldest (27.0) simulator's keyboard crashed at launch under Xcode 27.2, hanging a test for 11 minutes ("Known flakes"). Whether the first-launch wait also shrinks on 27.2 is to be seen in the warm-up's lines | Yes |
 | 0.8.3 | Warming up the simulator before the tests (`scripts/warm-up-simulator.sh`: launch the app until a launch is quick), against the first-launch timeout ("Known flakes") | First run: no launch timeout, and testing even (3.3, 3.4, 3.5 minutes). The wait moved rather than vanished: boot 79 to 103 seconds, then `simctl install` about 4 minutes (it waits out the simulator's first-boot work), then launches of 25 to 68 seconds, then 2 to 19, then quick; the tests started about 12 seconds after. Each shard's test step 11.3 to 12.2 minutes, against 5.7 to 14.8 before: about the same on average, much steadier. To confirm over more runs that the timeout has stopped | Yes, being confirmed |
 | 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
 | 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), to free a macOS runner for the third shard: the pinned version's Linux build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | It worked: the same report as the Mac (six planted violations listed alike, exit 2 on both; on CI the same 97 files, no rule skipped), in 0.7 minutes against about 6 seconds on the Mac, off the critical path either way. Dropped as not worth its parts (a Docker image, two more pinned downloads, a Linux install path): one run's 5 macOS jobs fit GitHub's limit of 5 without it, and two runs at once queue either way (10 jobs or 8). Worth it only if macOS runners' queues become the bottleneck | No |

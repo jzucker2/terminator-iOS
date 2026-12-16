@@ -143,8 +143,9 @@ Run `make help` for the list.
 | Everything CI runs | `make check` |
 | Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 
-The simulator is picked by `scripts/simulator-destination.sh`: set `SIMULATOR_NAME="iPhone 17 Pro"`
-for a particular one, or `DESTINATION=...` for anything else.
+The simulator is picked by `scripts/simulator-destination.sh`, an iPhone on the newest iOS runtime
+installed: set `SIMULATOR_NAME="iPhone 17 Pro"` for a particular one, or `DESTINATION=...` for
+anything else.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs SwiftLint, a secret scan, the
 package tests, and the app's build with its unit and UI tests on every push and pull request,

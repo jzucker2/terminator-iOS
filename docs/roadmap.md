@@ -275,6 +275,9 @@ logs directly from the Collector.
   runner. 0.8.3 warms the simulator up before the tests (`scripts/warm-up-simulator.sh`); check
   over the next runs that the timeout has stopped, and how long the warm-up takes (the
   "warm-up:" lines in the shards' logs). If it hasn't stopped, try the indexing switch next.
+  CI also tested on the oldest simulator runtime (iOS 27.0, whose keyboard crashed under Xcode
+  27.2); 0.8.3 picks the newest. With that, see whether the warm-up is still needed (whether
+  27.2's first launch is still slow), and take it out if not.
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)
