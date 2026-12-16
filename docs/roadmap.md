@@ -37,6 +37,18 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
+- [ ] **Send an activity's notifications again, from its page**: a button on an activity's
+  detail page that has the server send that activity's follow-up notifications again (its
+  shoes, its name, a workout's preset), for one that was missed, dismissed or came before the
+  app was set up. Their buttons then change the activity, as a real notification's do. Needs the
+  server: today it sends only a sample of the newest activity of a sport
+  (`POST /devices/current/test-push` with `kind`), not a chosen one. To ask for on the server's
+  repo: an activity id on that request or a route of its own (`POST /activities/{id}/notify`),
+  and to decide: whether it's sent to this phone only or every phone, whether it respects the
+  per-kind switches and "only when something is missing", whether it sets the last-sent times,
+  and what it answers when there's nothing to send (`409` with why, as a job's result
+  `nothing_missing` or `off`). The app's side: the button (online only, like a sample), its
+  message, and a route in `FakeTerminatorServer`.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
