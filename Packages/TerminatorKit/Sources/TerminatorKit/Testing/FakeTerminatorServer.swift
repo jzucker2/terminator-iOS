@@ -32,6 +32,10 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var injuries: [InjuryDTO] = []
         /// What `GET /home` answers (the parts the app reads); nil answers 404, as before 0.52.0.
         public var home: HomeDTO?
+        /// The `tz` each `GET /home` sent (nil: none), and the zones to answer `422` for as the
+        /// server does for one its time zone data lacks (besides names no zone has).
+        public var homeTimeZones: [String?] = []
+        public var unknownTimeZones: Set<String> = []
         /// Gear `POST /gear/{id}/refresh` was asked for.
         public var gearRefreshes: [String] = []
         /// The user's name presets: a rename with `preset: true` must be one of them.
@@ -328,7 +332,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             )
             return (200, try encoder.encode(result))
         case ("GET", "home"):
-            return try routeHome(url: url, state: state)
+            return try routeHome(url: url, state: &state)
         default:
             if let answer = try routeProfile(method: method, parts: parts, body: body, state: &state) { return answer }
             return (404, try encoder.encode(["detail": "Not Found"]))

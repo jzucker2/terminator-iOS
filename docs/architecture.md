@@ -125,10 +125,13 @@ knows, the workout rotation and when it last heard from Strava, comes from `GET 
 each pull fetches last and saves as one `CachedHome` row, replaced each time (nothing changes it
 here, so there's no outbox to respect). The rest of that answer (its totals, lists and what
 needs doing) the app doesn't read: Home works those out from the cached activities, where
-unsent changes already show, rather than drawing from two sources. It's asked without `tz`,
-since neither part depends on it; the rotation's dates are in the server's time zone, so Home
-places them in the phone's days (`HomeSummary.rotationDays`) and shows only yesterday to
-tomorrow. A server older than 0.52.0 answers 404, and Home then shows neither. Its week starts on
+unsent changes already show, rather than drawing from two sources. It's asked with the
+phone's time zone (`tz`), so the rotation's days are the phone's: without it they'd be the
+server's `TIMEZONE`'s, and near midnight the server's today could be the phone's yesterday or
+tomorrow. Home names them from the phone's today (`HomeSummary.rotationDays`) and shows only
+yesterday to tomorrow, so an answer kept from yesterday still reads right. A zone the server
+doesn't know (a `422`) is asked again without one, so the rotation still shows, perhaps a day
+off. A server older than 0.52.0 answers 404, and Home then shows neither. Its week starts on
 the user's `week_start`, in the phone's calendar and time zone (the server's web app uses the
 server's, so the two can differ near midnight when the zones are far apart). What each activity
 is missing (shoes, a name, a preset) is the server's to say, not the app's to copy: it sends

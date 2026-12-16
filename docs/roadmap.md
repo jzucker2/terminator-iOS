@@ -260,9 +260,9 @@ logs directly from the Collector.
   `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
   follow it, so a phone in another zone can see a day's totals split differently than expected.
   The phone's zone is `TimeZone.current`. The server's is `timezone` on `GET /home` asked
-  without `tz` (its 0.52.0); with "Home from one request" below, the app sends its own zone and
-  the difference matters less (check-in dates and `GET /activities` filters still follow the
-  server's).
+  without `tz` (its 0.52.0). Since 0.10.0 the app sends its own zone there, so the rotation
+  follows the phone's days, and the difference matters less (check-in dates and
+  `GET /activities` filters still follow the server's).
 - [ ] **Measurement and daily total labels from the server's kinds lists**
   (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
   They agree today; the app's are built in.
@@ -289,8 +289,8 @@ logs directly from the Collector.
   (`CachedHome`, SchemaV6), so they show offline too. Only what the cache can't work out comes
   from it: the totals, activities and what needs doing are still Home's own, from the cached
   activities, with unsent changes on top. A server without `/home` (a 404) shows neither. The
-  rotation shows yesterday, today and tomorrow in the phone's days, so one pulled yesterday is
-  still named right. The week's totals name the Garmin devices behind them, as Garmin asks.
+  rotation is asked for in the phone's time zone, so its today is the phone's, and shows
+  yesterday, today and tomorrow, so one pulled yesterday is still named right. The week's totals name the Garmin devices behind them, as Garmin asks.
 - [x] **The activity's page has a small icon again, and a preset's** (0.10.0): the sport's icon
   had grown to fill half the page, and showed the sport's icon where the lists show a preset's.
   Gear's page and Profile's gear row had the same unsized icon. All use `ServerIconImage` now,

@@ -84,9 +84,9 @@ public enum HomeSummary {
     }
 
     /// The rotation's days from the phone's yesterday to its tomorrow, each with how many days
-    /// it is from the phone's today (-1, 0 or 1). Its dates are in the server's time zone, and
-    /// it was sent at the last pull: so an answer kept from yesterday still shows today and
-    /// tomorrow, named right, and one older shows nothing.
+    /// it is from the phone's today (-1, 0 or 1). Its dates are the phone's days (the pull sends
+    /// the phone's time zone), as they were at the last pull: so an answer kept from yesterday
+    /// still shows today and tomorrow, named right, and one older shows nothing.
     public static func rotationDays(
         _ rotation: RotationStatusDTO, now: Date, calendar: Calendar = .current
     ) -> [(day: RotationDayDTO, offset: Int)] {

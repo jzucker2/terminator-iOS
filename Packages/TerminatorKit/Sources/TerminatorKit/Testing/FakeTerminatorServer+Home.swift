@@ -2,9 +2,10 @@ import Foundation
 
 // `GET /home`, as the server answers it (its routes/home.py), with only the parts the app reads.
 extension FakeTerminatorServer {
-    func routeHome(url: URL, state: State) throws -> (Int, Data?) {
+    func routeHome(url: URL, state: inout State) throws -> (Int, Data?) {
         let zone = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "tz" }?.value
-        if let zone, !zone.isEmpty, TimeZone(identifier: zone) == nil {
+        state.homeTimeZones.append(zone)
+        if let zone, !zone.isEmpty, TimeZone(identifier: zone) == nil || state.unknownTimeZones.contains(zone) {
             return (422, try encoder.encode(["detail": "Unknown time zone"]))
         }
         guard let home = state.home else { return (404, try encoder.encode(["detail": "Not Found"])) }

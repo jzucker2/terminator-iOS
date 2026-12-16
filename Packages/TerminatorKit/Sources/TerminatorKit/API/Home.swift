@@ -55,8 +55,8 @@ public struct StravaAccountDTO: Codable, Sendable, Equatable {
     }
 }
 
-/// Yesterday, today and tomorrow in the workout rotation. Its dates are in the server's time
-/// zone (its `TIMEZONE`), not the phone's.
+/// Yesterday, today and tomorrow in the workout rotation. Its dates are in the time zone the
+/// request named (`tz`), or the server's `TIMEZONE` without one.
 public struct RotationStatusDTO: Codable, Sendable, Equatable {
     public var yesterday: RotationDayDTO
     public var today: RotationDayDTO
@@ -115,9 +115,10 @@ public struct RotationDayDTO: Codable, Sendable, Equatable {
 }
 
 public extension API {
-    /// Without `tz`: the app reads only the Strava account and the rotation, which don't depend
-    /// on it (the rotation's dates are in the server's time zone either way).
-    static func home() -> Endpoint<HomeDTO> {
-        Endpoint(.get, "home")
+    /// With `timeZone` (an IANA name, the phone's), the rotation's days are the phone's: its
+    /// today is the phone's today. Without it they're the server's `TIMEZONE`'s, which can be a
+    /// day off near midnight. A time zone the server doesn't know is a `422`.
+    static func home(timeZone: String?) -> Endpoint<HomeDTO> {
+        Endpoint(.get, "home", query: timeZone.map { [URLQueryItem(name: "tz", value: $0)] } ?? [])
     }
 }

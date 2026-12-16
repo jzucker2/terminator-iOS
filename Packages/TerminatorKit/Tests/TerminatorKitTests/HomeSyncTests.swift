@@ -44,6 +44,21 @@ extension StoreSuites {
             #expect(server.requests.contains("GET home"))
         }
 
+        @Test func itsAskedForInThePhonesTimeZone() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            // So the rotation's today is the phone's, not the server's.
+            #expect(server.withState { $0.homeTimeZones } == [TimeZone.current.identifier])
+        }
+
+        @Test func aTimeZoneTheServerDoesntKnowIsAskedAgainWithoutOne() async throws {
+            let engine = try await makeEngine()
+            server.withState { $0.unknownTimeZones = [TimeZone.current.identifier] }
+            #expect(await engine.sync().outcome == .succeeded)
+            #expect(server.withState { $0.homeTimeZones } == [TimeZone.current.identifier, nil])
+            #expect(try home().first?.rotation != nil)  // still shown, in the server's days
+        }
+
         @Test func eachPullReplacesTheLast() async throws {
             let engine = try await makeEngine()
             await engine.sync()
