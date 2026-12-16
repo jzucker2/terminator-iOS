@@ -24,12 +24,10 @@ struct RotationEditorSheet: View {
 
     /// The rules as they'd be saved, or why the server would refuse them.
     private var draft: Result<RotationRules, RotationRulesCheck.Problem> {
-        let workouts = choices
-        let keyOf = Dictionary(workouts.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
         do throws(RotationRulesCheck.Problem) {
-            let days = try RotationRulesCheck.days(workouts: workouts.map(\.name)) { dayOf[keyOf[$0] ?? ""] }
-            let pausedNames = workouts.filter { paused.contains($0.id) }.map(\.name)
-            return .success(try RotationRulesCheck.validated(RotationRules(days: days, showOnHome: showOnHome, paused: pausedNames)))
+            return .success(try RotationRulesCheck.rules(
+                choices: choices, current: current, dayOf: { dayOf[$0] }, isPaused: { paused.contains($0) }, showOnHome: showOnHome
+            ))
         } catch {
             return .failure(error)
         }

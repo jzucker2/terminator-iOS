@@ -217,6 +217,26 @@ extension StoreSuites {
         #expect(RotationRulesCheck.choices(presets: nil, rules: rules).map(\.name) == ["Upper body", "Old favourite"])
     }
 
+    @Test func theEditorUnchangedMakesTheSameRules() throws {
+        // Stored in another order than the editor lists them, and spelled unlike the preset.
+        let current = RotationRules(days: [["Upper body", "leg day"], ["Full body"]], showOnHome: false, paused: ["Full body", "leg day"])
+        let presets = NamePresets(presets: ["Workout": ["Leg day", "Full body", "Upper body"]], defaults: false)
+        let choices = RotationRulesCheck.choices(presets: presets, rules: current)
+        var dayOf: [String: Int] = [:]
+        for (index, day) in current.days.enumerated() { for name in day { dayOf[NamePresets.key(name)] = index + 1 } }
+        let paused = Set(current.paused.map(NamePresets.key))
+        func make() throws -> RotationRules {
+            try RotationRulesCheck.rules(
+                choices: choices, current: current, dayOf: { dayOf[$0] }, isPaused: { paused.contains($0) }, showOnHome: false
+            )
+        }
+        #expect(try make() == current)  // so Save stays off
+        // A workout moved goes after what was already in its day; the rest keep their places.
+        dayOf[NamePresets.key("Full body")] = 1
+        dayOf[NamePresets.key("Upper body")] = 2
+        #expect(try make().days == [["leg day", "Full body"], ["Upper body"]])
+    }
+
     @Test func readsAnOlderServersAnswerWithoutPaused() throws {
         let rules = try JSONCoding.makeDecoder().decode(RotationRules.self, from: Data(#"{"days": [["A"], ["B"]]}"#.utf8))
         #expect(rules == RotationRules(days: [["A"], ["B"]], showOnHome: true, paused: []))

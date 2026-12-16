@@ -81,6 +81,23 @@ public enum RotationRulesCheck {
         return found
     }
 
+    /// The rules the editor makes, checked (``validated(_:)``): each workout's day and whether
+    /// it's paused, by ``NamePresets/key(_:)``. What's already in `current` keeps its place in its
+    /// day, and its spelling, with new workouts after it; paused ones too. So an editor where
+    /// nothing changed makes `current` again, and saving moves only what was moved.
+    public static func rules(
+        choices: [Choice], current: RotationRules, dayOf: (String) -> Int?, isPaused: (String) -> Bool, showOnHome: Bool
+    ) throws(Problem) -> RotationRules {
+        let kept = Array(current.days.joined())
+        let keptKeys = Set(kept.map(NamePresets.key))
+        let ordered = kept + choices.map(\.name).filter { !keptKeys.contains(NamePresets.key($0)) }
+        let days = try days(workouts: ordered) { dayOf(NamePresets.key($0)) }
+        let pausedKeys = Set(current.paused.map(NamePresets.key))
+        let paused = current.paused.filter { isPaused(NamePresets.key($0)) }
+            + ordered.filter { isPaused(NamePresets.key($0)) && !pausedKeys.contains(NamePresets.key($0)) }
+        return try validated(RotationRules(days: days, showOnHome: showOnHome, paused: paused))
+    }
+
     /// The days from the editor, as the server's web page builds them: a day number (1 on) for
     /// each workout given one, in the order shown. Day numbers can't skip one.
     public static func days(workouts: [String], dayOf: (String) -> Int?) throws(Problem) -> [[String]] {
