@@ -39,15 +39,15 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
 
 ## Where the time goes
 
-On GitHub's `xcode-27` runners (0.8.1), per shard:
+On GitHub's `xcode-27` runners (0.8.1 to 0.8.3), per shard:
 
 | Phase | Minutes |
 | --- | --- |
 | Setup: checkout, Xcode, the pinned tools | under 1 |
-| Building the app and the tests | 1.3 to 1.8 |
-| The simulator's first boot on a fresh runner | 3.7 to 4.8 (6.2 on a slow day) |
-| Testing | 4.5 to 6 |
-| **The shard's job** | **about 11 to 12** (14 on a slow day) |
+| Building the app and the tests | 0.8 to 1.8 |
+| The simulator's first boot and the app's install | 2.4 to 6.2, on identical runners |
+| Testing | with two shards 3.8 to 6; with three about 2.5 to 4 |
+| **The shard's job** | **6 to 12.5** |
 
 - Each UI test costs 15 to 45 seconds on CI (about 7 seconds of it launching the app), and a
   unit test a fraction of one. The slowest UI tests are about a minute.
@@ -56,8 +56,10 @@ On GitHub's `xcode-27` runners (0.8.1), per shard:
   on the machine GitHub hands out (it sometimes posts a notice that macOS runners are short).
   Compare phases, not just totals, and run again on the same commit before calling a
   difference of a minute or two real.
-- **The build and the boot are paid by every shard**, about 5.3 minutes each. Only the testing
-  is divided between shards.
+- **The build and the boot are paid by every shard**, about 5 minutes each. Only the testing
+  is divided between shards, and the run waits for its slowest shard, so **the boot's spread
+  (2.4 to 6.2 minutes) is now bigger than what another shard can save.** One run's total says
+  little; compare the testing phase, and the totals over a few runs.
 
 ## How to measure
 
@@ -81,6 +83,9 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
+| 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
+| 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), the pinned version's build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | Same report as the Mac: six planted violations listed alike and exit 2 on both; on CI, the same 97 files and no rule skipped. 0.7 minutes, 22 seconds of it pulling the image. Frees a macOS runner, which the third shard took | Yes |
+| 0.8.3 | SwiftLint's static Linux build (`swiftlint-static`), which needs no Swift toolchain | Skips `statement_position` ("requires SourceKit and SourceKit access is prohibited"), so CI would pass code the Mac's `make lint` fails | No |
 | 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.1 to 1.4 minutes over two runs, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
 | 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`; and one shard's first UI test timed out launching the app (195 seconds), never seen before | No |
 | 0.8.2 | Booting the simulator early, in the background before the tools and the build | Much slower. On the runner's few cores everything else crawled: Xcode took 5.3 minutes to open the project (normally seconds), single compile steps 1 to 2 minutes. Both shards ran past 17 minutes without finishing, against about 12 | No |
