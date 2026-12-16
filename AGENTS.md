@@ -245,9 +245,11 @@ can be too short on CI. UI elements tests use get an
 it should; don't let that happen again. `docs/testing.md` is the reference: where the time goes,
 how to measure it from CI's log, and every speed-up tried, with what worked and what didn't
 (read it before trying one, so a failed idea isn't tried again unknowingly). Where they stand
-(0.8.1, with two shards): each of CI's app shards took about 11 minutes (1.5 building, about 4 booting the
-simulator, the rest testing), the package tests about 1.5, and locally the UI tests about 4.5
-minutes (`make test-ui`). Each UI test costs 15 to 45 seconds on CI, a unit test a fraction of one.
+(0.8.5, with three shards): each of CI's app shards takes 12 to 16 minutes (1 to 2 building, 5
+to 7.5 booting and warming up the simulator, about 3 to 4 testing), so the boot, not the tests,
+is most of it and varies most between runners; the package tests take about 1.5, and locally
+the UI tests about 4.5 minutes (`make test-ui`). Each UI test costs 15 to 45 seconds on CI, a
+unit test a fraction of one.
 
 - Prefer a unit test. Add a UI test only for a path through the screens that a unit test can't
   cover, and extend an existing one where it already goes there rather than launching again.

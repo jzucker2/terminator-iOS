@@ -34,6 +34,9 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
   launches the app with `simctl` until a launch takes under 15 seconds (at most 6 launches), so
   the slow first launch on a fresh runner happens where nothing times out ("Known flakes"). CI
   builds unsigned and without Xcode's code index.
+- **A test that failed only because the simulator didn't launch the app runs once more**
+  (`scripts/retry-launch-failures.sh`), in a second `xcodebuild` of just those tests; any other
+  failure fails the shard with no retry ("Known flakes", and AGENTS.md's rule).
 - **"App build, unit and UI tests"** passes only when every shard passed (or all were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
@@ -85,6 +88,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 | Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
 | --- | --- | --- | --- |
+| 0.8.5 | Settings; Login, Home; Profile, Activity, unit tests | Before: 3.7, 2.0, 4.0 (0.8.4's last run; 2.6 against 4.0 the run before). After: 3.8, 3.2, 3.2 (Settings 224 seconds; Login 136 and Home 58; Activity 79, Profile 77 and the rest 37) | Shard 2 finished more than a minute before shard 3 on two runs. By class time Home (58 seconds) evens them best: 221, 179 and 181 seconds, where Activity (72) would leave 221, 193, 167 |
 | 0.8.3 | Settings; Login; Profile, Home, Activity, unit tests | 3.9, about 2.2, 3.2 (shard 2's 4.8 held a 2.6-minute launch timeout, "Known flakes") | Login ran slower (178 seconds, from 126), leaving shard 2 at 3.9 and shard 3 at 2.4 |
 | 0.8.3 | Settings; Login, Profile; Home, Activity, unit tests | 3.7, 3.9, 2.4 | The first three-way split, from the two-shard run's class times |
 | 0.8.1 | Settings, Activity, Profile; the rest | 5.9, 5.1 | Shard 2 had 6.1 minutes against shard 1's 4.5 |
