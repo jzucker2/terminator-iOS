@@ -138,12 +138,24 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   next step is to see whether it recurs, and on which test (always a shard's first?).
 - **One retry for the app failing to launch (0.8.4).** Both launch failures above happen before
   the test's own code runs, are the simulator's, and can't be fixed in the app or the test. So
-  `make test-shard` runs a failed test once more (`-retry-tests-on-failure -test-iterations 2`)
-  and `scripts/check-retries.sh` fails the shard unless every first failure was a launch
-  failure; any other failure fails the shard even when its retry passes (AGENTS.md, "UI tests
-  must not be flaky"). Tried locally with a throwaway test failing once with each kind of
-  message: the launch one was forgiven with a warning, the other failed the shard. A forgiven
-  retry costs its failed attempt (about 3 minutes for a launch timeout).
+  when every failure in a shard is a launch failure, `scripts/retry-launch-failures.sh` runs
+  just those tests once more, in a second `xcodebuild` (its results in `…-retry.xcresult`); any
+  other failure fails the shard with no retry (AGENTS.md, "UI tests must not be flaky"). A retry
+  costs its failed attempt (about 3 minutes for a launch timeout) and the rerun.
+  - **xcodebuild's own retry doesn't work for this.** The first try used
+    `-retry-tests-on-failure -test-iterations 2`, with a check afterwards that only launch
+    failures had been forgiven. On CI, a failure restarted the test runner ("Restarting after
+    unexpected exit"), and xcodebuild then never ran the failed test's second iteration. The
+    launch failure above restarted the runner the same way (exit code 75), so it wouldn't have
+    been retried either. Hence the second run.
+  - Tried locally with a throwaway test failing once: with the launch message it was rerun
+    alone and passed (exit 0); with another message the run failed at once (exit 65).
+- **Typing before the field had the keyboard's focus** (`SettingsUITests.testDeleteAccountAsksOnceMore`,
+  0.8.4's second CI run): the test tapped the password field and typed at once, and on CI the
+  focus hadn't arrived: "Failed to synthesize event: Neither element nor any descendant has
+  keyboard focus", at `typeText`. The test's fault, not the simulator's. Fixed: every test types
+  through `UITestCase.type(_:into:)`, which taps until the field has the focus (up to three
+  taps), then types.
 
 ## How to measure
 

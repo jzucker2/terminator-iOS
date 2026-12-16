@@ -290,17 +290,35 @@ through the screens. In a UI test:
   CI's runners fails a test before the test runs: "Timed out while launching application", or
   the app launches but XCTest never gets its process ("does not have a process ID"). That's the
   simulator's problem (Apple's, on a small virtual Mac), not the test's, and nothing in the app
-  or the test can fix it. So each shard runs a failed test once more (`-retry-tests-on-failure
-  -test-iterations 2`), and `scripts/check-retries.sh` then fails the shard unless every first
-  failure was one of those launch messages: a test that fails anything else, even once, is
-  flaky and must be fixed. Forgiven retries show as warnings in the shard's log.
-  - Add a message to its `LAUNCH_FAILURES` only for a failure that happens before the test's
+  or the test can fix it. So when every failure in a shard is one of those launch messages,
+  `scripts/retry-launch-failures.sh` runs just those tests once more, and the shard passes if
+  they do; any other failure fails the shard at once, with no retry. Retries show as warnings in
+  the shard's log. (Not xcodebuild's `-retry-tests-on-failure`: a launch failure restarts the
+  test runner, and xcodebuild then skips the retry.)
+  - Add a message to the script's `LAUNCH_FAILURES` only for a failure that happens before the test's
     own code runs, with the evidence (the session log, the result bundle) in
     `docs/testing.md`'s "Known flakes". Never add a failure from a query, a tap or an
     assertion: those are the test's.
   - Never retry more than once, or retry the whole run, or re-run CI until it passes.
-  - Look at the warnings when you check the shards' times: if forgiven retries become common
+  - Look at the warnings when you check the shards' times: if retries become common
     (more than about one run in five), find out why, since each one costs a test's timeout.
+- **Quarantine a test that's flaky and can't be fixed in the change at hand.** A test is
+  flaky when it fails and then passes with nothing changed: a failure that a re-run of the same
+  commit doesn't repeat, or a launch retry landing on the same test twice in about ten runs (then the launch is that test's problem, not
+  the simulator's). Flaky everywhere or only on CI, the same steps:
+  - Fix it in the change that found it if you can. If not, disable it, never delete it: an
+    XCTest gets `throw XCTSkip("Quarantined: flaky, see docs/roadmap.md")` as the first line
+    of the test, a Swift Testing test `.disabled("Quarantined: flaky, see docs/roadmap.md")`.
+    Skipped tests show in the results, so it isn't silently gone.
+  - In the same change, add it to the roadmap's "Quarantined tests" (under Planned): the test,
+    where it fails (everywhere, or CI only), what it does (the message, the step, how long),
+    the runs it failed in, the date, what's been ruled out, and what it covered that nothing
+    else does now. That list is how the user sees which tests are trouble.
+  - Tell the user, and say it in the pull request.
+  - A quarantine is temporary. Fixing the cause removes the skip and the roadmap item in the
+    same change (moved to Done, with the cause), after running it a few times
+    (`-test-iterations 5 -run-tests-until-failure`, on CI too when it was CI only). A test
+    quarantined for good is a test to rewrite or replace: say so on the roadmap instead.
 
 **Style.** SwiftLint's config is `.swiftlint.yml`; 140 columns. Comments say why, in plain
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows

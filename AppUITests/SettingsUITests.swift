@@ -33,8 +33,7 @@ final class SettingsUITests: UITestCase {
         scrollBackTo(summary)
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         XCTAssertTrue(summary.isHittable)
-        summary.tap()
-        summary.typeText("The list didn't refresh.")
+        type("The list didn't refresh.", into: summary)
         XCTAssertEqual(summary.value as? String, "The list didn't refresh.")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
@@ -64,9 +63,7 @@ final class SettingsUITests: UITestCase {
         delete.tap()
 
         let password = app.secureTextFields["deleteAccount.password"]
-        XCTAssertTrue(password.waitForExistence(timeout: 5))
-        password.tap()
-        password.typeText("password")
+        type("password", into: password)
         app.buttons["deleteAccount.submit"].tap()
 
         let alert = app.alerts["Delete your account?"]

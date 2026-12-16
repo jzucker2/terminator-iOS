@@ -96,12 +96,10 @@ test-shard: project ## A third of the app's tests, as one of CI's three runners 
 	@# tested: on a fresh CI runner the first launch can outlast XCTest's launch timeout.
 	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
 	scripts/warm-up-simulator.sh '$(DESTINATION)' $(APP_PRODUCT)
-	@# A failed test runs once more, but the shard passes only if its first failure was the
-	@# simulator not launching the app (scripts/check-retries.sh; AGENTS.md says why).
+	@# A test that failed only because the simulator didn't launch the app runs once more;
+	@# any other failure fails the shard (scripts/retry-launch-failures.sh; AGENTS.md says why).
 	@case '$(SHARD_RESULT)' in *.xcresult) rm -rf '$(SHARD_RESULT)';; esac
-	$(XCODEBUILD) test-without-building $(SHARD_ARGS) -retry-tests-on-failure -test-iterations 2 \
-		-resultBundlePath '$(SHARD_RESULT)' $(QUIET)
-	scripts/check-retries.sh '$(SHARD_RESULT)'
+	scripts/retry-launch-failures.sh '$(SHARD_RESULT)' $(XCODEBUILD) test-without-building $(SHARD_ARGS) $(QUIET)
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
 	@count=$$(xcrun xcresulttool get test-results summary --path '$(SHARD_RESULT)' | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
 		echo "Shard $(SHARD) ran $$count tests"; \

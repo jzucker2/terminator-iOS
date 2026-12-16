@@ -21,12 +21,23 @@ class UITestCase: XCTestCase {
     func logIn(password: String = "password") {
         let email = app.textFields["login.email"]
         XCTAssertTrue(email.waitForExistence(timeout: 10))
-        email.tap()
-        email.typeText("ada@example.com")
-        let passwordField = app.secureTextFields["login.password"]
-        passwordField.tap()
-        passwordField.typeText(password)
+        type("ada@example.com", into: email)
+        type(password, into: app.secureTextFields["login.password"])
         app.buttons["login.submit"].tap()
+    }
+
+    /// Taps a field until it has the keyboard's focus, then types: on a busy machine the focus
+    /// can come after the tap returns, and typing before it fails ("Neither element nor any
+    /// descendant has keyboard focus").
+    func type(_ text: String, into field: XCUIElement) {
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 where !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false) {
+            field.tap()
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5)
+        }
+        XCTAssertTrue(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false, "the field didn't take the keyboard's focus")
+        field.typeText(text)
     }
 
     /// Waits for Home, the first tab after logging in: its title is always there, whatever the
