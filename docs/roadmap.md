@@ -237,7 +237,9 @@ logs directly from the Collector.
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
-- [ ] **Faster app tests in CI**, what's left after 0.8.2 (see Done). The simulator's first boot
+- [ ] **Faster app tests in CI**, what's left after 0.8.2. [Testing](testing.md) records where
+  the time goes and everything tried so far, with what worked and what didn't; add each new
+  attempt there. The simulator's first boot
   on a fresh runner takes about 4 minutes before any test runs, on each runner; booting it early
   doesn't help on these runners (0.8.2). To try, one at a time and measured from the job's log:
   - caching the build between runs (DerivedData, keyed on `project.yml`, the package's sources
@@ -316,7 +318,7 @@ logs directly from the Collector.
   background before the tools and the build, it slowed everything else on the runner's few
   cores: Xcode took 5.3 minutes to open the project (normally seconds), and single compile steps
   took 1 to 2 minutes. Both shards ran over 17 minutes without finishing, against about 12
-  without it. It lost in 0.3.1 too, so don't try it again without a bigger runner. Kept from
+  without it. It lost in 0.4.0 too, so don't try it again without a bigger runner ([Testing](testing.md)). Kept from
   it: `make test-shard` builds, waits for the simulator to finish booting (`simctl bootstatus`),
   then tests, so a test can't launch on a simulator still booting, and CI's log shows the build,
   the boot and the tests apart.

@@ -109,7 +109,8 @@ team, tell the user to set it there.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
-- `docs/`: `architecture.md` (read it before changing sync), `device-setup.md`, `roadmap.md`,
+- `docs/`: `architecture.md` (read it before changing sync), `testing.md` (read it before
+  changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`,
   and `samples/` (`run-shoes.apns`, `run-rename.apns`, `workout.apns`: notifications for the
   simulator, as the server sends them).
 
@@ -195,10 +196,12 @@ can be too short on CI. UI elements tests use get an
 `accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
 
 **Keep the tests fast.** CI's app job once crept from 11 minutes to 19 without anyone deciding
-it should; don't let that happen again. Where they stand (0.8.1): each of CI's two app shards
-takes about 11 minutes (1.5 building, about 4 booting the simulator, the rest testing), the
-package tests about 1.5, and locally the UI tests about 4.5 minutes (`make test-ui`). Each UI
-test costs 15 to 45 seconds on CI, a unit test a fraction of one.
+it should; don't let that happen again. `docs/testing.md` is the reference: where the time goes,
+how to measure it from CI's log, and every speed-up tried, with what worked and what didn't
+(read it before trying one, so a failed idea isn't tried again unknowingly). Where they stand
+(0.8.1): each of CI's two app shards takes about 11 minutes (1.5 building, about 4 booting the
+simulator, the rest testing), the package tests about 1.5, and locally the UI tests about 4.5
+minutes (`make test-ui`). Each UI test costs 15 to 45 seconds on CI, a unit test a fraction of one.
 
 - Prefer a unit test. Add a UI test only for a path through the screens that a unit test can't
   cover, and extend an existing one where it already goes there rather than launching again.
@@ -209,7 +212,10 @@ test costs 15 to 45 seconds on CI, a unit test a fraction of one.
 - When a change makes the tests noticeably slower and it's worth it, say so: in the pull
   request's description and to the user, with the numbers, rather than letting it pass
   quietly. When it isn't worth it, fix it in the same change.
-- Update the numbers above when they change for good (a new shard, a new runner).
+- Update the numbers above, and in `docs/testing.md`, when they change for good (a new shard,
+  a new runner).
+- When you try a way to make the tests faster, add it to `docs/testing.md`'s "What's been
+  tried", with the measurements and whether it was kept, whether it worked or not.
 
 **UI tests must not be flaky.** They're the most brittle tests: a slower CI machine, a smaller
 simulator or the keyboard coming up can break one that passes on your Mac, and a flaky test
@@ -286,7 +292,8 @@ even after a later commit removes it.
   - Before opening or updating a pull request, read Planned and Done against the branch:
     nothing shipped still unchecked, nothing listed that the branch already does.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
-  threads and storage, `docs/device-setup.md` for signing, entitlements and push, and the
+  threads and storage, `docs/testing.md` for how the tests run and their speed,
+  `docs/device-setup.md` for signing, entitlements and push, and the
   README for features, installation and commands.
 
 ## Git

@@ -118,7 +118,7 @@ jobs:
       # One simulator per runner, booted when the tests need it (make test-shard waits for the
       # boot to finish before testing). Booting it early, beside the tools and the build, was
       # tried twice and measured slower both times on this runner, which has few cores, as was
-      # running the UI tests on two clones of it: see the roadmap's Done list (0.3.1, 0.8.2).
+      # running the UI tests on two clones of it: see docs/testing.md.
       # Unsigned (CI has no team), and without the code index Xcode builds for its editor,
       # which nothing on a runner reads.
       - name: Test
