@@ -104,7 +104,7 @@ struct NotificationSettingsSection: View {
         case .allowed, nil:
             "When a run, workout or yoga session arrives: pick its shoes or rename it from the notification. "
                 + "Off “For every activity”, only when something is missing. A sample sends your newest one's "
-                + "notifications, every button offered: what you pick there changes that activity. Needs the network."
+                + "notifications, every button offered, to try them: they change nothing. Needs the network."
         }
     }
 

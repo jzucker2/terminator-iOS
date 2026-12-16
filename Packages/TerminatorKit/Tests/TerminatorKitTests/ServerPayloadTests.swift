@@ -103,6 +103,20 @@ struct ServerPayloadTests {
         #expect(DeliveredNotification.shoes(Self.activityID) == ["6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f:shoes"])
     }
 
+    @Test func aSamplesButtonsSayWhatTheyWouldDoInstead() throws {
+        // A sample is a real one's payload with `"sample": true` in `terminator` (the server's docs).
+        let sample = Self.runShoes.replacingOccurrences(of: #""terminator": {"#, with: #""terminator": {"sample": true, "#)
+        let payload = try #require(PushPayload.from(userInfo: try notification(sample).userInfo))
+        #expect(payload.sample)
+        #expect(PushPayload.from(userInfo: try notification(Self.runShoes).userInfo)?.sample == false)
+        let shoes = PushAction(identifier: "shoes:g67890", text: nil, payload: payload)
+        #expect(shoes.sampleSummary(payload) == "This would set its shoes to Vaporfly 3. Nothing changed: it was a sample.")
+        let rename = PushAction.rename("Hill repeats").sampleSummary(payload)
+        #expect(rename == "This would rename it to “Hill repeats”. Nothing changed: it was a sample.")
+        #expect(PushAction.rename("").sampleSummary(payload) == nil)  // nothing typed: nothing to say
+        #expect(PushAction.open.sampleSummary(payload) == nil)  // opening it is fine
+    }
+
     @Test func aRunsNameNotificationAsksForAName() throws {
         let (userInfo, category) = try notification(Self.runRename)
         #expect(category == PushCategory.runRename)

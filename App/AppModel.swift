@@ -445,7 +445,13 @@ final class AppModel {
     func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
         guard let activityID = payload.activityID else { return }
         await start()  // may be launching right now: wait for it
-        switch PushAction(identifier: action, text: text, payload: payload) {
+        let tapped = PushAction(identifier: action, text: text, payload: payload)
+        if payload.sample, let summary = tapped.sampleSummary(payload) {
+            // A sample's buttons change nothing: say what they would have done.
+            await SampleResultNotice.show(summary)
+            return
+        }
+        switch tapped {
         case let .rename(name):
             // Nothing typed, or only spaces: nothing to do (the store would refuse it anyway).
             guard FeatureFlag.notificationActions.isEnabled(), ActivityName.isValid(name) else { return }

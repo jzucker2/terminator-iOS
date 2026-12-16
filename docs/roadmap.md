@@ -200,6 +200,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Try a sample's buttons for real, without changing anything**: send their request as a
+  dry run, so the server checks it (the gear, the name, Strava's permission) and changes
+  nothing ([terminator#66](https://github.com/jzucker2/terminator/issues/66)). Until then a
+  sample's buttons send nothing and the app says what they would have done.
 - [ ] **Why a new run got its rename notification but no shoes one** (seen on 0.7.0). The
   server skips the shoes one when the run already has shoes that aren't a default, when it can't
   write to Strava (`activity:write`), or when no shoe is both "In use" and "For runs" (its
@@ -232,8 +236,8 @@ logs directly from the Collector.
   ([#10](https://github.com/jzucker2/terminator-iOS/issues/10)).
 - [x] **Sample notifications** (0.8.0): Settings › Notifications › Send a sample sends the
   newest run's, workout's or yoga session's own notifications, every button offered, to try
-  them without a new activity (the server's 0.49.0). Its buttons change that activity; with no
-  such activity the server says so.
+  them without a new activity (the server's 0.49.0). Its buttons change nothing: the app says
+  what one would have done instead. With no such activity the server says so.
 - [x] **Waiting changes show on rows** (0.8.0): the not-sent mark is on every list's rows, not
   only an item's page: injuries (one with a check-in waiting too), gear, Profile's Gear row,
   check-ins, activities and measurements.
