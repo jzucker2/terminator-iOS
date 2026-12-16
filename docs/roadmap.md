@@ -104,6 +104,24 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Offline and sync
 
+- [ ] **Schema versions that can't go wrong** (major). Seen testing 0.8.0: a phone that ran an
+  early 0.7.0 build has a store that no version in `TerminatorMigrationPlan` matches, because
+  stored fields were added to `SchemaV5` after that build had saved with it. With a migration
+  plan, Core Data must match the store to a known version before it migrates (it won't infer
+  from an unknown one), so it fails with "Cannot use staged migration with an unknown model
+  version". The app then falls back to a cache in memory, silently: nothing is kept between
+  launches, queued changes included, and it happens again on every launch, since nothing moves
+  the file. Only deleting and reinstalling the app clears it. To decide:
+  - **A rule** (AGENTS.md): once a schema version has been on any phone, a test build included,
+    a stored change always gets a new version, never an edit to that one. And a check that
+    enforces it (for example a test comparing each frozen version's entity hashes to a recorded
+    copy, so editing one fails).
+  - **What the app does with a store it can't open**: move it aside and start a new one on disk
+    (the cache refills from the server; what was queued in it is lost, but it couldn't be read
+    anyway), or keep it and tell the user. Either way, say so in the app and in bug reports
+    rather than running from memory without a word.
+  - **Until then**: an alert at launch when the store couldn't be opened, saying nothing will be
+    kept and to delete and reinstall the app.
 - [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
   are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
   server reported as offline without ending the login
@@ -117,8 +135,7 @@ priority; **Done** is newest release first, each with the release it shipped in.
   - **Resuming offline**: back to the foreground with no network, the refresh (`scenePhase`
     `.active`) fails quietly, nothing is undone, and the network coming back syncs
     (`NetworkMonitor`).
-  - **A cache that can't be opened** (seen on 0.8.0's testing): today the app falls back to a
-    cache in memory, so nothing survives a relaunch. What it should do is to decide; a
+  - **A cache that can't be opened**: see "Schema versions that can't go wrong" above; a
     two-launch test would catch the fallback.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
