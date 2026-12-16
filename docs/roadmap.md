@@ -247,7 +247,18 @@ logs directly from the Collector.
     and the Xcode version);
   - fewer, longer UI tests (one launch walking several screens), since each launch costs about
     7 seconds, keeping them stable as AGENTS.md asks;
-  - a third shard, if the UI tests grow back.
+  - a third shard, below.
+- [ ] **A third test shard, with SwiftLint on Linux.** Each shard pays about 5.3 minutes before
+  testing (1.5 building, 3.8 booting the simulator), so a third takes each shard's job from
+  about 10.6 minutes to 8.8. GitHub runs at most 5 macOS jobs at once for the account (Free and
+  Pro plans), and a run already uses 4 (SwiftLint, the package tests, two shards): a third
+  shard would take the last, and a second run at the same time (another pull request, master
+  after a merge) would wait for runners. So move SwiftLint to `ubuntu-latest` first (SwiftLint
+  runs on Linux: pin its Linux build in `scripts/install-tools.sh`, and check it reports the same
+  as on the Mac, since `make lint` runs there), leaving 3 macOS jobs a run plus the shards. Then
+  a third shard: `SHARD_2_CLASSES` beside `SHARD_1_CLASSES`, the last shard still everything
+  not listed (AGENTS.md), and the matrix `[1, 2, 3]`. Measure against two shards before keeping
+  it, and weigh it against booting the simulator early, which saves on every shard.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
 
