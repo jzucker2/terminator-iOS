@@ -218,8 +218,15 @@ minutes (`make test-ui`). Each UI test costs 15 to 45 seconds on CI, a unit test
   quietly. When it isn't worth it, fix it in the same change.
 - Update the numbers above, and in `docs/testing.md`, when they change for good (a new shard,
   a new runner).
-- When you try a way to make the tests faster, add it to `docs/testing.md`'s "What's been
-  tried", with the measurements and whether it was kept, whether it worked or not.
+- Record every attempt to make the tests faster in `docs/testing.md`, in the same pull request
+  as the attempt, whether it worked or not, and also when it's taken out again before merging
+  (most of what's been tried failed, and a failure is what stops it being tried again):
+  - a row in "What's been tried": the release, what was tried, the measurements against the
+    run before (phase by phase, not just the total), why it worked or didn't, and whether it
+    was kept;
+  - a summary of the lesson when it teaches one beyond the row (like "The lesson of the two
+    early boots"), and the item moved out of "Still to try", or into "Decided against" with
+    the reason.
 
 **UI tests must not be flaky.** They're the most brittle tests: a slower CI machine, a smaller
 simulator or the keyboard coming up can break one that passes on your Mac, and a flaky test
