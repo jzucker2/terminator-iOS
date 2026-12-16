@@ -4,14 +4,17 @@
 # workflow (.github/workflows/stay-current.yml) runs it on CI's runner image, so "this machine"
 # is what CI builds with, and files the report as an issue; locally it reports this Mac.
 # AGENTS.md ("Staying current with iOS, Xcode and the tools") says what to do about each line.
-# The last line is "behind: N", the number of things to act on.
+# The last two lines are "behind: N" (things to act on) and "incomplete: N" (lookups that
+# failed, so the report can't say nothing is behind).
 #   scripts/check-current.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 behind=0
+incomplete=0
 note() { echo "- $1"; }
 act() { echo "- **$1**"; behind=$((behind + 1)); }
+unknown() { echo "- $1 (couldn't check)"; incomplete=$((incomplete + 1)); }
 
 newer() { # is version $1 newer than $2? (27.10 > 27.9)
   [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
@@ -21,42 +24,78 @@ latest_release() { # repo -> latest release tag, without a leading v
   gh api "repos/$1/releases/latest" -q .tag_name 2>/dev/null | sed 's/^v//'
 }
 
+# Apple publishes no feed of Xcode releases; xcodereleases.com lists each build and whether it
+# was a release, a beta or a release candidate.
+releases=$(curl -fsSL --max-time 30 https://xcodereleases.com/data.json 2>/dev/null)
+release_info() { # "newest" -> Apple's newest release version; a build number -> release|other|unknown
+  python3 -c '
+import json, sys
+try:
+    data = json.loads(sys.stdin.read())
+except ValueError:
+    sys.exit()
+want = sys.argv[1]
+def number(x):
+    n = x["version"]["number"]
+    return n if "." in n else n + ".0"
+if want == "newest":
+    print(next((number(x) for x in data if "release" in x["version"].get("release", {})), ""))
+else:
+    kinds = [x["version"].get("release", {}) for x in data if x["version"].get("build") == want]
+    print("release" if any("release" in k for k in kinds) else ("other" if kinds else "unknown"))
+' "$1" <<< "$releases"
+}
+
 echo "## Xcode"
 project=$(sed -n 's/^ *xcodeVersion: *"\{0,1\}\([0-9.]*\)"\{0,1\}.*/\1/p' project.yml)
-# This machine's newest release Xcode (a beta's build number ends in a letter: 27A5218h).
+note "The project: Xcode $project (\`xcodeVersion\` in \`project.yml\`)."
+
+# This machine's newest release Xcode. A build's number doesn't say whether it's a beta (Xcode
+# 15.0's release was 15A240d), so ask xcodereleases.com; for a build it doesn't know, go by the
+# app's name (Xcode-beta.app from Apple, Xcode_27.3_beta.app on GitHub's runners).
 local_xcode=""
 for app in /Applications/Xcode*.app; do
   plist="$app/Contents/version.plist"
   [[ -f "$plist" ]] || continue
   version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)
   build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$plist" 2>/dev/null)
-  [[ "$build" =~ [a-z]$ ]] && continue
+  kind=unknown
+  [[ -n "$releases" ]] && kind=$(release_info "$build")
+  if [[ "$kind" == other ]] || { [[ "$kind" == unknown ]] && [[ "$app" =~ [Bb]eta|RC|[Cc]andidate ]]; }; then
+    continue
+  fi
   if [[ -z "$local_xcode" ]] || newer "$version" "$local_xcode"; then local_xcode=$version; fi
 done
-# Apple's newest release Xcode, from xcodereleases.com (Apple publishes no feed of its own).
-apple=$(curl -fsSL --max-time 30 https://xcodereleases.com/data.json 2>/dev/null | python3 -c '
-import json, sys
-for x in json.load(sys.stdin):
-    if "release" in x.get("version", {}).get("release", {}):
-        n = x["version"]["number"]
-        print(n if n.count(".") else n + ".0"); break' 2>/dev/null)
-
-note "The project: Xcode $project (\`xcodeVersion\` in \`project.yml\`)."
-note "This machine's newest release Xcode: ${local_xcode:-none found}."
-if [[ -n "$apple" ]]; then note "Apple's newest release Xcode: $apple."
-else note "Apple's newest release Xcode: unknown (xcodereleases.com didn't answer)."; fi
-if [[ -n "$apple" && -n "$project" ]] && newer "$apple" "$project"; then
-  act "Xcode $apple is out: move the project to it (AGENTS.md's checklist)."
+if [[ -n "$local_xcode" ]]; then
+  note "This machine's newest release Xcode: $local_xcode."
+else
+  unknown "This machine's newest release Xcode: none found"
 fi
+
+apple=""
+[[ -n "$releases" ]] && apple=$(release_info newest)
+if [[ -n "$apple" ]]; then
+  note "Apple's newest release Xcode: $apple."
+  if [[ -n "$project" ]] && newer "$apple" "$project"; then
+    act "Xcode $apple is out: move the project to it (AGENTS.md's checklist)."
+  fi
+else
+  unknown "Apple's newest release Xcode: xcodereleases.com didn't answer"
+fi
+
 if [[ -n "$local_xcode" && -n "$project" ]] && newer "$project" "$local_xcode"; then
-  # On CI's runner this means GitHub hasn't released the project's Xcode yet: allowed for a
-  # while, with an open issue saying so (AGENTS.md).
-  issue=$(gh issue list --state open --search "Xcode in:title runner in:title" --json number,title \
-    -q '.[0] | "#\(.number) (\(.title))"' 2>/dev/null)
-  if [[ -n "$issue" ]]; then
-    note "This machine is behind the project ($local_xcode, not $project): allowed while $issue is open."
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    # CI's runner image doesn't have the project's Xcode yet: allowed for a while, with an
+    # open issue saying so (AGENTS.md).
+    issue=$(gh issue list --state open --search "Xcode in:title runner in:title" --json number,title \
+      -q '.[0] // empty | "#\(.number) (\(.title))"' 2>/dev/null)
+    if [[ -n "$issue" ]]; then
+      note "CI's runner is behind the project ($local_xcode, not $project): allowed while $issue is open."
+    else
+      act "CI's runner is behind the project ($local_xcode, not $project) and no issue says so: open one (AGENTS.md)."
+    fi
   else
-    act "This machine is behind the project ($local_xcode, not $project) and no issue says so: open one (AGENTS.md)."
+    act "This Mac is behind the project ($local_xcode, not $project): install Xcode $project."
   fi
 elif [[ -n "$local_xcode" && -n "$project" ]] && newer "$local_xcode" "$project"; then
   act "This machine has Xcode $local_xcode, newer than the project's $project: move the project to it."
@@ -68,7 +107,7 @@ check_tool() { # name, pinned version, repo
   local latest
   latest=$(latest_release "$3")
   if [[ -z "$latest" ]]; then
-    note "$1 $2: couldn't check $3's releases."
+    unknown "$1 $2: $3's releases didn't answer"
   elif newer "$latest" "$2"; then
     act "$1 $latest is out (pinned: $2). Update it as AGENTS.md says."
   else
@@ -82,3 +121,4 @@ note "The workflows' actions: Dependabot's monthly pull request."
 
 echo
 echo "behind: $behind"
+echo "incomplete: $incomplete"
