@@ -22,8 +22,10 @@ SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:Termi
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
 # XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO (CI also turns off indexing: COMPILER_INDEX_STORE_ENABLE=NO).
 QUIET       ?= -quiet
-# The simulator's id, from DESTINATION ("platform=iOS Simulator,id=<udid>").
-SIMULATOR_ID = $(lastword $(subst id=, ,$(DESTINATION)))
+# The simulator's id: DESTINATION's id field, wherever it is, or nothing when the destination names
+# its device another way (name=iPhone 18 Pro).
+SIMULATOR_ID = $(patsubst id=%,%,$(filter id=%,$(subst $(comma), ,$(DESTINATION))))
+comma := ,
 XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED) \
 	$(XCODEBUILD_FLAGS)
 # Only the command that tests writes the result bundle (a second one at the same path fails).
@@ -86,9 +88,10 @@ test-shard: project ## Half the app's tests, as one of CI's two runners runs the
 	done
 	@# Built first, then tested once the simulator has finished booting, so a test never
 	@# launches on one still booting, and the log shows the build, the boot and the tests apart.
-	@# bootstatus -b also boots one that's off, and returns at once for one that's booted.
+	@# bootstatus -b also boots one that's off, and returns at once for one that's booted. A
+	@# destination without an id (by name) skips the wait, and xcodebuild boots it as it always did.
 	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
-	xcrun simctl bootstatus $(SIMULATOR_ID) -b
+	$(if $(SIMULATOR_ID),xcrun simctl bootstatus $(SIMULATOR_ID) -b,@echo "No simulator id in DESTINATION: xcodebuild boots it")
 	$(XCODEBUILD) test-without-building $(SHARD_ARGS) $(RESULT_ARG) $(QUIET)
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
 	@if [ -n "$(RESULT)" ]; then \

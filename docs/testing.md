@@ -27,8 +27,10 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
   left out. A shard fails if it ran no tests, and `make test-shard` fails if the list names a
   class that doesn't exist.
 - **A shard builds** (`build-for-testing`), **waits for its simulator** to finish booting
-  (`xcrun simctl bootstatus -b`), **then tests** (`test-without-building`), so a test never
-  launches on a simulator still booting, and the log shows the three apart.
+  (`xcrun simctl bootstatus -b`, when the destination gives the simulator's id, as CI's and the
+  default do), **then tests** (`test-without-building`), so a test never launches on a
+  simulator still booting, and the log shows the three apart. A destination by name skips the
+  wait, and `xcodebuild` boots the simulator itself.
 - **"App build, unit and UI tests"** passes only when both shards passed (or both were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
