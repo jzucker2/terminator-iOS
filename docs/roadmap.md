@@ -298,6 +298,9 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **No crash after tapping a notification's button with the app open** (0.8.0): the
+  notification callbacks answered iOS off the main thread, which UIKit asserts on. Seen with a
+  sample's button.
 - [x] **Says when its saved data can't be opened** (0.8.0): rather than running from memory
   without a word, the app shows an alert at launch saying nothing will be kept and to delete
   and reinstall it. Handling such a store properly is the planned "Schema versions that can't go
