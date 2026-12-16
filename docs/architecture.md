@@ -126,8 +126,8 @@ each pull fetches last and saves as one `CachedHome` row, replaced each time (no
 here, so there's no outbox to respect). The rest of that answer (its totals, lists and what
 needs doing) the app doesn't read: Home works those out from the cached activities, where
 unsent changes already show, rather than drawing from two sources. It's asked with the
-phone's time zone (`tz`), so the rotation's days are the phone's: without it they'd be the
-server's `TIMEZONE`'s, and near midnight the server's today could be the phone's yesterday or
+phone's time zone (`tz`), so the rotation's days are the phone's (the server's `docs/api.md`
+says so since its 0.59.0): without it they'd be the server's `TIMEZONE`'s, and near midnight the server's today could be the phone's yesterday or
 tomorrow. Home names them from the phone's today (`HomeSummary.rotationDays`) and shows only
 yesterday to tomorrow, so an answer kept from yesterday still reads right. A zone the server
 doesn't know (a `422`) is asked again without one, so the rotation still shows, perhaps a day

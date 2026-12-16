@@ -171,7 +171,8 @@ where it fails, how, since when, and what it covered. None at the moment.
   days, whether Home shows it (`show_on_home`), and pausing workouts (`paused`), which a current
   injury's page could suggest, as the server's web app does. Offline like injuries: rules
   cached, a change queued. Home already shows yesterday, today and tomorrow (0.10.0, from
-  `GET /home`).
+  `GET /home`). Since the server's 0.59.0 `GET /rotation` takes `tz` as `/home` does: send the
+  phone's zone there too (falling back without it on a `422`), so its days are the phone's.
 - [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
   activities, narrowed to a sport or a preset, as on the server's injury page. Online only
   unless the activities it needs are cached (the newest 600 may not reach back far enough).
@@ -245,13 +246,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **The rotation's time zone, on the server's side**
-  ([terminator#76](https://github.com/jzucker2/terminator/issues/76)). `GET /home` works the
-  rotation out in the `tz` it's sent, but its `RotationStatus` docstring and `docs/api.md` say
-  the server's `TIMEZONE`, which is why 0.10.0 first left `tz` out (Bugbot caught it). The app
-  sends `tz` now, so nothing's broken. When the issue closes: check the app's comments
-  (`API/Home.swift`, `SyncEngine.pullHome`) and `docs/architecture.md` still match what the
-  server says, and if `GET /rotation` gains `tz`, use it in "Setting up the workout rotation".
 - [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
   a store planted on disk; no phone has a store no version matches any more. The setting
@@ -301,6 +295,13 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The rotation's time zone, settled on the server's side** (0.11.0): the server's 0.59.0
+  ([terminator#76](https://github.com/jzucker2/terminator/issues/76), fixed by its pull request
+  77) now documents what the app already relied on since 0.10.0: the rotation's dates are in
+  the `tz` a request names, or the server's `TIMEZONE` without one, and a client naming them
+  from its own calendar should always send `tz`. The app's comments and
+  [Architecture](architecture.md) say the same; nothing in the app changed. `GET /rotation`
+  took `tz` too, noted in "Setting up the workout rotation".
 - [x] **Home says why today has nothing** (0.11.0): in place of "Nothing from Apple Health
   today yet", the first reason that applies: Health not on the device, not connected (tap to
   connect), sync switched off, the last upload failed (tap to retry), or nothing found all week
