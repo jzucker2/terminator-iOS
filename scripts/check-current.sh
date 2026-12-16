@@ -61,6 +61,7 @@ for app in /Applications/Xcode*.app; do
   build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$plist" 2>/dev/null)
   kind=unknown
   [[ -n "$releases" ]] && kind=$(release_info "$build")
+  [[ -n "$kind" ]] || kind=unknown # the feed wasn't usable JSON
   if [[ "$kind" == other ]] || { [[ "$kind" == unknown ]] && [[ "$app" =~ [Bb]eta|RC|[Cc]andidate ]]; }; then
     continue
   fi
