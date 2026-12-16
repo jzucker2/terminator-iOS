@@ -20,7 +20,7 @@ PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-w
 SHARD_1_CLASSES := SettingsUITests ActivityUITests ProfileUITests
 SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%),$(SHARD_1_CLASSES:%=-skip-testing:TerminatorUITests/%))
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
-# XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO.
+# XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO' (no index: nothing reads it).
 QUIET       ?= -quiet
 XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED) \
 	$(if $(RESULT),-resultBundlePath $(RESULT)) $(XCODEBUILD_FLAGS)

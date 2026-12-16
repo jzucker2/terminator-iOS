@@ -115,15 +115,18 @@ jobs:
       - name: Pick a simulator
         id: sim
         run: echo "destination=$(scripts/simulator-destination.sh)" >> "$GITHUB_OUTPUT"
-      # One simulator per runner, booted when the tests need it. Booting it early (beside the
-      # build) and running the UI tests on two clones of it were both tried and measured slower
-      # on this runner, which has few cores: see the roadmap's Done list (0.3.1).
+      # One simulator per runner, booted by xcodebuild when the tests need it (it waits for the
+      # boot to finish before testing). Booting it early, beside the tools and the build, was
+      # tried twice and measured slower both times on this runner, which has few cores, as was
+      # running the UI tests on two clones of it: see docs/testing.md.
+      # Unsigned (CI has no team), and without the code index Xcode builds for its editor,
+      # which nothing on a runner reads.
       - name: Test
         run: >-
           make test-shard SHARD=${{ matrix.shard }}
           DESTINATION='${{ steps.sim.outputs.destination }}'
           QUIET= RESULT=build/Tests-${{ matrix.shard }}.xcresult
-          XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO
+          XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO'
       - name: Keep the test results
         if: failure()
         uses: actions/upload-artifact@v7

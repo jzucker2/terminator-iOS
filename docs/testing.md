@@ -1,0 +1,127 @@
+# Testing, and keeping the tests fast
+
+How the tests are run, where their time goes, and every attempt to make them faster: what
+worked, what didn't, and why. Read it before changing how the tests run (the Makefile's test
+targets, `.github/workflows/ci.yml`) or adding UI tests, and add to it when you try something.
+AGENTS.md has the rules ("Tests", "CI splits the app's tests in two", "Keep the tests fast",
+"UI tests must not be flaky"); this page is the record behind them.
+
+## The tests
+
+| Tests | Framework | Where | Command |
+| --- | --- | --- | --- |
+| Package (`Packages/TerminatorKit/Tests`) | Swift Testing | the Mac, no simulator | `make test-kit` |
+| App unit tests (`AppTests/`) | Swift Testing, hosted in the app | simulator | `make test-unit` |
+| UI tests (`AppUITests/`) | XCTest, the app launched with `-ui-testing` | simulator | `make test-ui` |
+
+The UI tests run the app against the fake server built into it (`-ui-testing`), never a real
+one. Those not about logging in launch logged in (`-ui-testing-logged-in`, through the same
+login code), so only `LoginUITests` types a login. Animations are off in UI tests.
+
+## How CI runs them
+
+- **SwiftLint, the package tests and the secrets scan** each run in their own job.
+- **The app's tests** run on two macOS runners at once, as `make test-shard SHARD=1` and
+  `SHARD=2`, the same commands as on a Mac. Shard 1 is the UI test classes in the Makefile's
+  `SHARD_1_CLASSES`; shard 2 is everything else, the unit tests included, so a new test can't be
+  left out. A shard fails if it ran no tests, and `make test-shard` fails if the list names a
+  class that doesn't exist.
+- **A shard is one `xcodebuild test`**: it builds, boots the simulator and tests, in that
+  order. CI builds unsigned and without Xcode's code index.
+- **"App build, unit and UI tests"** passes only when both shards passed (or both were skipped
+  because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
+- **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
+
+## Where the time goes
+
+On GitHub's `xcode-27` runners (0.8.1), per shard:
+
+| Phase | Minutes |
+| --- | --- |
+| Setup: checkout, Xcode, the pinned tools | under 1 |
+| Building the app and the tests | 1.3 to 1.8 |
+| The simulator's first boot on a fresh runner | 3.7 to 4.8 (6.2 on a slow day) |
+| Testing | 4.5 to 6 |
+| **The shard's job** | **about 11 to 12** (14 on a slow day) |
+
+- Each UI test costs 15 to 45 seconds on CI (about 7 seconds of it launching the app), and a
+  unit test a fraction of one. The slowest UI tests are about a minute.
+- The package tests take about 1.5 minutes; locally, `make test-ui` takes about 4.5.
+- **The runners vary.** The same commit's times swing by a few minutes between runs, depending
+  on the machine GitHub hands out (it sometimes posts a notice that macOS runners are short).
+  Compare phases, not just totals, and run again on the same commit before calling a
+  difference of a minute or two real.
+- **The build and the boot are paid by every shard**, about 5.3 minutes each. Only the testing
+  is divided between shards.
+
+## How to measure
+
+- **From CI's log.** Every shard runs `xcodebuild` without `-quiet`, so the log has each step's
+  timestamp. The phases: from `Run make test-shard` to the last link step (`Ld`) is the build;
+  from there to `Test Suite 'All tests' started` is the simulator's boot and the app's install;
+  from there to `** TEST SUCCEEDED **` is the testing. Each test's time is on its `Test Case ...
+  passed (N seconds)` line. Fetch a job's log with `gh api
+  repos/<owner>/<repo>/actions/jobs/<job id>/logs` (it starts with a byte-order mark).
+- **From the result bundle.** A failed shard keeps its `.xcresult` as an artifact
+  (`test-results-1`, `test-results-2`); `xcrun xcresulttool get test-results tests --path ...`
+  lists each test's duration.
+- **Locally.** `time make test-ui`; `make test-shard SHARD=1 RESULT=build/Shard1.xcresult`
+  runs exactly what CI's shard 1 runs.
+- **Before and after.** Compare with the last run on master, phase by phase. For anything
+  slower by more than about a minute, find out why before going on (AGENTS.md).
+
+## What's been tried
+
+Newest first. "Kept" means it's in place now.
+
+| Release | Tried | Result | Kept? |
+| --- | --- | --- | --- |
+| 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.3 and 1.4 minutes, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
+| 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`; and one shard's first UI test timed out launching the app (195 seconds), never seen before | No |
+| 0.8.2 | Booting the simulator early, in the background before the tools and the build | Much slower. On the runner's few cores everything else crawled: Xcode took 5.3 minutes to open the project (normally seconds), single compile steps 1 to 2 minutes. Both shards ran past 17 minutes without finishing, against about 12 | No |
+| 0.8.1 | Splitting the app's tests across two runners (`make test-shard`) | The app's tests took 12 minutes instead of 17 to 19 | Yes |
+| 0.8.1 | Evening out the shards (`ProfileUITests` moved to shard 1) | Testing 5.9 and 5.1 minutes, instead of 4.5 and 6.1 | Yes |
+| 0.8.1 | Launching logged in, except in `LoginUITests` | About 6 seconds less per UI test (no typing a login) | Yes |
+| 0.8.1 | Animations off in UI tests (`UIView.setAnimationsEnabled(false)` behind `-ui-testing`) | Locally, with logging in: 360 to 285 seconds for the UI tests | Yes |
+| 0.8.1 | Scrolling a form checks that a row exists before asking whether it can be tapped | Locally 285 to 270 seconds (asking a missing row searched the whole form) | Yes |
+| 0.8.1 | The CI actions on their Node 24 versions, kept current by Dependabot | No change in speed; no deprecation warnings | Yes |
+| 0.4.0 | Booting the simulator early, beside the build | Slower: the boot slowed the build and the tool installs as much as it saved (generating the project went from 0 to 76 seconds) | No |
+| 0.4.0 | The UI tests on two simulator clones on one runner (`-parallel-testing-enabled`) | Slower: 17 minutes instead of 7.5, each clone booting fresh on few cores. Faster on a Mac, so kept as `make test-ui PARALLEL=1` | Locally only |
+| 0.3.0 | Skipping the app's tests when only docs changed since the last passing commit (`scripts/ci-changes.sh`) | A docs-only pull request skips about 12 minutes | Yes |
+
+**The lesson of the two early boots:** GitHub's standard macOS runners have few cores, so
+anything run beside the build or the tests competes with them rather than overlapping. Don't
+try running things side by side on one runner again (an early boot, clones) without a bigger
+runner; spread the work across runners instead. And leave booting to `xcodebuild test`: the
+simulator being "booted" (`simctl bootstatus`) isn't the same as it being ready to launch an
+app, and taking the boot out of `xcodebuild`'s hands made it slower and flaky.
+
+## Still to try
+
+In this order, one at a time, each measured against the run before it (the roadmap's "Faster
+app tests in CI" items):
+
+1. **SwiftLint on Linux, then a third shard.** A third shard saves about 2 minutes per shard
+   (testing divided three ways, but build and boot paid again), and needs a macOS slot:
+   GitHub runs at most 5 macOS jobs at once for the account (Free and Pro plans), and a run
+   uses 4 (SwiftLint, the package tests, two shards). SwiftLint 0.65.1 ships a Linux build
+   (`swiftlint_linux_amd64.zip`); check it reports the same as on the Mac. The package tests use
+   SwiftData, so they stay on macOS. A fourth shard would go over the limit.
+2. **Caching the build between runs** (DerivedData, keyed on `project.yml`, the package's
+   sources and the Xcode version). At most about 1.5 minutes a shard, less the cache's download.
+3. **Fewer, longer UI tests**, one launch walking several screens, and launch arguments that
+   open a screen directly (Settings, an activity), saving about 7 seconds a launch. Keep them
+   stable and standing alone (AGENTS.md).
+
+## Decided against
+
+- **Building once and sharing it with the shards** (`build-for-testing` in one job, the
+  products as an artifact, `test-without-building` in the others): the build is only about
+  1.5 minutes, and uploading and downloading it would cost most of that, plus a job in series.
+- **A smoke suite on pull requests and the full suite only on merge**: changes would merge
+  without every test having run on them.
+- **`paths-ignore` for docs**: it skips the whole workflow, so a required check never reports
+  and the pull request waits forever. `scripts/ci-changes.sh` skips only the app's tests.
+- **Splitting by test method rather than class**: a typo could leave a test out of both shards.
+- **Larger (paid) runners**: more cores would make clones and an early boot worth trying
+  again, but they cost money; the repo uses the free standard runners.

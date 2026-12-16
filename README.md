@@ -201,7 +201,7 @@ Packages/TerminatorKit/ Everything that doesn't need UIKit or HealthKit, tested 
   Testing/              FakeTerminatorServer
 AppTests/, AppUITests/  App unit tests and UI tests
 Config/                 xcconfig files (team, bundle id, servers); Local.xcconfig is yours
-docs/                   Architecture, running on a phone, sample push payload
+docs/                   Architecture, testing, running on a phone, sample push payload
 project.yml             The Xcode project, for XcodeGen
 ```
 
@@ -213,6 +213,8 @@ project.yml             The Xcode project, for XcodeGen
   works (the cache, the outbox, deletes, refused changes).
 - [Running on a phone](docs/device-setup.md): signing, entitlements, push notifications and
   HealthKit.
+- [Testing](docs/testing.md): how the tests run, where their time goes, and every attempt to
+  make them faster, with what worked and what didn't.
 - [Roadmap](docs/roadmap.md): what's planned and what's done.
 - [`docs/samples/`](docs/samples): sample notifications as the server sends them, for
   `xcrun simctl push booted docs/samples/run-shoes.apns`.
