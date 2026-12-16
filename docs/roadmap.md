@@ -270,6 +270,13 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **A UI test's first launch sometimes times out on CI** ("Timed out while launching
+  application via Xcode", [Testing](testing.md), "Known flakes"): twice on 2026-12-16, never in
+  the 60 runs before. To find out: whether it follows building without the code index (take it
+  out for a few runs), or the runners (watch whether it stops); what the first launch is
+  waiting on (the simulator's logs in the result bundle). If it's the fresh simulator, a fix
+  that keeps the tests honest, such as launching the app once before the first test, not
+  retrying failed tests.
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)

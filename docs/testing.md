@@ -82,10 +82,21 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 | Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
 | --- | --- | --- | --- |
-| 0.8.3 | Settings; Login; Profile, Home, Activity, unit tests | expected about 3.7, 3.0, 3.4 | Login ran slower (178 seconds, from 126), leaving shard 2 at 3.9 and shard 3 at 2.4 |
+| 0.8.3 | Settings; Login; Profile, Home, Activity, unit tests | 3.9, about 2.2, 3.2 (shard 2's 4.8 held a 2.6-minute launch timeout, "Known flakes") | Login ran slower (178 seconds, from 126), leaving shard 2 at 3.9 and shard 3 at 2.4 |
 | 0.8.3 | Settings; Login, Profile; Home, Activity, unit tests | 3.7, 3.9, 2.4 | The first three-way split, from the two-shard run's class times |
 | 0.8.1 | Settings, Activity, Profile; the rest | 5.9, 5.1 | Shard 2 had 6.1 minutes against shard 1's 4.5 |
 | 0.8.1 | Settings, Activity; the rest | 4.5, 6.1 | The first split |
+
+## Known flakes
+
+- **"Timed out while launching application via Xcode"**, on the first UI test to launch the app
+  in a shard, on a fresh runner: the launch waits about 2.5 minutes, the test fails, and the
+  shard's other tests pass. Not in the 60 runs before 2026-12-16, then twice that day: on
+  `ci-early-boot` (with the boot waited for separately) and on `ci-third-shard` (a plain
+  `xcodebuild test`). Both runs built without the code index (`COMPILER_INDEX_STORE_ENABLE=NO`,
+  new that day), and GitHub's macOS runners were short that day (simulator boots of 2.4 to 6.2
+  minutes). Not solved yet: the roadmap's "Smaller follow-ups" has what to try. Don't retry
+  tests automatically to hide it (AGENTS.md: fix the cause).
 
 ## How to measure
 
@@ -114,7 +125,7 @@ Newest first. "Kept" means it's in place now.
 | 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), to free a macOS runner for the third shard: the pinned version's Linux build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | It worked: the same report as the Mac (six planted violations listed alike, exit 2 on both; on CI the same 97 files, no rule skipped), in 0.7 minutes against about 6 seconds on the Mac, off the critical path either way. Dropped as not worth its parts (a Docker image, two more pinned downloads, a Linux install path): one run's 5 macOS jobs fit GitHub's limit of 5 without it, and two runs at once queue either way (10 jobs or 8). Worth it only if macOS runners' queues become the bottleneck | No |
 | 0.8.3 | SwiftLint's static Linux build (`swiftlint-static`), which needs no Swift toolchain | Skips `statement_position` ("requires SourceKit and SourceKit access is prohibited"), so CI would pass code the Mac's `make lint` fails | No |
 | 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.1 to 1.4 minutes over two runs, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
-| 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`; and one shard's first UI test timed out launching the app (195 seconds), never seen before | No |
+| 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`. One shard's first UI test also timed out launching the app, but that happened later without these steps too (see "Known flakes"), so it isn't theirs | No |
 | 0.8.2 | Booting the simulator early, in the background before the tools and the build | Much slower. On the runner's few cores everything else crawled: Xcode took 5.3 minutes to open the project (normally seconds), single compile steps 1 to 2 minutes. Both shards ran past 17 minutes without finishing, against about 12 | No |
 | 0.8.1 | Splitting the app's tests across two runners (`make test-shard`) | The app's tests took 12 minutes instead of 17 to 19 | Yes |
 | 0.8.1 | Evening out the shards (`ProfileUITests` moved to shard 1) | Testing 5.9 and 5.1 minutes, instead of 4.5 and 6.1 | Yes |
@@ -131,7 +142,7 @@ anything run beside the build or the tests competes with them rather than overla
 try running things side by side on one runner again (an early boot, clones) without a bigger
 runner; spread the work across runners instead. And leave booting to `xcodebuild test`: the
 simulator being "booted" (`simctl bootstatus`) isn't the same as it being ready to launch an
-app, and taking the boot out of `xcodebuild`'s hands made it slower and flaky.
+app, and taking the boot out of `xcodebuild`'s hands made it slower.
 
 ## Still to try
 
