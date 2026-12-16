@@ -34,6 +34,9 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
   launches the app with `simctl` until a launch takes under 15 seconds (at most 6 launches), so
   the slow first launch on a fresh runner happens where nothing times out ("Known flakes"). CI
   builds unsigned and without Xcode's code index.
+- **A test that failed only because the simulator didn't launch the app runs once more**
+  (`scripts/retry-launch-failures.sh`), in a second `xcodebuild` of just those tests; any other
+  failure fails the shard with no retry ("Known flakes", and AGENTS.md's rule).
 - **"App build, unit and UI tests"** passes only when every shard passed (or all were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
