@@ -3,7 +3,6 @@ import XCTest
 /// The Profile tab: gear and injuries, each opening where it's changed.
 final class ProfileUITests: UITestCase {
     func testCheckingInOnAnInjuryShowsTheCheckIn() throws {
-        logIn()
         waitForHome()
         openTab("Profile")
         // The fake server's current injury, a sore calf.
@@ -22,7 +21,6 @@ final class ProfileUITests: UITestCase {
     }
 
     func testMakingShoesTheDefault() throws {
-        logIn()
         waitForHome()
         openTab("Profile")
         // Gear is a screen of its own, opened from Profile's Gear row.

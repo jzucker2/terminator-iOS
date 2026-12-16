@@ -13,10 +13,20 @@ export PATH := $(TOOLS)/swiftlint:$(TOOLS)/xcodegen/bin:$(PATH)
 # The UI tests run on one simulator, as CI runs them. PARALLEL=1 runs them on two clones at once,
 # a class at a time: faster on a Mac with cores to spare, slower on CI's runner.
 PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-worker-count 2)
-XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED)
+# CI runs the app's tests on two runners at once, as `make test-shard SHARD=1` and `SHARD=2`.
+# Shard 1 is these UI test classes; shard 2 is everything else (the unit tests and the other UI
+# classes), so a new class runs in shard 2 without being listed. Keep the two about even in time
+# (the result bundle's durations); a class listed here that doesn't exist fails the run.
+SHARD_1_CLASSES := SettingsUITests ActivityUITests
+SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%),$(SHARD_1_CLASSES:%=-skip-testing:TerminatorUITests/%))
+# CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
+# XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO.
+QUIET       ?= -quiet
+XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED) \
+	$(if $(RESULT),-resultBundlePath $(RESULT)) $(XCODEBUILD_FLAGS)
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit test-ui test check bump release-notes clean
+.PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit test-ui test-shard test check bump release-notes clean
 
 GITLEAKS_IMAGE ?= ghcr.io/gitleaks/gitleaks:v8.30.1
 # Colour off for gitleaks' git: colour codes in its diffs make it see no files and pass.
@@ -45,7 +55,7 @@ open: project ## Generate the project and open it in Xcode
 	open $(PROJECT)
 
 build: project ## Build the app for the simulator
-	$(XCODEBUILD) build -quiet
+	$(XCODEBUILD) build $(QUIET)
 
 lint: ## SwiftLint, warnings as errors (as CI runs it)
 	swiftlint lint --strict --quiet
@@ -60,14 +70,27 @@ test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 	swift test --package-path $(KIT)
 
 test-unit: project ## The app's unit tests on the simulator
-	$(XCODEBUILD) test -only-testing:TerminatorTests -quiet
+	$(XCODEBUILD) test -only-testing:TerminatorTests $(QUIET)
 
 test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
-	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) -quiet
+	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(QUIET)
+
+test-shard: project ## Half the app's tests, as one of CI's two runners runs them: make test-shard SHARD=1|2
+	@case "$(SHARD)" in 1|2) ;; *) echo "SHARD must be 1 or 2" >&2; exit 2;; esac
+	@for class in $(SHARD_1_CLASSES); do \
+		grep -q "class $$class: UITestCase" AppUITests/*.swift || { echo "SHARD_1_CLASSES lists $$class, which isn't a UI test class" >&2; exit 1; }; \
+	done
+	$(XCODEBUILD) test $(SHARD_ARGS) $(QUIET)
+	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
+	@if [ -n "$(RESULT)" ]; then \
+		count=$$(xcrun xcresulttool get test-results summary --path "$(RESULT)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
+		echo "Shard $(SHARD) ran $$count tests"; \
+		[ "$$count" -gt 0 ] || { echo "Shard $(SHARD) ran no tests" >&2; exit 1; }; \
+	fi
 
 test: project ## Every test: the package's, then the app's unit and UI tests
 	swift test --package-path $(KIT)
-	$(XCODEBUILD) test -quiet
+	$(XCODEBUILD) test $(QUIET)
 
 check: lint test ## Lint and every test: run before you push
 

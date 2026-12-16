@@ -44,6 +44,7 @@ Use the Makefile (`make help` lists everything).
 | Lint | `make lint` (SwiftLint `--strict`: warnings fail) |
 | Package tests (fast, macOS) | `make test-kit` |
 | App unit + UI tests (simulator) | `make test` (runs the package tests first) |
+| Half the app's tests, as one of CI's two runners runs them | `make test-shard SHARD=1` (or `2`) |
 | Lint and every test | `make check` |
 | Scan every commit for secrets (Docker) | `make secrets-check` |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
@@ -52,6 +53,24 @@ CI skips the app's build and tests on a pull request when everything since its l
 commit is Markdown or `docs/` (`scripts/ci-changes.sh`), since nothing builds or tests those.
 If a build or test ever reads such a file (a sample payload a test loads, say), stop the script
 counting it as docs in the same change, or CI will pass without testing it.
+
+**CI splits the app's tests in two.** They run on two runners at once, as `make test-shard
+SHARD=1` and `SHARD=2`, which are the same commands you can run on your Mac. Every test must
+run in one of the two, never in neither:
+
+- Shard 1 is the UI test classes in the Makefile's `SHARD_1_CLASSES`; shard 2 is everything
+  else, the unit tests included. So a new test class, or a new test in any class, runs in shard
+  2 without being listed anywhere. Never make shard 2 a list too.
+- Renaming or deleting a class listed in `SHARD_1_CLASSES` means changing the list in the same
+  change: `make test-shard` fails when it lists a class that doesn't exist, and each shard fails
+  if it ran no tests.
+- Split only by class (`-only-testing` and `-skip-testing` of a whole class), never by test
+  method, so a test can't be left out by a typo.
+- Keep the two about even in time. When one shard's job takes a few minutes longer than the
+  other, move a class between them, going by the durations in the result bundle (each shard's
+  test results are kept as an artifact when it fails, and the job's log has every test's time).
+- The job named "App build, unit and UI tests" passes only when both shards passed (or both
+  were skipped for a docs-only change), so it's the one to require on master.
 
 Before you finish a change, run `make lint` and the tests that cover it (`make test-kit` for
 package changes; `make test` for app changes), and make sure they pass. Judge "passed" from the

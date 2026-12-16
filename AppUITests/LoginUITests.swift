@@ -2,6 +2,8 @@ import XCTest
 
 /// Logging in and out: a password, a wrong one, a typed code, and a bug report from the login screen.
 final class LoginUITests: UITestCase {
+    override var launchesLoggedIn: Bool { false }
+
     func testLogInSeeActivitiesAndLogOut() throws {
         logIn()
         waitForHome()

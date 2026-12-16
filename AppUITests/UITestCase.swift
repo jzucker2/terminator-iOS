@@ -8,9 +8,13 @@ import XCTest
 class UITestCase: XCTestCase {
     let app = XCUIApplication()
 
+    /// Whether the app logs in at launch (`-ui-testing-logged-in`): typing the login is the
+    /// slowest part of a test, so only the tests of logging in (`LoginUITests`) type it.
+    var launchesLoggedIn: Bool { true }
+
     override func setUp() async throws {
         continueAfterFailure = false
-        app.launchArguments = ["-ui-testing"]
+        app.launchArguments = ["-ui-testing"] + (launchesLoggedIn ? ["-ui-testing-logged-in"] : [])
         app.launch()
     }
 
@@ -56,16 +60,22 @@ class UITestCase: XCTestCase {
 
     /// Scrolls a form until the element is on screen: forms load rows as they appear.
     func scrollTo(_ element: XCUIElement) {
-        for _ in 0..<8 where !element.isHittable {
+        for _ in 0..<8 where !isOnScreen(element) {
             app.swipeUp()
         }
     }
 
     /// Scrolls back up until the element is on screen, after checking something lower down.
     func scrollBackTo(_ element: XCUIElement) {
-        for _ in 0..<8 where !element.isHittable {
+        for _ in 0..<8 where !isOnScreen(element) {
             app.swipeDown()
         }
+    }
+
+    /// Whether the element is there and can be tapped. `exists` is one look; `isHittable` on a row
+    /// the form hasn't made yet retries for a couple of seconds before it says no.
+    private func isOnScreen(_ element: XCUIElement) -> Bool {
+        element.exists && element.isHittable
     }
 
     /// Waits for the bug report's facts, then checks the preview shows them, before anything is

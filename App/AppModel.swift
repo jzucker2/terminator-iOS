@@ -20,6 +20,8 @@ struct AppConfiguration {
     var usesPush: Bool
 
     static let uiTestingArgument = "-ui-testing"
+    /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
+    static let uiTestingLoggedInArgument = "-ui-testing-logged-in"
 
     static func current(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppConfiguration {
         if arguments.contains(uiTestingArgument) {

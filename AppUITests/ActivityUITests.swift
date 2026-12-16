@@ -3,7 +3,6 @@ import XCTest
 /// Changing what the lists show: editing an activity, deleting a measurement.
 final class ActivityUITests: UITestCase {
     func testEditAnActivity() throws {
-        logIn()
         waitForHome()
         openTab("Activities")
         let run = app.staticTexts["Morning Run"]
@@ -31,7 +30,6 @@ final class ActivityUITests: UITestCase {
     }
 
     func testDeleteAMeasurement() throws {
-        logIn()
         waitForHome()
         openTab("Health")
         let weight = app.staticTexts["74.8 kg"]
