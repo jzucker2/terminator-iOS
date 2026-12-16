@@ -28,7 +28,10 @@ SHARD_ARGS = $(strip \
 # XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO' (no index: nothing reads it).
 QUIET       ?= -quiet
 XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED) \
-	$(if $(RESULT),-resultBundlePath $(RESULT)) $(XCODEBUILD_FLAGS)
+	$(XCODEBUILD_FLAGS)
+# Only the command that tests writes the result bundle (a second one at the same path fails).
+RESULT_ARG  = $(if $(RESULT),-resultBundlePath $(RESULT))
+APP_PRODUCT = $(DERIVED)/Build/Products/Debug-iphonesimulator/Terminator.app
 
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit test-ui test-shard test check bump release-notes clean
@@ -75,10 +78,10 @@ test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 	swift test --package-path $(KIT)
 
 test-unit: project ## The app's unit tests on the simulator
-	$(XCODEBUILD) test -only-testing:TerminatorTests $(QUIET)
+	$(XCODEBUILD) test -only-testing:TerminatorTests $(RESULT_ARG) $(QUIET)
 
 test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
-	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(QUIET)
+	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(RESULT_ARG) $(QUIET)
 
 test-shard: project ## A third of the app's tests, as one of CI's three runners runs them: make test-shard SHARD=1|2|3
 	@case "$(SHARD)" in 1|2|3) ;; *) echo "SHARD must be 1, 2 or 3" >&2; exit 2;; esac
@@ -87,7 +90,11 @@ test-shard: project ## A third of the app's tests, as one of CI's three runners 
 	done
 	@dupes=$$(printf '%s\n' $(SHARD_LISTED) | sort | uniq -d); \
 		[ -z "$$dupes" ] || { echo "Listed in both SHARD_1_CLASSES and SHARD_2_CLASSES: $$dupes" >&2; exit 1; }
-	$(XCODEBUILD) test $(SHARD_ARGS) $(QUIET)
+	@# Built, then the simulator warmed up by launching the app until a launch is quick, then
+	@# tested: on a fresh CI runner the first launch can outlast XCTest's launch timeout.
+	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
+	scripts/warm-up-simulator.sh '$(DESTINATION)' $(APP_PRODUCT)
+	$(XCODEBUILD) test-without-building $(SHARD_ARGS) $(RESULT_ARG) $(QUIET)
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
 	@if [ -n "$(RESULT)" ]; then \
 		count=$$(xcrun xcresulttool get test-results summary --path "$(RESULT)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
@@ -97,7 +104,7 @@ test-shard: project ## A third of the app's tests, as one of CI's three runners 
 
 test: project ## Every test: the package's, then the app's unit and UI tests
 	swift test --package-path $(KIT)
-	$(XCODEBUILD) test $(QUIET)
+	$(XCODEBUILD) test $(RESULT_ARG) $(QUIET)
 
 check: lint test ## Lint and every test: run before you push
 

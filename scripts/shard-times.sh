@@ -34,8 +34,11 @@ started = first(r"Test Suite '(All tests|Selected tests)' started")
 ended = first(r"\*\* TEST (EXECUTE )?(SUCCEEDED|FAILED)")
 minutes = lambda a, b: f"{(b - a).total_seconds() / 60:.1f}" if a and b else "?"
 ran = next((l[29:].strip() for l in lines if re.search(r"Shard \d ran", l)), "")
-print(f"   build {minutes(make, built)} | boot and install {minutes(built, started)} | "
+print(f"   build {minutes(make, built)} | warm-up, boot and install {minutes(built, started)} | "
       f"testing {minutes(started, ended)} min   {ran}")
+for l in lines:
+    if "warm-up: " in l and "scripts/" not in l:
+        print("   " + l[l.index("warm-up: "):])
 classes = collections.defaultdict(float)
 for m in re.finditer(r"Test Case '-\[TerminatorUITests\.(\w+) \w+\]' (?:passed|failed) \(([\d.]+) seconds\)", text):
     classes[m.group(1)] += float(m.group(2))

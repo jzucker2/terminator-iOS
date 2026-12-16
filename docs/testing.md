@@ -29,8 +29,11 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
   so a new test can't be left out. A shard fails if it ran no tests, and `make test-shard`
   fails if a class is listed twice or a list names a
   class that doesn't exist.
-- **A shard is one `xcodebuild test`**: it builds, boots the simulator and tests, in that
-  order. CI builds unsigned and without Xcode's code index.
+- **A shard builds, warms up the simulator, then tests** (`build-for-testing`,
+  `scripts/warm-up-simulator.sh`, `test-without-building`). The warm-up boots the simulator and
+  launches the app with `simctl` until a launch takes under 15 seconds (at most 6 launches), so
+  the slow first launch on a fresh runner happens where nothing times out ("Known flakes"). CI
+  builds unsigned and without Xcode's code index.
 - **"App build, unit and UI tests"** passes only when every shard passed (or all were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
@@ -95,8 +98,20 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   `ci-early-boot` (with the boot waited for separately) and on `ci-third-shard` (a plain
   `xcodebuild test`). Both runs built without the code index (`COMPILER_INDEX_STORE_ENABLE=NO`,
   new that day), and GitHub's macOS runners were short that day (simulator boots of 2.4 to 6.2
-  minutes). Not solved yet: the roadmap's "Smaller follow-ups" has what to try. Don't retry
-  tests automatically to hide it (AGENTS.md: fix the cause).
+  minutes). Don't retry tests automatically to hide it (AGENTS.md: fix the cause).
+- **What the failed shard's result bundle showed** (its diagnostics, spindump and the
+  simulator's log): the runner is a virtual Mac with 3 CPUs and 7 GB. On the freshly booted
+  simulator, iOS's own services were still at their first-boot work (`fitnesscoachingd` on a
+  full CPU, the push service `apsd` logging up to 2,000 lines a second), with the runner at
+  about 97% of its CPU. Xcode took 80 seconds to start the app; the app ran for 10 seconds and
+  then waited, silent, for XCTest's handshake, which didn't come before the launch timeout
+  (fixed by XCTest, not settable by a test). Relaunched a minute later, it answered in 8
+  seconds. So whichever test launches the app first on a fresh runner is exposed, which is why
+  it was a different test each time.
+- **The fix (0.8.3):** `scripts/warm-up-simulator.sh` launches the app before the tests, until
+  a launch is quick. Being judged over the next runs: the "warm-up:" lines in each shard's log
+  say how long it took to settle. Locally it settles in under a minute from a shut-down
+  simulator (launches of 15 and 7 seconds).
 
 ## How to measure
 
@@ -121,6 +136,7 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
+| 0.8.3 | Warming up the simulator before the tests (`scripts/warm-up-simulator.sh`: launch the app until a launch is quick), against the first-launch timeout ("Known flakes") | Being measured: whether the timeout stops, how long the warm-up takes, and whether the shards get slower (the time moves out of the first test rather than being added, if it works) | Pending |
 | 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
 | 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), to free a macOS runner for the third shard: the pinned version's Linux build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | It worked: the same report as the Mac (six planted violations listed alike, exit 2 on both; on CI the same 97 files, no rule skipped), in 0.7 minutes against about 6 seconds on the Mac, off the critical path either way. Dropped as not worth its parts (a Docker image, two more pinned downloads, a Linux install path): one run's 5 macOS jobs fit GitHub's limit of 5 without it, and two runs at once queue either way (10 jobs or 8). Worth it only if macOS runners' queues become the bottleneck | No |
 | 0.8.3 | SwiftLint's static Linux build (`swiftlint-static`), which needs no Swift toolchain | Skips `statement_position` ("requires SourceKit and SourceKit access is prohibited"), so CI would pass code the Mac's `make lint` fails | No |
