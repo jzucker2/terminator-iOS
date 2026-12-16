@@ -146,31 +146,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   offline shouldn't jump back in "needs doing"). Needs a `/home` route in
   `FakeTerminatorServer` with its `422` for an unknown time zone. Then Home can show the
   rotation and when Strava was last heard from ("Say what's missing today").
-- [ ] **Schema versions that can't go wrong** (major). Seen testing 0.8.0: a phone that ran an
-  early 0.7.0 build has a store that no version in `TerminatorMigrationPlan` matches, because
-  stored fields were added to `SchemaV5` after that build had saved with it. With a migration
-  plan, Core Data must match the store to a known version before it migrates (it won't infer
-  from an unknown one), so it fails with "Cannot use staged migration with an unknown model
-  version". The app then falls back to a cache in memory, silently: nothing is kept between
-  launches, queued changes included, and it happens again on every launch, since nothing moves
-  the file. Only deleting and reinstalling the app clears it. To decide:
-  - **A rule** (AGENTS.md): once a schema version has been on any phone, a test build included,
-    a stored change always gets a new version, never an edit to that one. And a check that
-    enforces it (for example a test comparing each frozen version's entity hashes to a recorded
-    copy, so editing one fails).
-  - **What the app does with a store it can't open**: move it aside and start a new one on disk
-    (the cache refills from the server; what was queued in it is lost, but it couldn't be read
-    anyway), or keep it and tell the user. Either way, say so in the app and in bug reports
-    rather than running from memory without a word.
-  - **Until then** (0.8.0): an alert at launch says the saved data couldn't be opened, that
-    nothing will be kept, and to delete and reinstall the app (`TerminatorStore.makeAppContainer`).
-    Only for a store that matches no version (read from its file's metadata, since SwiftData
-    throws the same error for every failure).
-  - **A store that's only locked**: a launch in the background before the phone's first unlock
-    can't open it either. There's no alert then, but that process keeps running from memory
-    after the unlock, so changes made in it are lost. Open the store again once protected data
-    is available (`UIApplication.protectedDataDidBecomeAvailableNotification`), or don't start
-    a sync until then.
 - [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
   are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
   server reported as offline without ending the login
@@ -184,8 +159,9 @@ where it fails, how, since when, and what it covered. None at the moment.
   - **Resuming offline**: back to the foreground with no network, the refresh (`scenePhase`
     `.active`) fails quietly, nothing is undone, and the network coming back syncs
     (`NetworkMonitor`).
-  - **A cache that can't be opened**: see "Schema versions that can't go wrong" above; a
-    two-launch test would catch the fallback.
+  - **A cache that can't be opened**: handled since 0.9.0 (start over, or wait for the
+    unlock); a UI test of two launches, the first leaving a store no version matches, would
+    check the alert and Start Over through the screens.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
 - [ ] **Incremental pulls** once the server can list what changed since a time (and what was
@@ -316,6 +292,15 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Saved data that can't be opened is handled, and can't be caused again** (0.9.0). Seen
+  testing 0.8.0: a phone that ran an early 0.7.0 build had a store no schema version matched
+  (`SchemaV5` had been edited after that build saved with it), so the app ran from memory,
+  keeping nothing, on every launch, and only reinstalling fixed it. Now its alert offers **Start
+  Over**: the store is set aside (one copy, never sent) and a new one on disk refills from the
+  server; what was queued in the old one is lost, as nothing could read it. A launch before the
+  phone's first unlock, when the store is locked, waits for the unlock instead of running from
+  memory and losing what it did. A schema version never changes once on a phone (AGENTS.md),
+  and `SchemaFreezeTests` fails if one does. Bug reports say what state the saved data is in.
 - [x] **The monthly check says when CI has caught up** (0.8.6): once CI's runner has the
   project's Xcode, an issue still saying it's behind (like #18) is flagged to close, in the
   change that moves CI to it. A failed lookup of that issue reads as "couldn't check", not as
@@ -360,8 +345,7 @@ logs directly from the Collector.
   sample's button.
 - [x] **Says when its saved data can't be opened** (0.8.0): rather than running from memory
   without a word, the app shows an alert at launch saying nothing will be kept and to delete
-  and reinstall it. Handling such a store properly is the planned "Schema versions that can't go
-  wrong".
+  and reinstall it. Since 0.9.0 it offers to start over instead.
 - [x] **A switch for each kind of notification** (0.8.0): Settings › Notifications turns a
   run's shoes, a run's name, a workout's preset and a yoga session's name on or off on their own,
   each saying when one was last sent (the server's 0.51.0,

@@ -186,22 +186,63 @@ public enum TerminatorStore {
         return try ModelContainer(for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration])
     }
 
+    /// Why the store on disk couldn't be opened.
+    public enum StoreProblem: Sendable, Equatable {
+        /// It was saved with a shape no schema version here has, so no launch of this app will
+        /// open it: the app offers to start over (``startOver(at:)``).
+        case matchesNoVersion
+        /// Its file couldn't be read, as before the phone's first unlock after a restart, when
+        /// it's still locked: a later try can open it.
+        case unreadable
+    }
+
+    /// Where the app's store is kept.
+    public static var storeURL: URL {
+        ModelConfiguration("Terminator", schema: Schema(versionedSchema: CurrentSchema.self)).url
+    }
+
     /// The app's container. If the store on disk can't be opened the container is in memory
-    /// (nothing kept this launch) and the file is left as it is. `matchesNoVersion` says the
-    /// store is one no schema version here matches, so no launch of this app will open it and
-    /// the app says to reinstall (the roadmap's "Schema versions that can't go wrong"). Any
-    /// other failure, such as a launch in the background before the phone's first unlock, when
-    /// the file is still locked, isn't: a later launch opens it. `url` is for tests.
-    public static func makeAppContainer(inMemory: Bool, at url: URL? = nil) -> (container: ModelContainer, matchesNoVersion: Bool) {
+    /// (nothing kept this launch), the file is left as it is, and `problem` says why. `url` is
+    /// for tests.
+    public static func makeAppContainer(inMemory: Bool, at url: URL? = nil) -> (container: ModelContainer, problem: StoreProblem?) {
         do {
-            return (try url.map { try makeContainer(url: $0) } ?? makeContainer(inMemory: inMemory), false)
+            return (try url.map { try makeContainer(url: $0) } ?? makeContainer(inMemory: inMemory), nil)
         } catch {
             // SwiftData throws the same error whatever went wrong, so the file itself is asked.
-            let file = url ?? (inMemory ? nil : ModelConfiguration("Terminator", schema: Schema(versionedSchema: CurrentSchema.self)).url)
+            let file = url ?? (inMemory ? nil : storeURL)
+            let problem: StoreProblem = file.map(storeMatchesNoVersion) == true ? .matchesNoVersion : .unreadable
             // The cache can be rebuilt from the server: start empty rather than not at all.
             // swiftlint:disable:next force_try
-            return (try! makeContainer(inMemory: true), file.map(storeMatchesNoVersion) ?? false)
+            return (try! makeContainer(inMemory: true), problem)
         }
+    }
+
+    /// Moves the store at `url` (the app's, by default) aside, replacing any copy set aside
+    /// before, and opens a new, empty one in its place, which the next pull fills from the
+    /// server. For a store that matches no schema version: what was queued in it is lost, but
+    /// no version of the app could read it. The copy is kept for a developer to look at, never
+    /// sent anywhere (it holds health data).
+    public static func startOver(at url: URL? = nil) throws -> ModelContainer {
+        let store = url ?? storeURL
+        let aside = setAsideURL(for: store)
+        let files = FileManager.default
+        // SQLite keeps a store in up to three files.
+        for suffix in ["", "-wal", "-shm"] {
+            let from = URL(filePath: store.path(percentEncoded: false) + suffix)
+            let to = URL(filePath: aside.path(percentEncoded: false) + suffix)
+            try? files.removeItem(at: to)
+            if files.fileExists(atPath: from.path(percentEncoded: false)) {
+                try files.moveItem(at: from, to: to)
+            }
+        }
+        return try makeContainer(url: store)
+    }
+
+    /// Where ``startOver(at:)`` puts the store it moves aside: beside it, as
+    /// `Terminator.unreadable.store`.
+    public static func setAsideURL(for store: URL? = nil) -> URL {
+        let store = store ?? storeURL
+        return store.deletingPathExtension().appendingPathExtension("unreadable").appendingPathExtension(store.pathExtension)
     }
 
     /// Whether the store at `url` was saved with a shape none of the schema versions has. False

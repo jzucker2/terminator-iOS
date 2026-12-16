@@ -83,14 +83,34 @@ shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and che
 nothing. `SyncTests` and `ProfileSyncTests` migrate stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
-(`TerminatorStore.makeAppContainer`): nothing is kept that launch, and the file is left as it
-is. SwiftData throws the same error whatever went wrong, so the app reads the file's metadata
-to tell the two cases apart. A store none of the schema versions matches (saved by a build
-whose models changed without a new version) can never be opened by this app, so an alert says
-to delete and reinstall it. A file that can't be read at all, such as a locked one when the
-app launches in the background before the phone's first unlock, gets no alert, because a
-relaunch opens it. Handling either better is on the roadmap ("Schema versions that can't go
-wrong").
+(`TerminatorStore.makeAppContainer`), and the file as it is, until one of the cases below
+replaces it. SwiftData throws the same error whatever went wrong, so the app reads the file's
+metadata to tell them apart (`TerminatorStore.StoreProblem`):
+
+- **It matches no schema version** (saved by a build whose models changed without a new
+  version): no launch of this app can open it. An alert says so and offers **Start Over**
+  (`AppModel.startOverWithNewSavedData`, `TerminatorStore.startOver`): the store's files are
+  moved aside as `Terminator.unreadable.store` (one copy, replacing any earlier one, kept for a
+  developer and never put in a bug report, since it holds health data), a new store is made in
+  their place, the sync engine is made again on it, and a sync refills it. What was queued in
+  the old store is lost, but nothing could read it. Until the user taps it, nothing is kept
+  between launches, and the alert comes back at each launch.
+- **Its file can't be read while the phone's protected data isn't available**: a launch in
+  the background before the first unlock after a restart, when the file is still locked.
+  `AppModel.start()` waits for the unlock (`ProtectedData`, iOS's
+  `protectedDataDidBecomeAvailableNotification`) before it makes the engine, then opens the
+  store, so nothing runs from memory meanwhile and nothing done then is lost. What awaits
+  `start()` (a notification's action, a background refresh) waits too.
+- **It can't be read with the phone unlocked** (a damaged file): the app runs from memory that
+  launch, without an alert, as a later launch may open it.
+
+Views read the model's current container (`AppRoot` in `TerminatorApp.swift`), and are made
+again when it's replaced. Bug reports say which case applies ("Saved data") and whether a copy
+is set aside.
+
+A schema version never changes once any phone may have saved with it: that's how a store comes
+to match no version. `SchemaFreezeTests` holds each version's shape as Core Data hashes it, and
+fails when one changes (AGENTS.md, "SwiftData schema").
 
 Home works only from the cache (`HomeSummary`): today's steps, this week's activities and
 their totals per sport, the changes waiting or refused, and when the last sync and Health

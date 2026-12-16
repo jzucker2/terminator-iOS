@@ -10,39 +10,6 @@ enum AppTab: Hashable {
     case home, activities, health, profile
 }
 
-/// What the app runs against: the real server, keychain and HealthKit, or (for UI tests and
-/// previews) the fake server and an in-memory store.
-struct AppConfiguration {
-    var transport: any HTTPTransport
-    var credentials: any CredentialStore
-    var inMemoryStore: Bool
-    var usesHealthKit: Bool
-    var usesPush: Bool
-
-    static let uiTestingArgument = "-ui-testing"
-    /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
-    static let uiTestingLoggedInArgument = "-ui-testing-logged-in"
-
-    static func current(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppConfiguration {
-        if arguments.contains(uiTestingArgument) {
-            return .fake()
-        }
-        return AppConfiguration(
-            transport: URLSessionTransport(), credentials: KeychainCredentialStore(), inMemoryStore: false,
-            usesHealthKit: HealthSyncService.isAvailable, usesPush: true
-        )
-    }
-
-    static func fake(
-        server: FakeTerminatorServer = FakeTerminatorServer(), credentials: Credentials? = nil
-    ) -> AppConfiguration {
-        AppConfiguration(
-            transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
-            usesHealthKit: false, usesPush: false
-        )
-    }
-}
-
 /// The app's state and the actions the views call. Lives on the main actor; the work behind
 /// each action (network, cache writes) runs on ``SyncEngine``, ``SyncStore`` and ``APIClient``,
 /// off the main thread.
@@ -78,9 +45,18 @@ final class AppModel {
     /// a page pushed there).
     var profileStackID = UUID()
 
-    let container: ModelContainer
-    /// The saved data couldn't be opened, so nothing is kept between launches: the app says so.
+    /// The cache. Replaced when the saved data starts over, or opens once the phone is unlocked.
+    private(set) var container: ModelContainer
+    /// Why the saved data couldn't be opened, if it couldn't: the app then runs from memory.
+    private(set) var storeProblem: TerminatorStore.StoreProblem?
+    /// The saved data matches no version, so nothing is kept between launches: the app says so
+    /// and offers to start over (shown while true).
     var storeCouldNotOpen: Bool
+    /// The saved data is locked until the phone's first unlock: ``start()`` waits for it.
+    private(set) var waitsForUnlock: Bool
+    /// Where the store is kept, when a test gives it; nil for the app's own place.
+    let storeURL: URL?
+    private let protectedData: ProtectedData
     let api: APIClient
     let network = NetworkMonitor()
     let health: HealthSyncService?
@@ -96,12 +72,18 @@ final class AppModel {
     @ObservationIgnored private var startTask: Task<Void, Never>?
 
     init(configuration: AppConfiguration = .current()) {
-        let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore)
-        (container, storeCouldNotOpen) = opened
-        if opened.matchesNoVersion { Log.app.error("The saved data matches no schema version: running from memory") }
+        storeURL = configuration.storeURL
+        protectedData = configuration.protectedData
+        let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore, at: configuration.storeURL)
+        container = opened.container
+        storeProblem = opened.problem
+        storeCouldNotOpen = opened.problem == .matchesNoVersion
+        let locked = opened.problem == .unreadable && !configuration.protectedData.isAvailable()
+        waitsForUnlock = locked
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
         health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
         usesPush = configuration.usesPush
+        Self.logStore(opened.problem, waitingForUnlock: locked)
     }
 
     /// Whether to show the app as offline: no network, or the server didn't answer last time.
@@ -124,6 +106,17 @@ final class AppModel {
     }
 
     private func performStart() async {
+        if waitsForUnlock {
+            // Nothing runs from memory meanwhile, so nothing done in it is lost.
+            await protectedData.becameAvailable()
+            let opened = TerminatorStore.makeAppContainer(inMemory: false, at: storeURL)
+            container = opened.container
+            storeProblem = opened.problem
+            storeCouldNotOpen = opened.problem == .matchesNoVersion
+            waitsForUnlock = false
+            Log.app.notice("The phone was unlocked: opening the saved data")
+            Self.logStore(opened.problem, waitingForUnlock: false)
+        }
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store)
         network.start { [weak self] in
@@ -281,6 +274,37 @@ final class AppModel {
         await refresh()
     }
 
+    /// Moves saved data that matches no version aside and starts a new copy on disk, which
+    /// refills from the server. What was queued in the old one can't be read, so it's lost.
+    func startOverWithNewSavedData() async {
+        guard storeProblem == .matchesNoVersion else { return }
+        await engine?.cancelSyncs()
+        do {
+            container = try TerminatorStore.startOver(at: storeURL)
+        } catch {
+            // The alert comes back at the next launch, and the log says why.
+            Log.app.error("Couldn't start over with new saved data: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        storeProblem = nil
+        storeCouldNotOpen = false
+        selectedActivityID = nil
+        if engine != nil {
+            engine = SyncEngine(api: api, store: await SyncStore.make(container: container))
+        }
+        Log.app.notice("Started over with new saved data; the unreadable copy is set aside")
+        await refresh()
+    }
+
+    private static func logStore(_ problem: TerminatorStore.StoreProblem?, waitingForUnlock: Bool) {
+        switch problem {
+        case .matchesNoVersion: Log.app.error("The saved data matches no schema version: running from memory")
+        case .unreadable where waitingForUnlock: Log.app.notice("The saved data is locked until the phone is unlocked: waiting")
+        case .unreadable: Log.app.error("The saved data couldn't be opened: running from memory")
+        case nil: break
+        }
+    }
+
     private func endSession(message: String?) async {
         guard phase != .loggedOut else { return }
         // Stop any sync first: a pull under way would write the old account's data back.
@@ -406,41 +430,6 @@ final class AppModel {
         try? await engine?.store.dismissIssues()
     }
 
-    // MARK: Server settings (need the network)
-
-    func updatePreferences(_ update: PreferencesUpdate) async throws {
-        let user = try await api.send(API.updatePreferences(update))
-        try await engine?.store.applyProfile(user)
-    }
-
-    /// Each kind's switch and when one was last sent, read live (not cached). Nil from a server
-    /// older than 0.51.0.
-    func notificationKinds() async throws -> [NotificationKindSetting]? {
-        try await api.send(API.me()).notificationKinds
-    }
-
-    /// One kind of notification on or off; what the server says they all are now.
-    func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting]? {
-        // Not written to the cache: the kinds aren't cached, and an answer arriving after a change
-        // to the master switches would put those back.
-        try await api.send(API.updatePreferences(.notifications(kind, on: on))).notificationKinds
-    }
-
-    /// Turns notifications for new activities on (asking iOS first) or off.
-    func setNotifications(enabled: Bool) async throws {
-        if enabled, usesPush {
-            guard try await PushRegistrar.requestAuthorization() else {
-                throw APIError.transport("Notifications are off for this app in iOS Settings.")
-            }
-        }
-        try await updatePreferences(PreferencesUpdate(notifyNewActivities: enabled))
-    }
-
-    /// A test notification, or a sample of the newest run's, workout's or yoga session's.
-    func sendTestPush(sample: SampleKind? = nil) async throws -> JobAccepted {
-        try await api.send(API.testPush(sample: sample))
-    }
-
     // MARK: Push
 
     func didReceivePushToken(_ token: Data) async {
@@ -487,14 +476,4 @@ final class AppModel {
         // queued, and a refused change shows in Settings on the next launch.
         _ = await engine?.sync(pull: false)
     }
-}
-
-/// What the last Health upload did, for Settings.
-struct HealthUploadSummary: Equatable {
-    var finishedAt = Date.now
-    var samples = 0
-    var deleted = 0
-    var days = 0
-    var refused = 0
-    var error: String?
 }

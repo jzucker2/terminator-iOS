@@ -12,9 +12,7 @@ struct TerminatorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(appDelegate.model)
-                .modelContainer(appDelegate.model.container)
+            AppRoot(model: appDelegate.model)
                 .onOpenURL { url in
                     Task { await appDelegate.model.open(url) }
                 }
@@ -61,5 +59,19 @@ struct TerminatorApp: App {
             Log.app.error("Couldn't schedule a background refresh: \(error.localizedDescription, privacy: .public)")
         }
         #endif
+    }
+}
+
+/// The app's views on the model's cache. The cache is replaced when the saved data starts over
+/// or opens after the phone's first unlock, and the views are made again on the new one, so no
+/// query keeps reading the old.
+private struct AppRoot: View {
+    let model: AppModel
+
+    var body: some View {
+        RootView()
+            .environment(model)
+            .modelContainer(model.container)
+            .id(ObjectIdentifier(model.container))
     }
 }

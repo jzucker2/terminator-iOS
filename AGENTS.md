@@ -230,6 +230,19 @@ previous one, and a migration stage in `TerminatorMigrationPlan`, with a test mi
 of the old shape on disk: the cache can be rebuilt from the server, but queued changes can't. Store enums as raw strings (`syncStateRaw`), since
 predicates can't compare enums.
 
+- **A version never changes once it has been on any phone**, a test build or a branch
+  installed for testing included: a store saved with its old shape would then match no
+  version, and the app couldn't open it (0.7.0 did this once, editing `SchemaV5` after a build
+  had saved with it). A change to a stored property, even on a version not released yet, gets a
+  new version once any phone may have run the old one. When unsure, add a version: it costs a
+  lightweight stage.
+- `SchemaFreezeTests` holds each version's shape as Core Data hashes it, and fails when one
+  changes. Adding a version means recording its hashes there (the test prints them). Never
+  edit a recorded version's hashes to make it pass: that's the change the rule forbids.
+- What the app does with a store it can't open is in `docs/architecture.md` ("The cache"):
+  starting over and waiting for the phone's unlock were the user's decisions; ask before
+  changing them, or designing any other recovery.
+
 **Tests.** Swift Testing (`@Test`, `#expect`) for unit tests, XCTest for UI tests. Use
 `FakeTerminatorServer` and `TerminatorStore.makeContainer(inMemory: true)`, never a real
 server. Suites that make SwiftData stores go in an `extension StoreSuites`, which runs them one at a
