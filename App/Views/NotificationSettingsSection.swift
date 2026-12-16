@@ -16,6 +16,8 @@ struct NotificationSettingsSection: View {
     @State private var permission: PushPermission?
     /// Each kind's switch, read from the server (nil: not yet, offline, or a server before 0.51.0).
     @State private var kinds: [NotificationKindSetting]?
+    /// Goes up with each switch changed, so a read that started before one is dropped.
+    @State private var kindChanges = 0
 
     private var profile: CachedProfile? { profiles.first }
 
@@ -45,11 +47,20 @@ struct NotificationSettingsSection: View {
         .task { await readPermission() }
         // Read here, on the section, which is always drawn: on the switches' own list, empty until
         // read, it would never run.
-        .task { kinds = try? await model.notificationKinds() }
+        .task { await readKinds() }
         // Back from iOS Settings, where it may have been turned on or off.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await readPermission() } }
         }
+    }
+
+    /// Each kind's switches from the server. What's shown stays when the read fails or is
+    /// cancelled (leaving Settings), and when a switch changed while it was on its way: its answer
+    /// is older than that change.
+    private func readKinds() async {
+        let changesBefore = kindChanges
+        guard let read = try? await model.notificationKinds(), !Task.isCancelled, kindChanges == changesBefore else { return }
+        kinds = read
     }
 
     @ViewBuilder private var switches: some View {
@@ -75,7 +86,9 @@ struct NotificationSettingsSection: View {
             }
         ))
         .disabled(profile?.notifyNewActivities != true)
-        NotificationKindSwitches(enabled: profile?.notifyNewActivities == true, kinds: $kinds, message: $message)
+        NotificationKindSwitches(
+            enabled: profile?.notifyNewActivities == true, kinds: $kinds, changes: $kindChanges, message: $message
+        )
         Button("Send a test notification") { send(nil) }
         // A real activity's notifications, every button offered, to try them without a new one.
         Menu("Send a sample") {
@@ -148,6 +161,7 @@ private struct NotificationKindSwitches: View {
     @Environment(AppModel.self) private var model
     let enabled: Bool
     @Binding var kinds: [NotificationKindSetting]?
+    @Binding var changes: Int
     @Binding var message: String?
     /// A change is on its way: the switches wait for it, so answers can't arrive out of order.
     @State private var saving = false
@@ -170,6 +184,7 @@ private struct NotificationKindSwitches: View {
     private func set(_ kind: NotificationKind, on: Bool) {
         guard !saving else { return }
         saving = true
+        changes += 1  // a read already on its way is older than this
         let before = kinds
         if let index = kinds?.firstIndex(where: { $0.kind == kind }) { kinds?[index].isOn = on }  // at once
         Task {
