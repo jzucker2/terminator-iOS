@@ -27,6 +27,16 @@ struct RootView: View {
         } message: {
             Text(model.notice ?? "")
         }
+        .alert("Saved data can't be opened", isPresented: Binding(
+            get: { model.storeCouldNotOpen }, set: { if !$0 { model.storeCouldNotOpen = false } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(
+                "Terminator couldn't open its saved data, so nothing will be kept after you close it. "
+                    + "Delete and reinstall the app to fix this. Your activities come back from the server."
+            )
+        }
     }
 }
 

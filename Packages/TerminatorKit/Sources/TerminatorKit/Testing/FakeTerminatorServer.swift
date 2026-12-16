@@ -47,7 +47,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.41.0"
+        public var serverVersion = "0.51.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -165,8 +165,10 @@ public final class FakeTerminatorServer: HTTPTransport {
 
         let parts = route.split(separator: "/").map(String.init)
         let last = parts.last ?? ""
-        let dryRun = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .contains { $0.name == "dry_run" && $0.value == "true" } ?? false
+        // Only from 0.51.0: an older server ignores the query and makes the change.
+        let dryRun = SampleTry.serverDoesDryRuns(state.serverVersion)
+            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .contains { $0.name == "dry_run" && $0.value == "true" } == true
         switch (method, route) {
         case ("POST", "auth/logout-all"):
             state.validAccessToken = nil

@@ -77,6 +77,8 @@ final class AppModel {
     var profileStackID = UUID()
 
     let container: ModelContainer
+    /// The saved data couldn't be opened, so nothing is kept between launches: the app says so.
+    var storeCouldNotOpen: Bool
     let api: APIClient
     let network = NetworkMonitor()
     let health: HealthSyncService?
@@ -92,13 +94,9 @@ final class AppModel {
     @ObservationIgnored private var startTask: Task<Void, Never>?
 
     init(configuration: AppConfiguration = .current()) {
-        do {
-            container = try TerminatorStore.makeContainer(inMemory: configuration.inMemoryStore)
-        } catch {
-            // The cache can be rebuilt from the server: start empty rather than not at all.
-            // swiftlint:disable:next force_try
-            container = try! TerminatorStore.makeContainer(inMemory: true)
-        }
+        let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore)
+        (container, storeCouldNotOpen) = opened
+        if opened.couldNotOpen { Log.app.error("The saved data couldn't be opened: running from memory") }
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
         health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
         usesPush = configuration.usesPush
@@ -421,9 +419,9 @@ final class AppModel {
 
     /// One kind of notification on or off; what the server says they all are now.
     func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting]? {
-        let user = try await api.send(API.updatePreferences(.notifications(kind, on: on)))
-        try await engine?.store.applyProfile(user)
-        return user.notificationKinds
+        // Not written to the cache: the kinds aren't cached, and an answer arriving after a change
+        // to the master switches would put those back.
+        try await api.send(API.updatePreferences(.notifications(kind, on: on))).notificationKinds
     }
 
     /// Turns notifications for new activities on (asking iOS first) or off.

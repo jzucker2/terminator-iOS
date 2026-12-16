@@ -144,6 +144,8 @@ private struct NotificationKindSwitches: View {
     let enabled: Bool
     @Binding var message: String?
     @State private var kinds: [NotificationKindSetting]?
+    /// A change is on its way: the switches wait for it, so answers can't arrive out of order.
+    @State private var saving = false
 
     var body: some View {
         ForEach(kinds ?? []) { setting in
@@ -155,16 +157,19 @@ private struct NotificationKindSwitches: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .disabled(!enabled)
+            .disabled(!enabled || saving)
             .accessibilityIdentifier("settings.notifications.\(setting.kind.rawValue)")
         }
         .task { kinds = try? await model.notificationKinds() }
     }
 
     private func set(_ kind: NotificationKind, on: Bool) {
+        guard !saving else { return }
+        saving = true
         let before = kinds
         if let index = kinds?.firstIndex(where: { $0.kind == kind }) { kinds?[index].isOn = on }  // at once
         Task {
+            defer { saving = false }
             do {
                 kinds = try await model.setNotifications(kind, on: on) ?? kinds
             } catch {

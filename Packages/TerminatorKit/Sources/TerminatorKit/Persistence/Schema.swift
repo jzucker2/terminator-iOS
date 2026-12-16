@@ -185,6 +185,20 @@ public enum TerminatorStore {
         return try ModelContainer(for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration])
     }
 
+    /// The app's container, and whether its store on disk couldn't be opened, in which case the
+    /// container is in memory: nothing is kept between launches, and the app says so. That
+    /// happens to a store no schema version here matches (see the roadmap's "Schema versions
+    /// that can't go wrong"); the file is left as it is. `url` is for tests.
+    public static func makeAppContainer(inMemory: Bool, at url: URL? = nil) -> (container: ModelContainer, couldNotOpen: Bool) {
+        do {
+            return (try url.map { try makeContainer(url: $0) } ?? makeContainer(inMemory: inMemory), false)
+        } catch {
+            // The cache can be rebuilt from the server: start empty rather than not at all.
+            // swiftlint:disable:next force_try
+            return (try! makeContainer(inMemory: true), true)
+        }
+    }
+
     /// A container for the store at `url`, migrated to the current schema (for testing migrations).
     static func makeContainer(url: URL) throws -> ModelContainer {
         let schema = Schema(versionedSchema: CurrentSchema.self)

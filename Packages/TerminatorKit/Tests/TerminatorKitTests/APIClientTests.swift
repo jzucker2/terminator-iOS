@@ -95,6 +95,14 @@ struct APIClientTests {
         let refused = await SampleTry.run(.shoes(gearID: "g67890"), activityID: activity.id, payload: payload, api: api)
         #expect(refused == "The server would refuse it: That isn't one of your shoes or bikes. Nothing changed: it was a sample.")
 
+        // A server older than 0.51.0 would ignore dry_run and make the change: it's sent nothing.
+        server.withState { $0.serverVersion = "0.49.0" }
+        let old = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
+        #expect(old == "This would rename it to “Hill repeats”. Nothing changed: it was a sample.")
+        #expect(server.withState { $0.activities.first { $0.id == activity.id } } == activity)
+        #expect(SampleTry.serverDoesDryRuns("0.51.0") && SampleTry.serverDoesDryRuns("0.100.2"))
+        #expect(!SampleTry.serverDoesDryRuns("0.50.9") && !SampleTry.serverDoesDryRuns(nil))
+
         // Offline, it says it couldn't ask.
         server.isOffline = true
         let offline = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
@@ -113,7 +121,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.41.0")
+        #expect(version.version == "0.51.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -125,7 +133,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.41.0")
+        #expect(version.version == "0.51.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }
