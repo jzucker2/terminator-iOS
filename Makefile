@@ -22,8 +22,12 @@ SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:Termi
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
 # XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO.
 QUIET       ?= -quiet
+# The simulator's id, from DESTINATION ("platform=iOS Simulator,id=<udid>").
+SIMULATOR_ID = $(lastword $(subst id=, ,$(DESTINATION)))
 XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED) \
-	$(if $(RESULT),-resultBundlePath $(RESULT)) $(XCODEBUILD_FLAGS)
+	$(XCODEBUILD_FLAGS)
+# Only the command that tests writes the result bundle (a second one at the same path fails).
+RESULT_ARG  = $(if $(RESULT),-resultBundlePath $(RESULT))
 
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit test-ui test-shard test check bump release-notes clean
@@ -70,17 +74,22 @@ test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 	swift test --package-path $(KIT)
 
 test-unit: project ## The app's unit tests on the simulator
-	$(XCODEBUILD) test -only-testing:TerminatorTests $(QUIET)
+	$(XCODEBUILD) test -only-testing:TerminatorTests $(RESULT_ARG) $(QUIET)
 
 test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
-	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(QUIET)
+	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(RESULT_ARG) $(QUIET)
 
 test-shard: project ## Half the app's tests, as one of CI's two runners runs them: make test-shard SHARD=1|2
 	@case "$(SHARD)" in 1|2) ;; *) echo "SHARD must be 1 or 2" >&2; exit 2;; esac
 	@for class in $(SHARD_1_CLASSES); do \
 		grep -q "class $$class: UITestCase" AppUITests/*.swift || { echo "SHARD_1_CLASSES lists $$class, which isn't a UI test class" >&2; exit 1; }; \
 	done
-	$(XCODEBUILD) test $(SHARD_ARGS) $(QUIET)
+	@# Built first, then tested once the simulator has finished booting: CI starts booting it
+	@# early, beside the build, and a launch on a simulator still booting can time out.
+	@# bootstatus -b also boots one that's off, and returns at once for one that's booted.
+	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
+	xcrun simctl bootstatus $(SIMULATOR_ID) -b
+	$(XCODEBUILD) test-without-building $(SHARD_ARGS) $(RESULT_ARG) $(QUIET)
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
 	@if [ -n "$(RESULT)" ]; then \
 		count=$$(xcrun xcresulttool get test-results summary --path "$(RESULT)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
@@ -90,7 +99,7 @@ test-shard: project ## Half the app's tests, as one of CI's two runners runs the
 
 test: project ## Every test: the package's, then the app's unit and UI tests
 	swift test --package-path $(KIT)
-	$(XCODEBUILD) test $(QUIET)
+	$(XCODEBUILD) test $(RESULT_ARG) $(QUIET)
 
 check: lint test ## Lint and every test: run before you push
 

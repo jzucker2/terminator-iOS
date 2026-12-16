@@ -115,8 +115,9 @@ jobs:
         run: echo "destination=$(scripts/simulator-destination.sh)" >> "$GITHUB_OUTPUT"
       # The simulator's first boot on a fresh runner takes about 4 minutes, which xcodebuild
       # waited for after building. Started here, in the background, it boots while the tools
-      # install and the app builds; xcodebuild waits for whatever is left. (Tried in 0.3.1 with
-      # the UI tests on two clones as well, and measured slower then: see the roadmap.)
+      # install and the app builds; make test-shard then waits for it to finish booting
+      # (simctl bootstatus) before testing. (Tried in 0.3.1 with the UI tests on two clones as
+      # well, and measured slower then: see the roadmap.)
       - name: Start booting the simulator
         env:
           DESTINATION: ${{ steps.sim.outputs.destination }}

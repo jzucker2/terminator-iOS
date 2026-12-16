@@ -282,6 +282,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
+  waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
+  await what it waits for. Find what's still finishing then (a write after the pull's answer)
+  and await it, or hold it at the fake server's gate.
 - [ ] **Show the phone's and the server's time zones** in Settings, perhaps in About, perhaps
   only when they differ (where it goes is still to decide). The server works in its own
   `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
