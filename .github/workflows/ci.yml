@@ -69,19 +69,13 @@ jobs:
 
   lint:
     name: SwiftLint
-    # On Linux, leaving the macOS runners (at most 5 at once for the account) to the tests. The
-    # pinned SwiftLint's Linux build runs in Swift's image, which has the SourceKit its rules need
-    # (and no curl, so it's installed outside); mounted at the same path so the annotations point
-    # at the files. Checked to report what the Mac does: docs/testing.md.
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install the pinned SwiftLint
-        run: scripts/install-tools.sh "$RUNNER_TEMP/tools"
+      - name: Install the pinned tools
+        run: scripts/install-tools.sh >> "$GITHUB_PATH"
       - name: Lint
-        run: >-
-          docker run --rm -v "$PWD:$PWD" -v "$RUNNER_TEMP/tools:/tools:ro" -w "$PWD" swift:6.2.4
-          /tools/swiftlint/swiftlint lint --strict --reporter github-actions-logging
+        run: swiftlint lint --strict --reporter github-actions-logging
 
   package:
     name: TerminatorKit tests

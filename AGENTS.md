@@ -65,8 +65,8 @@ test must run in exactly one of them, never in none:
 - Renaming or deleting a listed class means changing the list in the same change: `make
   test-shard` fails when a list names a class that doesn't exist, or a class is in both lists,
   and each shard fails if it ran no tests.
-- A fourth shard would go over GitHub's limit of 5 macOS jobs at once for the account (the
-  package tests and three shards use 4), so a run would wait for runners: see
+- A fourth shard would go over GitHub's limit of 5 macOS jobs at once for the account
+  (SwiftLint, the package tests and three shards use all 5), so a run would wait for runners: see
   `docs/testing.md` before adding one.
 - Split only by class (`-only-testing` and `-skip-testing` of a whole class), never by test
   method, so a test can't be left out by a typo.

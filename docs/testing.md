@@ -20,11 +20,9 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
 
 ## How CI runs them
 
-- **SwiftLint, the package tests and the secrets scan** each run in their own job. SwiftLint
-  runs on Linux: the pinned version's Linux build, in Swift's image (`swift:6.2.4`) for the
-  SourceKit some rules need. It was checked to report exactly what the Mac does: with six
-  planted violations of different rules, `statement_position` among them, both listed the same
-  six and exited 2. (The static Linux build skips `statement_position`, for want of SourceKit.)
+- **SwiftLint, the package tests and the secrets scan** each run in their own job. A run uses
+  5 macOS jobs (SwiftLint, the package tests, three shards), GitHub's limit at once for the
+  account; the secrets scan and the small jobs run on Linux.
 - **The app's tests** run on three macOS runners at once, as `make test-shard SHARD=1`, `2` and
   `3`, the same commands as on a Mac. Shards 1 and 2 are the UI test classes in the Makefile's
   `SHARD_1_CLASSES` and `SHARD_2_CLASSES`; shard 3 is everything else, the unit tests included,
@@ -113,7 +111,7 @@ Newest first. "Kept" means it's in place now.
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
 | 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
-| 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), the pinned version's build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | Same report as the Mac: six planted violations listed alike and exit 2 on both; on CI, the same 97 files and no rule skipped. 0.7 minutes, 22 seconds of it pulling the image. Frees a macOS runner, which the third shard took | Yes |
+| 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), to free a macOS runner for the third shard: the pinned version's Linux build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | It worked: the same report as the Mac (six planted violations listed alike, exit 2 on both; on CI the same 97 files, no rule skipped), in 0.7 minutes against about 6 seconds on the Mac, off the critical path either way. Dropped as not worth its parts (a Docker image, two more pinned downloads, a Linux install path): one run's 5 macOS jobs fit GitHub's limit of 5 without it, and two runs at once queue either way (10 jobs or 8). Worth it only if macOS runners' queues become the bottleneck | No |
 | 0.8.3 | SwiftLint's static Linux build (`swiftlint-static`), which needs no Swift toolchain | Skips `statement_position` ("requires SourceKit and SourceKit access is prohibited"), so CI would pass code the Mac's `make lint` fails | No |
 | 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.1 to 1.4 minutes over two runs, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
 | 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`; and one shard's first UI test timed out launching the app (195 seconds), never seen before | No |
@@ -156,9 +154,9 @@ app tests in CI" items):
 - **`paths-ignore` for docs**: it skips the whole workflow, so a required check never reports
   and the pull request waits forever. `scripts/ci-changes.sh` skips only the app's tests.
 - **A fourth shard**: GitHub runs at most 5 macOS jobs at once for the account (Free and Pro
-  plans), and a run uses 4 (the package tests, three shards); a fifth job would take the last
-  slot, and a second run at the same time (another pull request, master after a merge) would
-  wait for runners. The package tests use SwiftData, so they stay on macOS.
+  plans), and a run uses all 5 (SwiftLint, the package tests, three shards), so a sixth job
+  would wait for a runner, and the build and boot it pays again (about 5 minutes) would leave
+  it saving little. The package tests use SwiftData, so they stay on macOS.
 - **Splitting by test method rather than class**: a typo could leave a test out of both shards.
 - **Larger (paid) runners**: more cores would make clones and an early boot worth trying
   again, but they cost money; the repo uses the free standard runners.

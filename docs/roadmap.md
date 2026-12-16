@@ -303,10 +303,10 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Three test shards, with SwiftLint on Linux** (0.8.3). SwiftLint runs on an Ubuntu
-  runner, in Swift's image for the SourceKit its rules need, checked to report exactly what the
-  Mac does; that freed the macOS slot for a third shard of the app's tests (`make test-shard
-  SHARD=3`), with the last shard still everything not listed. [Testing](testing.md) has the
+- [x] **Three test shards** (0.8.3): the app's tests run on three runners at once (`make
+  test-shard SHARD=3`), with the last shard still everything not listed, and notes and a script
+  (`scripts/shard-times.sh`) for keeping them balanced. SwiftLint on Linux, to free a macOS
+  runner, worked but wasn't worth its parts, so it stays on macOS. [Testing](testing.md) has the
   measurements.
 - [x] **Booting the simulator early in CI, tried again and dropped** (0.8.2). Started in the
   background before the tools and the build, it slowed everything else on the runner's few
