@@ -109,9 +109,11 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   seconds. So whichever test launches the app first on a fresh runner is exposed, which is why
   it was a different test each time.
 - **The fix (0.8.3):** `scripts/warm-up-simulator.sh` launches the app before the tests, until
-  a launch is quick. Being judged over the next runs: the "warm-up:" lines in each shard's log
-  say how long it took to settle. Locally it settles in under a minute from a shut-down
-  simulator (launches of 15 and 7 seconds).
+  a launch is quick. On its first CI run there was no timeout; the simulator's first-boot work
+  showed up instead in installing the app (about 4 minutes) and the first launches (up to 68
+  seconds), where nothing times out. Being confirmed over more runs: the "warm-up:" lines in
+  each shard's log (and `scripts/shard-times.sh`) say how long it took to settle. Locally it
+  settles in under a minute from a shut-down simulator.
 
 ## How to measure
 
@@ -136,7 +138,7 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
-| 0.8.3 | Warming up the simulator before the tests (`scripts/warm-up-simulator.sh`: launch the app until a launch is quick), against the first-launch timeout ("Known flakes") | Being measured: whether the timeout stops, how long the warm-up takes, and whether the shards get slower (the time moves out of the first test rather than being added, if it works) | Pending |
+| 0.8.3 | Warming up the simulator before the tests (`scripts/warm-up-simulator.sh`: launch the app until a launch is quick), against the first-launch timeout ("Known flakes") | First run: no launch timeout, and testing even (3.3, 3.4, 3.5 minutes). The wait moved rather than vanished: boot 79 to 103 seconds, then `simctl install` about 4 minutes (it waits out the simulator's first-boot work), then launches of 25 to 68 seconds, then 2 to 19, then quick; the tests started about 12 seconds after. Each shard's test step 11.3 to 12.2 minutes, against 5.7 to 14.8 before: about the same on average, much steadier. To confirm over more runs that the timeout has stopped | Yes, being confirmed |
 | 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
 | 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), to free a macOS runner for the third shard: the pinned version's Linux build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | It worked: the same report as the Mac (six planted violations listed alike, exit 2 on both; on CI the same 97 files, no rule skipped), in 0.7 minutes against about 6 seconds on the Mac, off the critical path either way. Dropped as not worth its parts (a Docker image, two more pinned downloads, a Linux install path): one run's 5 macOS jobs fit GitHub's limit of 5 without it, and two runs at once queue either way (10 jobs or 8). Worth it only if macOS runners' queues become the bottleneck | No |
 | 0.8.3 | SwiftLint's static Linux build (`swiftlint-static`), which needs no Swift toolchain | Skips `statement_position` ("requires SourceKit and SourceKit access is prohibited"), so CI would pass code the Mac's `make lint` fails | No |
