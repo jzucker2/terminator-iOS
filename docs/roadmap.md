@@ -237,12 +237,9 @@ logs directly from the Collector.
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
-- [ ] **Faster app tests in CI**, what's left after 0.8.1 (see Done). The simulator's first boot
-  on a fresh runner takes about 4.6 minutes before any test runs, on each of the two runners.
-  To try, one at a time and measured from the job's log:
-  - booting the simulator early, beside the build, again: measured slower in 0.3.1, but then
-    the build took longer and the UI tests ran on clones; now the build is 1.5 minutes and the
-    boot three times that;
+- [ ] **Faster app tests in CI**, what's left after 0.8.2 (see Done). The simulator's first boot
+  on a fresh runner takes about 4 minutes before any test runs, on each runner; booting it early
+  doesn't help on these runners (0.8.2). To try, one at a time and measured from the job's log:
   - caching the build between runs (DerivedData, keyed on `project.yml`, the package's sources
     and the Xcode version);
   - fewer, longer UI tests (one launch walking several screens), since each launch costs about
@@ -258,7 +255,7 @@ logs directly from the Collector.
   as on the Mac, since `make lint` runs there), leaving 3 macOS jobs a run plus the shards. Then
   a third shard: `SHARD_2_CLASSES` beside `SHARD_1_CLASSES`, the last shard still everything
   not listed (AGENTS.md), and the matrix `[1, 2, 3]`. Measure against two shards before keeping
-  it, and weigh it against booting the simulator early, which saves on every shard.
+  it.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
 
@@ -315,6 +312,14 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Booting the simulator early in CI, tried again and dropped** (0.8.2). Started in the
+  background before the tools and the build, it slowed everything else on the runner's few
+  cores: Xcode took 5.3 minutes to open the project (normally seconds), and single compile steps
+  took 1 to 2 minutes. Both shards ran over 17 minutes without finishing, against about 12
+  without it. It lost in 0.3.1 too, so don't try it again without a bigger runner. Kept from
+  it: `make test-shard` builds, waits for the simulator to finish booting (`simctl bootstatus`),
+  then tests, so a test can't launch on a simulator still booting, and CI's log shows the build,
+  the boot and the tests apart.
 - [x] **Faster app tests in CI** (0.8.1). Measured first on 0.8.0's run (17 minutes): the
   build took 1.5 minutes, the simulator's first boot 4.6, the unit tests 0.8 and the UI tests
   10. Now the app's tests run on two runners at once (`make test-shard SHARD=1` and `2`, the same

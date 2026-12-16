@@ -84,8 +84,8 @@ test-shard: project ## Half the app's tests, as one of CI's two runners runs the
 	@for class in $(SHARD_1_CLASSES); do \
 		grep -q "class $$class: UITestCase" AppUITests/*.swift || { echo "SHARD_1_CLASSES lists $$class, which isn't a UI test class" >&2; exit 1; }; \
 	done
-	@# Built first, then tested once the simulator has finished booting: CI starts booting it
-	@# early, beside the build, and a launch on a simulator still booting can time out.
+	@# Built first, then tested once the simulator has finished booting, so a test never
+	@# launches on one still booting, and the log shows the build, the boot and the tests apart.
 	@# bootstatus -b also boots one that's off, and returns at once for one that's booted.
 	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
 	xcrun simctl bootstatus $(SIMULATOR_ID) -b
