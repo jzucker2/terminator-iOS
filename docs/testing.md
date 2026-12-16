@@ -61,8 +61,37 @@ On GitHub's `xcode-27` runners (0.8.1 to 0.8.3), per shard:
   (2.4 to 6.2 minutes) is now bigger than what another shard can save.** One run's total says
   little; compare the testing phase, and the totals over a few runs.
 
+## Balancing the shards
+
+The run takes as long as its slowest shard, so the shards' testing should be about even, and
+they drift: tests get added (to the last shard, which takes anything not listed), and some get
+slower. Rebalance when they do, in the change that made them drift if you can.
+
+- **Measure:** `scripts/shard-times.sh` (the latest run on the branch) or `scripts/shard-times.sh
+  <run id>` prints each shard's build, boot and testing, and the seconds each UI test class
+  took, plus the rest (the unit tests and the overhead between tests).
+- **Judge by the testing phase**, not the job's total: the simulator's boot varies from about
+  2.4 to 6.2 minutes between identical runners, which would make a balanced split look off.
+- **When:** one shard's testing is more than about a minute longer than another's, on two runs
+  (one run can be a slow runner); any shard's testing passes about 5 minutes; or a change adds
+  UI tests (check the last shard).
+- **How:** move a whole class between `SHARD_1_CLASSES`, `SHARD_2_CLASSES` and the last shard,
+  never single tests. Aim for each shard's testing within about 30 seconds of the others'. When
+  one class is too long for any shard (Settings is the longest, at about 3.7 minutes), split it
+  into two classes by what they test, each standing alone.
+- **Afterwards:** check every test still runs once (the shards' "Shard N ran X tests" lines add
+  up to the total), and add the rebalance below with the times before and after.
+
+| Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
+| --- | --- | --- | --- |
+| 0.8.3 | Settings; Login; Profile, Home, Activity, unit tests | expected about 3.7, 3.0, 3.4 | Login ran slower (178 seconds, from 126), leaving shard 2 at 3.9 and shard 3 at 2.4 |
+| 0.8.3 | Settings; Login, Profile; Home, Activity, unit tests | 3.7, 3.9, 2.4 | The first three-way split, from the two-shard run's class times |
+| 0.8.1 | Settings, Activity, Profile; the rest | 5.9, 5.1 | Shard 2 had 6.1 minutes against shard 1's 4.5 |
+| 0.8.1 | Settings, Activity; the rest | 4.5, 6.1 | The first split |
+
 ## How to measure
 
+- **Per shard:** `scripts/shard-times.sh [run id]` does what follows for each shard.
 - **From CI's log.** Every shard runs `xcodebuild` without `-quiet`, so the log has each step's
   timestamp. The phases: from `Run make test-shard` to the last link step (`Ld`) is the build;
   from there to `Test Suite 'All tests' started` is the simulator's boot and the app's install;

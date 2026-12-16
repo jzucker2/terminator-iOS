@@ -70,9 +70,17 @@ test must run in exactly one of them, never in none:
   `docs/testing.md` before adding one.
 - Split only by class (`-only-testing` and `-skip-testing` of a whole class), never by test
   method, so a test can't be left out by a typo.
-- Keep the three about even in time. When one shard's job takes a few minutes longer than the
-  others, move a class between them, going by the durations in the result bundle (each shard's
-  test results are kept as an artifact when it fails, and the job's log has every test's time).
+- Keep the three about even in time, and rebalance when they drift: the run takes as long as
+  its slowest shard, so one shard getting long slows every pull request. New tests land in the
+  last shard, so it's the one that grows. `scripts/shard-times.sh` prints each shard's phases
+  and its classes' times from a CI run. Judge by the testing phase, not the job's total (the
+  simulator's boot alone varies by about 4 minutes between identical runners), and rebalance
+  when one shard's testing is more than about a minute longer than another's on two runs, or
+  any shard's testing passes about 5 minutes. Move a whole class (`SHARD_1_CLASSES`,
+  `SHARD_2_CLASSES`); when one class is too long for any shard, split it into two classes.
+  Check this after any change that adds UI tests, and say in the pull request what you moved
+  and the times before and after. `docs/testing.md` ("Balancing the shards") has the how and
+  each rebalance so far.
 - The job named "App build, unit and UI tests" passes only when every shard passed (or all
   were skipped for a docs-only change), so it's the one to require on master.
 
