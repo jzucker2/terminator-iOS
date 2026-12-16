@@ -119,12 +119,14 @@ jobs:
       # boot to finish before testing). Booting it early, beside the tools and the build, was
       # tried twice and measured slower both times on this runner, which has few cores, as was
       # running the UI tests on two clones of it: see the roadmap's Done list (0.3.1, 0.8.2).
+      # Unsigned (CI has no team), and without the code index Xcode builds for its editor,
+      # which nothing on a runner reads.
       - name: Test
         run: >-
           make test-shard SHARD=${{ matrix.shard }}
           DESTINATION='${{ steps.sim.outputs.destination }}'
           QUIET= RESULT=build/Tests-${{ matrix.shard }}.xcresult
-          XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO
+          XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO'
       - name: Keep the test results
         if: failure()
         uses: actions/upload-artifact@v7

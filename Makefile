@@ -20,7 +20,7 @@ PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-w
 SHARD_1_CLASSES := SettingsUITests ActivityUITests ProfileUITests
 SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%),$(SHARD_1_CLASSES:%=-skip-testing:TerminatorUITests/%))
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
-# XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO.
+# XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO (CI also turns off indexing: COMPILER_INDEX_STORE_ENABLE=NO).
 QUIET       ?= -quiet
 # The simulator's id, from DESTINATION ("platform=iOS Simulator,id=<udid>").
 SIMULATOR_ID = $(lastword $(subst id=, ,$(DESTINATION)))
