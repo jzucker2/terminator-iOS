@@ -68,7 +68,7 @@ extension AppModel {
     private var savedDataState: String {
         let state = switch storeProblem {
         case .matchesNoVersion: "matches no schema version: running from memory"
-        case .unreadable where waitsForUnlock: "locked until the phone is unlocked"
+        case .unreadable where waitsForUnlock: "can't be read yet: waiting for the phone to be unlocked"
         case .unreadable: "couldn't be opened: running from memory"
         case nil: "opened"
         }

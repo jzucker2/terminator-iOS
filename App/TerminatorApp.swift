@@ -62,16 +62,12 @@ struct TerminatorApp: App {
     }
 }
 
-/// The app's views on the model's cache. The cache is replaced when the saved data starts over
-/// or opens after the phone's first unlock, and the views are made again on the new one, so no
-/// query keeps reading the old.
+/// The app's views. They take the cache from the model (`RootView`), as it can be replaced.
 private struct AppRoot: View {
     let model: AppModel
 
     var body: some View {
         RootView()
             .environment(model)
-            .modelContainer(model.container)
-            .id(model.containerGeneration)
     }
 }

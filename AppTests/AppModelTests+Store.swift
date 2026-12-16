@@ -71,7 +71,7 @@ extension AppModelTests {
         let store = folder.appending(path: "Terminator.store")
         try Data("locked".utf8).write(to: store)
         let unlock = AsyncStream<Void>.makeStream()
-        let locked = ProtectedData(isAvailable: { false }, becameAvailable: { for await _ in unlock.stream { return } })
+        let locked = ProtectedData(becameAvailable: { for await _ in unlock.stream { return } })
 
         let model = AppModel(configuration: configuration(store: store, protectedData: locked))
         #expect(model.storeProblem == .unreadable)
@@ -91,17 +91,59 @@ extension AppModelTests {
         #expect(model.phase == .loggedOut)
     }
 
-    @Test func savedDataThatCantBeReadWithThePhoneUnlockedRunsFromMemoryWithoutWaiting() async throws {
+    @Test func savedDataUnreadableAtLaunchButReadableByTheStartIsOpenedAgain() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = folder.appending(path: "Terminator.store")
+        try Data("locked".utf8).write(to: store)
+        // The phone is unlocked (the wait returns at once), as if it was unlocked while the
+        // store was being opened: the file couldn't be read then, but it can by the start.
+        let unlocked = ProtectedData(becameAvailable: {})
+
+        let model = AppModel(configuration: configuration(store: store, protectedData: unlocked))
+        #expect(model.storeProblem == .unreadable)
+        try FileManager.default.removeItem(at: store)  // readable now
+        await model.start()
+        #expect(model.storeProblem == nil)
+        #expect(model.container.configurations.first?.isStoredInMemoryOnly == false)
+    }
+
+    @Test func startingOverTwiceAtOnceStartsOverOnce() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = folder.appending(path: "Terminator.store")
+        do {
+            let context = ModelContext(try ModelContainer(for: ShapeNoVersionHas.self, configurations: ModelConfiguration(url: store)))
+            context.insert(ShapeNoVersionHas())
+            try context.save()
+        }
+        let model = AppModel(configuration: configuration(store: store))
+        await model.start()
+
+        // As from two windows' alerts: the second finds one under way and does nothing.
+        async let first: Void = model.startOverWithNewSavedData()
+        async let second: Void = model.startOverWithNewSavedData()
+        _ = await (first, second)
+        #expect(model.containerGeneration == 1)
+        // The copy set aside is still the unreadable store, not the new one.
+        #expect(TerminatorStore.makeAppContainer(inMemory: false, at: TerminatorStore.setAsideURL(for: store)).problem == .matchesNoVersion)
+        #expect(TerminatorStore.makeAppContainer(inMemory: false, at: store).problem == nil)
+    }
+
+    @Test func savedDataThatStaysUnreadableRunsFromMemoryAfterOneMoreTry() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = folder.appending(path: "Terminator.store")
         try Data("not a store".utf8).write(to: store)
-        let unlocked = ProtectedData(isAvailable: { true }, becameAvailable: {})
+        let unlocked = ProtectedData(becameAvailable: {})
 
+        // A damaged file: it can't be read with the phone unlocked either.
         let model = AppModel(configuration: configuration(store: store, protectedData: unlocked))
         #expect(model.storeProblem == .unreadable)
-        #expect(!model.waitsForUnlock)
         await model.start()
+        #expect(model.storeProblem == .unreadable)
+        #expect(!model.waitsForUnlock)
+        #expect(!model.storeCouldNotOpen)  // no alert: a later launch may open it
         #expect(model.phase == .loggedOut)
         #expect(model.container.configurations.first?.isStoredInMemoryOnly == true)
     }

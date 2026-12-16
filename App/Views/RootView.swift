@@ -18,6 +18,12 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        // The screens read the model's cache, which is replaced when the saved data starts over
+        // or opens after the phone's first unlock: they're made again on the new one, so no query
+        // keeps reading the old. Only the screens: the alerts below stay outside, since an id on
+        // what presents an alert at launch stops it showing.
+        .modelContainer(model.container)
+        .id(model.containerGeneration)
         .animation(.default, value: model.phase)
         .alert(
             "Logging in with a QR code",

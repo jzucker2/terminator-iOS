@@ -94,18 +94,21 @@ metadata to tell them apart (`TerminatorStore.StoreProblem`):
   developer and never put in a bug report, since it holds health data), a new store is made in
   their place, the sync engine is made again on it, and a sync refills it. What was queued in
   the old store is lost, but nothing could read it. Until the user taps it, nothing is kept
-  between launches, and the alert comes back at each launch.
-- **Its file can't be read while the phone's protected data isn't available**: a launch in
-  the background before the first unlock after a restart, when the file is still locked.
-  `AppModel.start()` waits for the unlock (`ProtectedData`, iOS's
-  `protectedDataDidBecomeAvailableNotification`) before it makes the engine, then opens the
-  store, so nothing runs from memory meanwhile and nothing done then is lost. What awaits
-  `start()` (a notification's action, a background refresh) waits too.
-- **It can't be read with the phone unlocked** (a damaged file): the app runs from memory that
+  between launches, and the alert comes back at each launch. It runs once at a time: on iPad
+  two windows can each show the alert.
+- **Its file can't be read**, as when the app launches in the background before the first
+  unlock after a restart and the file is still locked. `AppModel.start()` waits for the
+  phone's protected data (`ProtectedData`, iOS's `protectedDataDidBecomeAvailableNotification`;
+  at once if it's available) before it makes the engine, then opens the store again, so nothing
+  runs from memory meanwhile and nothing done then is lost. What awaits `start()` (a
+  notification's action, a background refresh) waits too. It always tries again rather than
+  first asking whether the phone is locked, which would race an unlock during the open.
+- **It still can't be read on that second try** (a damaged file): the app runs from memory that
   launch, without an alert, as a later launch may open it.
 
-Views read the model's current container (`AppRoot` in `TerminatorApp.swift`), and are made
-again when it's replaced. Bug reports say which case applies ("Saved data") and whether a copy
+The screens read the model's current container (`RootView`), and are made again when it's
+replaced (`containerGeneration`). The alerts stay outside what's made again: an `.id` on the
+view that presents an alert at launch stops it showing, as an early version of this did. Bug reports say which case applies ("Saved data") and whether a copy
 is set aside.
 
 A schema version never changes once any phone may have saved with it: that's how a store comes

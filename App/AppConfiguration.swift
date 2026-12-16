@@ -12,7 +12,7 @@ struct AppConfiguration {
     var usesPush: Bool
     /// Where the store is kept: the app's own place unless a test gives one.
     var storeURL: URL?
-    /// Whether the phone's protected data (the store's file) can be read yet.
+    /// A wait until the phone's protected data (the store's file) can be read.
     var protectedData = ProtectedData.device
 
     static let uiTestingArgument = "-ui-testing"
@@ -39,15 +39,13 @@ struct AppConfiguration {
     }
 }
 
-/// Whether the phone's protected data can be read, and a wait until it can. Before the first
-/// unlock after a restart it can't, so a launch in the background then can't open the store.
+/// A wait until the phone's protected data can be read. Before the first unlock after a restart
+/// it can't, so a launch in the background then can't open the store.
 struct ProtectedData {
-    var isAvailable: @MainActor () -> Bool
     /// Returns once it's available (at once if it already is).
     var becameAvailable: @MainActor () async -> Void
 
     static let device = ProtectedData(
-        isAvailable: { UIApplication.shared.isProtectedDataAvailable },
         becameAvailable: {
             // Listening before looking, so an unlock between the two isn't missed.
             let unlocks = NotificationCenter.default.notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification)

@@ -57,11 +57,14 @@ final class AppModel {
     /// The saved data matches no version, so nothing is kept between launches: the app says so
     /// and offers to start over (shown while true).
     var storeCouldNotOpen: Bool
-    /// The saved data is locked until the phone's first unlock: ``start()`` waits for it.
+    /// The saved data couldn't be read, as when it's locked until the phone's first unlock:
+    /// ``start()`` waits for the phone's protected data and opens it again.
     private(set) var waitsForUnlock: Bool
     /// Where the store is kept, when a test gives it; nil for the app's own place.
     let storeURL: URL?
     private let protectedData: ProtectedData
+    /// A start over is under way (``startOverWithNewSavedData()``).
+    private var isStartingOver = false
     let api: APIClient
     let network = NetworkMonitor()
     let health: HealthSyncService?
@@ -83,7 +86,10 @@ final class AppModel {
         container = opened.container
         storeProblem = opened.problem
         storeCouldNotOpen = opened.problem == .matchesNoVersion
-        let locked = opened.problem == .unreadable && !configuration.protectedData.isAvailable()
+        // Whatever made the file unreadable, start() waits for the phone's protected data (at once
+        // if it's available) and opens it again: deciding here whether it's locked would race an
+        // unlock during the open.
+        let locked = opened.problem == .unreadable
         waitsForUnlock = locked
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
         health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
@@ -119,7 +125,7 @@ final class AppModel {
             storeProblem = opened.problem
             storeCouldNotOpen = opened.problem == .matchesNoVersion
             waitsForUnlock = false
-            Log.app.notice("The phone was unlocked: opening the saved data")
+            Log.app.notice("Opening the saved data again, the phone's data now available")
             Self.logStore(opened.problem, waitingForUnlock: false)
         }
         let store = await SyncStore.make(container: container)
@@ -282,7 +288,11 @@ final class AppModel {
     /// Moves saved data that matches no version aside and starts a new copy on disk, which
     /// refills from the server. What was queued in the old one can't be read, so it's lost.
     func startOverWithNewSavedData() async {
-        guard storeProblem == .matchesNoVersion else { return }
+        // Once only: on iPad two windows can each show the alert, and a second start over would
+        // set the new store aside. Checked and set before the first wait, on the main actor.
+        guard storeProblem == .matchesNoVersion, !isStartingOver else { return }
+        isStartingOver = true
+        defer { isStartingOver = false }
         await engine?.cancelSyncs()
         do {
             container = try TerminatorStore.startOver(at: storeURL)
@@ -304,7 +314,7 @@ final class AppModel {
     private static func logStore(_ problem: TerminatorStore.StoreProblem?, waitingForUnlock: Bool) {
         switch problem {
         case .matchesNoVersion: Log.app.error("The saved data matches no schema version: running from memory")
-        case .unreadable where waitingForUnlock: Log.app.notice("The saved data is locked until the phone is unlocked: waiting")
+        case .unreadable where waitingForUnlock: Log.app.notice("The saved data can't be read yet: trying again once unlocked")
         case .unreadable: Log.app.error("The saved data couldn't be opened: running from memory")
         case nil: break
         }
