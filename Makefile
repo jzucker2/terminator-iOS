@@ -13,12 +13,17 @@ export PATH := $(TOOLS)/swiftlint:$(TOOLS)/xcodegen/bin:$(PATH)
 # The UI tests run on one simulator, as CI runs them. PARALLEL=1 runs them on two clones at once,
 # a class at a time: faster on a Mac with cores to spare, slower on CI's runner.
 PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-worker-count 2)
-# CI runs the app's tests on two runners at once, as `make test-shard SHARD=1` and `SHARD=2`.
-# Shard 1 is these UI test classes; shard 2 is everything else (the unit tests and the other UI
-# classes), so a new class runs in shard 2 without being listed. Keep the two about even in time
-# (the result bundle's durations); a class listed here that doesn't exist fails the run.
-SHARD_1_CLASSES := SettingsUITests ActivityUITests ProfileUITests
-SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%),$(SHARD_1_CLASSES:%=-skip-testing:TerminatorUITests/%))
+# CI runs the app's tests on three runners at once, as `make test-shard SHARD=1`, `2` and `3`.
+# Shards 1 and 2 are these UI test classes; shard 3 is everything else (the unit tests and the
+# other UI classes), so a new class runs in shard 3 without being listed. Keep the three about
+# even in time (docs/testing.md); a class listed that doesn't exist, or listed twice, fails the run.
+SHARD_1_CLASSES := SettingsUITests
+SHARD_2_CLASSES := LoginUITests ProfileUITests
+SHARD_LISTED    = $(SHARD_1_CLASSES) $(SHARD_2_CLASSES)
+SHARD_ARGS = $(strip \
+	$(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%)) \
+	$(if $(filter 2,$(SHARD)),$(SHARD_2_CLASSES:%=-only-testing:TerminatorUITests/%)) \
+	$(if $(filter 3,$(SHARD)),$(SHARD_LISTED:%=-skip-testing:TerminatorUITests/%)))
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
 # XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO' (no index: nothing reads it).
 QUIET       ?= -quiet
@@ -75,11 +80,13 @@ test-unit: project ## The app's unit tests on the simulator
 test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
 	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(QUIET)
 
-test-shard: project ## Half the app's tests, as one of CI's two runners runs them: make test-shard SHARD=1|2
-	@case "$(SHARD)" in 1|2) ;; *) echo "SHARD must be 1 or 2" >&2; exit 2;; esac
-	@for class in $(SHARD_1_CLASSES); do \
-		grep -q "class $$class: UITestCase" AppUITests/*.swift || { echo "SHARD_1_CLASSES lists $$class, which isn't a UI test class" >&2; exit 1; }; \
+test-shard: project ## A third of the app's tests, as one of CI's three runners runs them: make test-shard SHARD=1|2|3
+	@case "$(SHARD)" in 1|2|3) ;; *) echo "SHARD must be 1, 2 or 3" >&2; exit 2;; esac
+	@for class in $(SHARD_LISTED); do \
+		grep -q "class $$class: UITestCase" AppUITests/*.swift || { echo "The shard lists name $$class, which isn't a UI test class" >&2; exit 1; }; \
 	done
+	@dupes=$$(printf '%s\n' $(SHARD_LISTED) | sort | uniq -d); \
+		[ -z "$$dupes" ] || { echo "Listed in both SHARD_1_CLASSES and SHARD_2_CLASSES: $$dupes" >&2; exit 1; }
 	$(XCODEBUILD) test $(SHARD_ARGS) $(QUIET)
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
 	@if [ -n "$(RESULT)" ]; then \

@@ -3,7 +3,7 @@
 How the tests are run, where their time goes, and every attempt to make them faster: what
 worked, what didn't, and why. Read it before changing how the tests run (the Makefile's test
 targets, `.github/workflows/ci.yml`) or adding UI tests, and add to it when you try something.
-AGENTS.md has the rules ("Tests", "CI splits the app's tests in two", "Keep the tests fast",
+AGENTS.md has the rules ("Tests", "CI splits the app's tests in three", "Keep the tests fast",
 "UI tests must not be flaky"); this page is the record behind them.
 
 ## The tests
@@ -20,15 +20,20 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
 
 ## How CI runs them
 
-- **SwiftLint, the package tests and the secrets scan** each run in their own job.
-- **The app's tests** run on two macOS runners at once, as `make test-shard SHARD=1` and
-  `SHARD=2`, the same commands as on a Mac. Shard 1 is the UI test classes in the Makefile's
-  `SHARD_1_CLASSES`; shard 2 is everything else, the unit tests included, so a new test can't be
-  left out. A shard fails if it ran no tests, and `make test-shard` fails if the list names a
+- **SwiftLint, the package tests and the secrets scan** each run in their own job. SwiftLint
+  runs on Linux: the pinned version's Linux build, in Swift's image (`swift:6.2.4`) for the
+  SourceKit some rules need. It was checked to report exactly what the Mac does: with six
+  planted violations of different rules, `statement_position` among them, both listed the same
+  six and exited 2. (The static Linux build skips `statement_position`, for want of SourceKit.)
+- **The app's tests** run on three macOS runners at once, as `make test-shard SHARD=1`, `2` and
+  `3`, the same commands as on a Mac. Shards 1 and 2 are the UI test classes in the Makefile's
+  `SHARD_1_CLASSES` and `SHARD_2_CLASSES`; shard 3 is everything else, the unit tests included,
+  so a new test can't be left out. A shard fails if it ran no tests, and `make test-shard`
+  fails if a class is listed twice or a list names a
   class that doesn't exist.
 - **A shard is one `xcodebuild test`**: it builds, boots the simulator and tests, in that
   order. CI builds unsigned and without Xcode's code index.
-- **"App build, unit and UI tests"** passes only when both shards passed (or both were skipped
+- **"App build, unit and UI tests"** passes only when every shard passed (or all were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
 
@@ -76,7 +81,7 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
-| 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.3 and 1.4 minutes, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
+| 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.1 to 1.4 minutes over two runs, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
 | 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`; and one shard's first UI test timed out launching the app (195 seconds), never seen before | No |
 | 0.8.2 | Booting the simulator early, in the background before the tools and the build | Much slower. On the runner's few cores everything else crawled: Xcode took 5.3 minutes to open the project (normally seconds), single compile steps 1 to 2 minutes. Both shards ran past 17 minutes without finishing, against about 12 | No |
 | 0.8.1 | Splitting the app's tests across two runners (`make test-shard`) | The app's tests took 12 minutes instead of 17 to 19 | Yes |
@@ -101,15 +106,9 @@ app, and taking the boot out of `xcodebuild`'s hands made it slower and flaky.
 In this order, one at a time, each measured against the run before it (the roadmap's "Faster
 app tests in CI" items):
 
-1. **SwiftLint on Linux, then a third shard.** A third shard saves about 2 minutes per shard
-   (testing divided three ways, but build and boot paid again), and needs a macOS slot:
-   GitHub runs at most 5 macOS jobs at once for the account (Free and Pro plans), and a run
-   uses 4 (SwiftLint, the package tests, two shards). SwiftLint 0.65.1 ships a Linux build
-   (`swiftlint_linux_amd64.zip`); check it reports the same as on the Mac. The package tests use
-   SwiftData, so they stay on macOS. A fourth shard would go over the limit.
-2. **Caching the build between runs** (DerivedData, keyed on `project.yml`, the package's
+1. **Caching the build between runs** (DerivedData, keyed on `project.yml`, the package's
    sources and the Xcode version). At most about 1.5 minutes a shard, less the cache's download.
-3. **Fewer, longer UI tests**, one launch walking several screens, and launch arguments that
+2. **Fewer, longer UI tests**, one launch walking several screens, and launch arguments that
    open a screen directly (Settings, an activity), saving about 7 seconds a launch. Keep them
    stable and standing alone (AGENTS.md).
 
@@ -122,6 +121,10 @@ app tests in CI" items):
   without every test having run on them.
 - **`paths-ignore` for docs**: it skips the whole workflow, so a required check never reports
   and the pull request waits forever. `scripts/ci-changes.sh` skips only the app's tests.
+- **A fourth shard**: GitHub runs at most 5 macOS jobs at once for the account (Free and Pro
+  plans), and a run uses 4 (the package tests, three shards); a fifth job would take the last
+  slot, and a second run at the same time (another pull request, master after a merge) would
+  wait for runners. The package tests use SwiftData, so they stay on macOS.
 - **Splitting by test method rather than class**: a typo could leave a test out of both shards.
 - **Larger (paid) runners**: more cores would make clones and an early boot worth trying
   again, but they cost money; the repo uses the free standard runners.
