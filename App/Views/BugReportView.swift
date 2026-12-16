@@ -4,8 +4,8 @@ import TerminatorKit
 import UniformTypeIdentifiers
 
 /// Writes up a bug: what happened, plus facts about the app and its logs, shown in full and
-/// shared as a text file through the share sheet (Mail, Messages, AirDrop, Files...). Nothing
-/// is sent anywhere by the app itself.
+/// shared as a text file through the share sheet (Mail, Messages, AirDrop, Files...). Logged in,
+/// it can also be sent to the server, for its admins to read; nothing is sent without a tap.
 struct BugReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -18,6 +18,14 @@ struct BugReportView: View {
     @State private var logsText = ""
     @State private var recentLines: [String] = []
     @State private var earlierLines: [String] = []
+    /// This screen's report's id on the server: the same on every try to send it.
+    @State private var clientID = UUID()
+    @State private var sending = false
+    @State private var sent = false
+    @State private var sendError: String?
+
+    /// Sending needs the login: from the login screen the report is share-only.
+    private var canSend: Bool { login == nil && model.phase == .loggedIn }
 
     var body: some View {
         NavigationStack {
@@ -34,8 +42,9 @@ struct BugReportView: View {
                 } footer: {
                     Text("Logs from this launch and the one before. They never hold passwords, tokens or health "
                         + "values, and email addresses and tokens are hidden again before sharing. "
-                        + "Read everything below before you share it.")
+                        + "Read everything below before you share it\(canSend ? " or send it" : "").")
                 }
+                if canSend { sendSection }
                 if let report {
                     Section("What's shared") {
                         // As it'll be shared: with what's written above, as it's typed.
@@ -86,6 +95,54 @@ struct BugReportView: View {
                 earlierLines = collected.earlierLogs?.split(separator: "\n").map(String.init) ?? []
                 report = collected
             }
+        }
+    }
+
+    private var sendSection: some View {
+        Section {
+            if sent {
+                Label("Sent to \(serverName)", systemImage: "checkmark.circle")
+                    .accessibilityIdentifier("bugReport.sent")
+            } else {
+                Button {
+                    Task { await send() }
+                } label: {
+                    HStack {
+                        Label("Send to \(serverName)", systemImage: "paperplane")
+                        if sending {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(report == nil || sending)
+                .accessibilityIdentifier("bugReport.send")
+            }
+            if let sendError {
+                Text(sendError).foregroundStyle(.red)
+                    .accessibilityIdentifier("bugReport.sendError")
+            }
+        } footer: {
+            Text("Your server's admins read it under Admin › Bug reports, and delete it once it's dealt with.")
+        }
+    }
+
+    private var serverName: String { model.serverURL?.host() ?? "your server" }
+
+    private func send() async {
+        guard let report else { return }
+        guard summary.count <= BugReportUpload.summaryMax else {
+            sendError = "Keep what happened under \(BugReportUpload.summaryMax.formatted()) characters to send it."
+            return
+        }
+        sending = true
+        sendError = nil
+        defer { sending = false }
+        do {
+            try await model.sendBugReport(withSummary(report), shared: shared(report), includingLogs: includeLogs, clientID: clientID)
+            sent = true
+        } catch {
+            sendError = error.localizedDescription
         }
     }
 

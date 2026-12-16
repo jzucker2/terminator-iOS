@@ -12,6 +12,25 @@ extension AppModel {
         return try? await api.send(API.serverVersion()).version
     }
 
+    /// Sends the report to the server for its admins to read (`POST /bug-reports`, its 0.54.0):
+    /// online and logged in only, so not through the outbox. `shared` is the text as the screen
+    /// would share it, already redacted: sent as it is when it fits the server's limit, otherwise
+    /// made again to fit (off the main thread: redacting the logs is slow). `clientID` is the
+    /// screen's, the same on every try, so a report whose answer was lost is stored once.
+    func sendBugReport(_ report: BugReport, shared: String, includingLogs: Bool, clientID: UUID) async throws {
+        let text = shared.utf8.count <= BugReportUpload.reportMaxBytes
+            ? shared
+            : await Task.detached(priority: .userInitiated) { report.serverText(includingLogs: includingLogs) }.value
+        let upload = BugReportUpload(
+            summary: report.summary.trimmingCharacters(in: .whitespacesAndNewlines),
+            report: text,
+            appVersion: String("\(AppInfo.version) (\(AppInfo.build))".prefix(BugReportUpload.appVersionMax)),
+            clientID: clientID.uuidString
+        )
+        _ = try await api.send(API.sendBugReport(upload))
+        Log.app.notice("Bug report sent to the server")
+    }
+
     /// Everything a bug report carries but what the user writes. Nothing here is a secret or
     /// health data: versions, the server's address, counts, states, and the app's logs.
     ///

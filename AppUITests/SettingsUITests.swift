@@ -35,6 +35,11 @@ final class SettingsUITests: UITestCase {
         XCTAssertTrue(summary.isHittable)
         type("The list didn't refresh.", into: summary)
         XCTAssertEqual(summary.value as? String, "The list didn't refresh.")
+        // Logged in, it can be sent to the server too (the fake one stores it).
+        let send = app.buttons["bugReport.send"]
+        scrollTo(send)
+        send.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["bugReport.sent"].waitForExistence(timeout: 15), "Sending didn't finish")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
     }

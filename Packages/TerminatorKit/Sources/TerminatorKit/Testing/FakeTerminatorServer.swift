@@ -39,6 +39,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// without them. Each `PUT` stored is counted.
         public var rotationRules: RotationRules? = FakeTerminatorServer.sampleRotationRules
         public var rotationPuts = 0
+        /// Bug reports stored, and how many were today (for the server's 10 a day).
+        public var bugReports: [FakeBugReport] = []
+        public var bugReportsSentToday = 0
         public var unknownTimeZones: Set<String> = []
         /// Gear `POST /gear/{id}/refresh` was asked for.
         public var gearRefreshes: [String] = []
@@ -337,6 +340,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(result))
         case ("GET", "home"):
             return try routeHome(url: url, state: &state)
+        case ("POST", "bug-reports"):
+            return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):
             return try routeRotationRules(method: method, body: body, state: &state)
         default:

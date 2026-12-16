@@ -70,7 +70,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, and the
   server's version. Report a bug (in Settings, and on the login screen) is what you write, plus
   the versions, sync state, settings and recent logs, shown in full and shared as a text file
-  through the share sheet.
+  through the share sheet. Logged in, it can also be sent to the server, for its admins to read
+  on Admin › Bug reports.
 
 ## Installation
 

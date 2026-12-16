@@ -184,8 +184,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   use, from real phones, at no cost to the app. Collect them and send them with the rest, and
   put the latest crash in bug reports (today a crash is covered only by the logs saved when the
   app last went to the background).
-- [ ] **Send bug reports to the server** (a `POST /api/v1/bug-reports` for admins to read),
-  beside sharing them, once the server has somewhere to keep them.
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
   (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
   sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
@@ -298,6 +296,13 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Bug reports sent to the server** (0.12.0,
+  [#12](https://github.com/jzucker2/terminator-iOS/issues/12)): logged in, Report a bug has a
+  Send button beside Share, for the server's admins to read on Admin › Bug reports (its 0.54.0,
+  `POST /bug-reports`). Online only, not queued; one `client_id` per report, so a second tap
+  after a lost answer stores it once. A report over the server's 400,000 bytes leaves out the
+  launch before's logs, then this launch's oldest lines, saying so. The server's refusals (10 a
+  day, 20 waiting to be read) show in its words. From the login screen it stays share-only.
 - [x] **Setting up the workout rotation** (0.12.0): Profile's Workout rotation row opens an
   editor like the server's web page: a day for each name preset (and anything already in the
   rotation), the workouts paused for now, Show on Home, and Clear rotation. Offline like gear:
