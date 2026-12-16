@@ -101,15 +101,18 @@ metadata to tell them apart (`TerminatorStore.StoreProblem`):
   phone's protected data (`ProtectedData`, iOS's `protectedDataDidBecomeAvailableNotification`;
   at once if it's available) before it makes the engine, then opens the store again, so nothing
   runs from memory meanwhile and nothing done then is lost. What awaits `start()` (a
-  notification's action, a background refresh) waits too. It always tries again rather than
+  notification's action) waits too. It always tries again rather than
   first asking whether the phone is locked, which would race an unlock during the open.
 - **It still can't be read on that second try** (a damaged file): the app runs from memory that
   launch, without an alert, as a later launch may open it.
 
 The screens read the model's current container (`RootView`), and are made again when it's
 replaced (`containerGeneration`). The alerts stay outside what's made again: an `.id` on the
-view that presents an alert at launch stops it showing, as an early version of this did. Bug reports say which case applies ("Saved data") and whether a copy
-is set aside.
+view that presents an alert at launch stops it showing, as an early version of this did. Bug
+reports say which case applies ("Saved data") and whether a copy is set aside.
+
+A background refresh before the first unlock never gets as far as that wait: the login is in
+the keychain readable only after the first unlock, so it finds none and does nothing.
 
 A schema version never changes once any phone may have saved with it: that's how a store comes
 to match no version. `SchemaFreezeTests` holds each version's shape as Core Data hashes it, and
