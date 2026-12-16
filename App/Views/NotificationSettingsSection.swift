@@ -14,6 +14,8 @@ struct NotificationSettingsSection: View {
     @Binding var message: String?
     /// Nil while it's being read.
     @State private var permission: PushPermission?
+    /// Each kind's switch, read from the server (nil: not yet, offline, or a server before 0.51.0).
+    @State private var kinds: [NotificationKindSetting]?
 
     private var profile: CachedProfile? { profiles.first }
 
@@ -41,6 +43,9 @@ struct NotificationSettingsSection: View {
             Text(footer)
         }
         .task { await readPermission() }
+        // Read here, on the section, which is always drawn: on the switches' own list, empty until
+        // read, it would never run.
+        .task { kinds = try? await model.notificationKinds() }
         // Back from iOS Settings, where it may have been turned on or off.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await readPermission() } }
@@ -70,7 +75,7 @@ struct NotificationSettingsSection: View {
             }
         ))
         .disabled(profile?.notifyNewActivities != true)
-        NotificationKindSwitches(enabled: profile?.notifyNewActivities == true, message: $message)
+        NotificationKindSwitches(enabled: profile?.notifyNewActivities == true, kinds: $kinds, message: $message)
         Button("Send a test notification") { send(nil) }
         // A real activity's notifications, every button offered, to try them without a new one.
         Menu("Send a sample") {
@@ -142,8 +147,8 @@ struct NotificationSettingsSection: View {
 private struct NotificationKindSwitches: View {
     @Environment(AppModel.self) private var model
     let enabled: Bool
+    @Binding var kinds: [NotificationKindSetting]?
     @Binding var message: String?
-    @State private var kinds: [NotificationKindSetting]?
     /// A change is on its way: the switches wait for it, so answers can't arrive out of order.
     @State private var saving = false
 
@@ -160,7 +165,6 @@ private struct NotificationKindSwitches: View {
             .disabled(!enabled || saving)
             .accessibilityIdentifier("settings.notifications.\(setting.kind.rawValue)")
         }
-        .task { kinds = try? await model.notificationKinds() }
     }
 
     private func set(_ kind: NotificationKind, on: Bool) {
