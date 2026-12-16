@@ -54,7 +54,10 @@ note "The project: Xcode $project (\`xcodeVersion\` in \`project.yml\`)."
 # 15.0's release was 15A240d), so ask xcodereleases.com; for a build it doesn't know, go by the
 # app's name (Xcode-beta.app from Apple, Xcode_27.3_beta.app on GitHub's runners).
 local_xcode=""
-for app in /Applications/Xcode*.app; do
+for link in /Applications/Xcode*.app; do
+  # Judged by the app itself: on GitHub's runners Xcode.app and Xcode_27.3.app can be links to
+  # a beta's Xcode_27.3_beta.app.
+  app=$(cd -P "$link" 2>/dev/null && pwd) || continue
   plist="$app/Contents/version.plist"
   [[ -f "$plist" ]] || continue
   version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)
@@ -62,7 +65,7 @@ for app in /Applications/Xcode*.app; do
   kind=unknown
   [[ -n "$releases" ]] && kind=$(release_info "$build")
   [[ -n "$kind" ]] || kind=unknown # the feed wasn't usable JSON
-  if [[ "$kind" == other ]] || { [[ "$kind" == unknown ]] && [[ "$app" =~ [Bb]eta|RC|[Cc]andidate ]]; }; then
+  if [[ "$kind" == other ]] || { [[ "$kind" == unknown ]] && [[ "${app##*/}" =~ [Bb]eta|RC|[Cc]andidate ]]; }; then
     continue
   fi
   if [[ -z "$local_xcode" ]] || newer "$version" "$local_xcode"; then local_xcode=$version; fi
