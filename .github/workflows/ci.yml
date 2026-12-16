@@ -91,7 +91,7 @@ jobs:
         run: swift test --package-path Packages/TerminatorKit
 
   app-shard:
-    name: App tests (shard ${{ matrix.shard }} of 2)
+    name: App tests (shard ${{ matrix.shard }} of 3)
     # Skipped only when the changes job said, in so many words, that only docs changed since the
     # last passing commit. A skipped job counts as passing for a required check, so anything
     # else runs it: the changes job failing, or saying nothing (!cancelled() runs it even then).
@@ -99,12 +99,12 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: xcode-27  # the iOS 27 SDK (see the package job)
     timeout-minutes: 45
-    # The app's tests, split in two (make test-shard: the Makefile says which is where) and run
-    # on two runners at once. Each builds the app and boots its own simulator.
+    # The app's tests, split in three (make test-shard: the Makefile says which is where) and
+    # run on three runners at once. Each builds the app and boots its own simulator.
     strategy:
-      fail-fast: false # both shards' failures, not only the first
+      fail-fast: false # every shard's failures, not only the first
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
@@ -136,13 +136,13 @@ jobs:
 
   app:
     name: App build, unit and UI tests
-    # One result for both shards, under the name the app's tests have always had, to require
-    # on master: it passes when both passed, or when both were skipped for a docs-only change.
+    # One result for all the shards, under the name the app's tests have always had, to require
+    # on master: it passes when all passed, or when all were skipped for a docs-only change.
     needs: [changes, app-shard]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Both shards passed
+      - name: Every shard passed
         env:
           SHARDS: ${{ needs.app-shard.result }}
           APP_CHANGED: ${{ needs.changes.outputs.app }}

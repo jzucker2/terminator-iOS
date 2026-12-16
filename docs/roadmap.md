@@ -237,27 +237,16 @@ logs directly from the Collector.
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
-- [ ] **Faster app tests in CI**, what's left after 0.8.2. [Testing](testing.md) records where
+- [ ] **Faster app tests in CI**, what's left after 0.8.3. [Testing](testing.md) records where
   the time goes and everything tried so far, with what worked and what didn't; add each new
-  attempt there. The simulator's first boot
-  on a fresh runner takes about 4 minutes before any test runs, on each runner; booting it early
-  doesn't help on these runners (0.8.2). To try, one at a time and measured from the job's log:
+  attempt there. The simulator's first boot on a fresh runner takes about 4 minutes before any
+  test runs, on each runner; booting it early doesn't help on these runners (0.8.2), and a
+  fourth shard would go over GitHub's limit of 5 macOS jobs at once. To try, one at a time and
+  measured from the job's log:
   - caching the build between runs (DerivedData, keyed on `project.yml`, the package's sources
     and the Xcode version);
   - fewer, longer UI tests (one launch walking several screens), since each launch costs about
-    7 seconds, keeping them stable as AGENTS.md asks;
-  - a third shard, below.
-- [ ] **A third test shard, with SwiftLint on Linux.** Each shard pays about 5.3 minutes before
-  testing (1.5 building, 3.8 booting the simulator), so a third takes each shard's job from
-  about 10.6 minutes to 8.8. GitHub runs at most 5 macOS jobs at once for the account (Free and
-  Pro plans), and a run already uses 4 (SwiftLint, the package tests, two shards): a third
-  shard would take the last, and a second run at the same time (another pull request, master
-  after a merge) would wait for runners. So move SwiftLint to `ubuntu-latest` first (SwiftLint
-  runs on Linux: pin its Linux build in `scripts/install-tools.sh`, and check it reports the same
-  as on the Mac, since `make lint` runs there), leaving 3 macOS jobs a run plus the shards. Then
-  a third shard: `SHARD_2_CLASSES` beside `SHARD_1_CLASSES`, the last shard still everything
-  not listed (AGENTS.md), and the matrix `[1, 2, 3]`. Measure against two shards before keeping
-  it.
+    7 seconds, keeping them stable as AGENTS.md asks.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
 
@@ -281,6 +270,14 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **A UI test's first launch sometimes timed out on CI** ([Testing](testing.md), "Known
+  flakes"): the simulator's own first-boot work starved the app's first launch on the 3-CPU
+  runner. 0.8.3 warms the simulator up before the tests (`scripts/warm-up-simulator.sh`); check
+  over the next runs that the timeout has stopped, and how long the warm-up takes (the
+  "warm-up:" lines in the shards' logs). If it hasn't stopped, try the indexing switch next.
+  CI also tested on the oldest simulator runtime (iOS 27.0, whose keyboard crashed under Xcode
+  27.2); 0.8.3 picks the newest. With that, see whether the warm-up is still needed (whether
+  27.2's first launch is still slow), and take it out if not.
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)
@@ -314,6 +311,11 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Three test shards** (0.8.3): the app's tests run on three runners at once (`make
+  test-shard SHARD=3`), with the last shard still everything not listed, and notes and a script
+  (`scripts/shard-times.sh`) for keeping them balanced. SwiftLint on Linux, to free a macOS
+  runner, worked but wasn't worth its parts, so it stays on macOS. [Testing](testing.md) has the
+  measurements.
 - [x] **Booting the simulator early in CI, tried again and dropped** (0.8.2). Started in the
   background before the tools and the build, it slowed everything else on the runner's few
   cores: Xcode took 5.3 minutes to open the project (normally seconds), and single compile steps
