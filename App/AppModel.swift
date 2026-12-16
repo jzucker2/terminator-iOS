@@ -139,6 +139,9 @@ final class AppModel {
             Log.app.notice("Opening the saved data again, the phone's data now available")
             Self.logStore(opened.problem, waitingForUnlock: false)
         }
+        // Read at init too, but before the first unlock UserDefaults can't be read, and init
+        // would have taken Health as not connected and its switch as the default.
+        readHealthState()
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store)
         network.start { [weak self] in
