@@ -37,10 +37,17 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 - [ ] **A switch for each follow-up notification** in Settings › Notifications: a run's shoes,
   a run's name, a workout's presets and yoga's name, each with when that kind was last sent to
-  you. Today there's only "New activities" (all or none) and "For every activity". Needs the
-  server first: a preference per kind on `PATCH /users/me/preferences`, and when each kind was
-  last sent ([terminator#64](https://github.com/jzucker2/terminator/issues/64)). `missing`, and
-  so Home's "what needs doing", stays as it is with a kind turned off.
+  you. Waits on the server's 0.51.0
+  ([terminator#65](https://github.com/jzucker2/terminator/pull/65), for
+  [terminator#64](https://github.com/jzucker2/terminator/issues/64)), not merged yet:
+  `notify_run_shoes`, `notify_run_rename`, `notify_workout` and `notify_yoga` on `GET /users/me`
+  and `PATCH /users/me/preferences` (on by default; `notify_new_activities` stays the master
+  switch), and `run_shoes_notified_at`, `run_rename_notified_at`, `workout_notified_at` and
+  `yoga_notified_at` (`null` until one is sent). Read them as optional, so an older server still
+  works; caching them on `CachedProfile` means a new schema version and its migration test.
+  Samples ignore the switches and don't set the times; `missing` doesn't change, so Home's
+  "what needs doing" stays as it is. Once the app reads them, the server's contract test and
+  `docs/ios-app.md` get them too.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
