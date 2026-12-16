@@ -12,13 +12,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Look and feel
 
-- [ ] **Go over the activity's page** (`ActivityDetailView`): it looks unfinished. Two causes
-  are known. The icon beside the sport is too big: it's `.resizable().scaledToFit()` in a `Label`
-  with no frame, so it grows to the room it's given; size it to the text, as the rows do. And
-  it shows the sport's icon even when the activity has a preset: it uses
-  `ServerIcon.forSport`, where the rows use `ServerIcon.forActivity` (the preset's icon, then
-  the sport's, as the server's web app does). Beyond those, look at its layout as a whole: the
-  header, the stat grid, the gear row, and how it reads on a small phone and an iPad.
+- [ ] **Go over the activity's page** (`ActivityDetailView`) on a small phone and an iPad: the
+  header, the stat grid, the gear row, and how they read there. (0.10.0 fixed its two known
+  causes, the icon that grew to fill the page and the sport's icon shown over a preset's; it
+  now looks right on an iPhone 18 Pro.)
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -37,9 +34,9 @@ where it fails, how, since when, and what it covered. None at the moment.
   data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
   unlocked: Health is locked until then), no weight today (not measured, which is fine), a
   sync that's failing or offline. Each with what to do, if anything (connect, upload now,
-  check Strava on the server). The server now says when it last heard from Strava
-  (`strava.last_synced_at`, `last_event_at` and `webhook` on `GET /home`, its 0.52.0; or
-  `GET /strava/account`).
+  check Strava on the server). Home already shows when the server last heard from Strava
+  (0.10.0, from `GET /home`'s `strava`), and the app keeps whether its webhook is on
+  (`CachedHome.stravaWebhook`), unused so far.
 - [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
   `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
   background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
@@ -133,19 +130,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Offline and sync
 
-- [ ] **Home from one request** (`GET /home?tz=`, the server's 0.52.0,
-  [terminator#67](https://github.com/jzucker2/terminator/pull/67), merged and deployed): today's steps toward the
-  goal and the week's, this week's totals in all and per sport (with `garmin_devices` for
-  Garmin's attribution), this week's activities, what needs doing (the last 7 days), the Strava
-  account's freshness, current injuries and the workout rotation when it's shown on Home. Sent
-  with the phone's time zone (`TimeZone.current.identifier`), so today and this week follow the
-  phone's calendar and week start, not the server's `TIMEZONE`. To decide, keeping Home offline
-  first: cache the answer (a new `@Model`, so a new schema version and its migration test, after
-  "Schema versions that can't go wrong") or keep it in memory and fall back to what Home works
-  out from the cache today; and how a change still queued shows on top (an activity renamed
-  offline shouldn't jump back in "needs doing"). Needs a `/home` route in
-  `FakeTerminatorServer` with its `422` for an unknown time zone. Then Home can show the
-  rotation and when Strava was last heard from ("Say what's missing today").
 - [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
   are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
   server reported as offline without ending the login
@@ -174,10 +158,11 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
-- [ ] **The workout rotation** in the Profile tab (`GET /rotation`, `GET`/`PUT /rotation/rules`):
-  yesterday, today and tomorrow, and pausing workouts (`paused`), which a current injury's page
-  could suggest, as the server's web app does. Offline like injuries: rules cached, a change
-  queued.
+- [ ] **Setting up the workout rotation** in the Profile tab (`GET`/`PUT /rotation/rules`): its
+  days, whether Home shows it (`show_on_home`), and pausing workouts (`paused`), which a current
+  injury's page could suggest, as the server's web app does. Offline like injuries: rules
+  cached, a change queued. Home already shows yesterday, today and tomorrow (0.10.0, from
+  `GET /home`).
 - [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
   activities, narrowed to a sport or a preset, as on the server's injury page. Online only
   unless the activities it needs are cached (the newest 600 may not reach back far enough).
@@ -251,6 +236,13 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **The rotation's time zone, on the server's side**
+  ([terminator#76](https://github.com/jzucker2/terminator/issues/76)). `GET /home` works the
+  rotation out in the `tz` it's sent, but its `RotationStatus` docstring and `docs/api.md` say
+  the server's `TIMEZONE`, which is why 0.10.0 first left `tz` out (Bugbot caught it). The app
+  sends `tz` now, so nothing's broken. When the issue closes: check the app's comments
+  (`API/Home.swift`, `SyncEngine.pullHome`) and `docs/architecture.md` still match what the
+  server says, and if `GET /rotation` gains `tz`, use it in "Setting up the workout rotation".
 - [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
   a store planted on disk; no phone has a store no version matches any more. The setting
@@ -271,18 +263,14 @@ logs directly from the Collector.
   retries a launch failure once (`scripts/retry-launch-failures.sh`), so these no longer fail CI. Watch
   the shards' warnings: if forgiven retries pass about one run in five, find the cause (each
   costs a few minutes).
-- [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
-  waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
-  await what it waits for. Find what's still finishing then (a write after the pull's answer)
-  and await it, or hold it at the fake server's gate.
 - [ ] **Show the phone's and the server's time zones** in Settings, perhaps in About, perhaps
   only when they differ (where it goes is still to decide). The server works in its own
   `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
   follow it, so a phone in another zone can see a day's totals split differently than expected.
   The phone's zone is `TimeZone.current`. The server's is `timezone` on `GET /home` asked
-  without `tz` (its 0.52.0); with "Home from one request" below, the app sends its own zone and
-  the difference matters less (check-in dates and `GET /activities` filters still follow the
-  server's).
+  without `tz` (its 0.52.0). Since 0.10.0 the app sends its own zone there, so the rotation
+  follows the phone's days, and the difference matters less (check-in dates and
+  `GET /activities` filters still follow the server's).
 - [ ] **Measurement and daily total labels from the server's kinds lists**
   (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
   They agree today; the app's are built in.
@@ -303,6 +291,22 @@ logs directly from the Collector.
   latest check-in changes, since a pull doesn't fetch those injuries' check-ins otherwise.
 
 ## Done
+
+- [x] **Home shows the workout rotation and when Strava was last heard from** (0.10.0), from
+  the server's `GET /home` (its 0.52.0), pulled with the rest at each sync and saved on the phone
+  (`CachedHome`, SchemaV6), so they show offline too. Only what the cache can't work out comes
+  from it: the totals, activities and what needs doing are still Home's own, from the cached
+  activities, with unsent changes on top. A server without `/home` (a 404) shows neither. The
+  rotation is asked for in the phone's time zone, so its today is the phone's, and shows
+  yesterday, today and tomorrow, so one pulled yesterday is still named right. The week's totals name the Garmin devices behind them, as Garmin asks.
+- [x] **The activity's page has a small icon again, and a preset's** (0.10.0): the sport's icon
+  had grown to fill half the page, and showed the sport's icon where the lists show a preset's.
+  Gear's page and Profile's gear row had the same unsized icon. All use `ServerIconImage` now,
+  sized to the text.
+- [x] **No sleeps left in the unit tests** (0.10.0): `loggingOutDuringAPullLeavesNothingBehind`
+  and `cancellingASyncStopsItWritingAfterAWipe` waited 0.4 seconds for a write after a
+  cancelled pull. None can come: a sync's call returns only once its task, and the fetches it
+  runs as children, have ended.
 
 - [x] **Saved data that can't be opened is handled, and can't be caused again** (0.9.0). Seen
   testing 0.8.0: a phone that ran an early 0.7.0 build had a store no schema version matched

@@ -139,16 +139,20 @@ struct ActivityDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
+                    // A preset's icon, or else the sport's, as in the lists.
                     Label {
                         Text(SportType.displayName(activity.sportType))
+                            .foregroundStyle(.secondary)
                     } icon: {
-                        Image(ServerIcon.forSport(activity.sportType))
-                            .resizable()
-                            .scaledToFit()
-                            .accessibilityHidden(true)
+                        ServerIconImage(
+                            ServerIcon.forActivity(
+                                sport: activity.sportType, presetName: activity.presetName, name: activity.displayName
+                            ),
+                            size: 20, relativeTo: .subheadline
+                        )
                     }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .accessibilityIdentifier("activity.sport")
                     Text(activity.displayName)
                         .font(.largeTitle.bold())
                     if let date = activity.startDate {
@@ -168,8 +172,7 @@ struct ActivityDetailView: View {
                     Label {
                         Text(used.displayName)
                     } icon: {
-                        Image(ServerIcon.forGear(kind: used.kind)).resizable().scaledToFit().foregroundStyle(.tint)
-                            .accessibilityHidden(true)
+                        ServerIconImage(ServerIcon.forGear(kind: used.kind), size: 20, relativeTo: .subheadline)
                     }
                     .font(.subheadline.weight(.medium))
                     .accessibilityIdentifier("activity.gear")

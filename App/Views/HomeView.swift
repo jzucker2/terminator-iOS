@@ -3,7 +3,9 @@ import SwiftUI
 import TerminatorKit
 
 /// The first tab: today and this week at a glance, what needs doing, and how fresh it all is.
-/// Everything comes from the cache (``HomeSummary``), so it opens at once and offline.
+/// Everything comes from the cache (``HomeSummary``), so it opens at once and offline: the
+/// totals and lists worked out from the cached activities, and what only the server knows (the
+/// rotation, the Strava account's freshness) kept from its last `GET /home` (``CachedHome``).
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \CachedActivity.startDate, order: .reverse) private var activities: [CachedActivity]
@@ -11,6 +13,7 @@ struct HomeView: View {
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
     @Query private var issues: [SyncIssue]
+    @Query private var homes: [CachedHome]
     @State private var renaming: CachedActivity?
     @State private var editing: CachedActivity?
 
@@ -36,6 +39,9 @@ struct HomeView: View {
                     day: days.first { Calendar.current.isDate($0.date, inSameDayAs: now) },
                     goal: profile?.dailyStepGoal, units: units
                 )
+                if let rotation = homes.first?.rotation {
+                    RotationSection(rotation: rotation, now: now)
+                }
                 WeekSection(week: week, activities: thisWeek, units: units)
                 InjuriesHomeSection()
                 needsDoing(unfinished)
@@ -113,6 +119,19 @@ struct HomeView: View {
                 } else {
                     Text("Not yet")
                 }
+            }
+            // When the server last heard from Strava: new activities only come from there.
+            if let home = homes.first {
+                LabeledContent("Strava") {
+                    if !home.stravaLinked {
+                        Text("Not linked")
+                    } else if let heard = home.stravaLastHeardFrom {
+                        Text(heard, format: .relative(presentation: .named))
+                    } else {
+                        Text("Not yet")
+                    }
+                }
+                .accessibilityIdentifier("home.strava")
             }
             if let upload = model.lastHealthUpload {
                 LabeledContent("Apple Health upload") {
@@ -218,8 +237,11 @@ private struct WeekSection: View {
         } header: {
             Text("This week")
         } footer: {
-            Text(week.start.formatted(.dateTime.month().day()) + " – "
-                + week.end.addingTimeInterval(-1).formatted(.dateTime.month().day()))
+            let range = week.start.formatted(.dateTime.month().day()) + " – "
+                + week.end.addingTimeInterval(-1).formatted(.dateTime.month().day())
+            // Garmin asks totals built from its devices' data to name them.
+            let devices = HomeSummary.garminDevices(activities.map(\.attribution))
+            Text(devices.isEmpty ? range : range + "\n" + devices.joined(separator: ", "))
         }
     }
 

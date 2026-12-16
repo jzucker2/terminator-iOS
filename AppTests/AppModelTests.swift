@@ -468,8 +468,9 @@ struct AppModelTests {
         await server.gate.arrival(of: "GET ")  // the pull is under way
         await model.logOut()
         server.gate.release("GET ")
+        // Every write of a sync is done when its call returns: the engine runs it as one task it
+        // tracks, its fetches as that task's children. So nothing can land after this.
         await refreshing.value
-        try await Task.sleep(for: .milliseconds(400))
         #expect(model.phase == .loggedOut)
         #expect(try count(CachedActivity.self) == 0)
         #expect(try count(CachedProfile.self) == 0)

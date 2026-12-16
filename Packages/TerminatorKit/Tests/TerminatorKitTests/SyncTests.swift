@@ -286,9 +286,10 @@ extension StoreSuites {
             await engine.cancelSyncs()
             try await engine.store.wipe()
             server.gate.release("GET ")
+            // Every write of a sync is done when its call returns (one task the engine tracks, its
+            // fetches that task's children), so nothing can land after this.
             let report = await syncing.value
             #expect(report.outcome == .cancelled)
-            try await Task.sleep(for: .milliseconds(400))
             #expect(try fetch(CachedActivity.self).isEmpty)
             #expect(try fetch(CachedProfile.self).isEmpty)
         }

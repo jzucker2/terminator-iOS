@@ -73,4 +73,32 @@ struct HomeSummaryTests {
         #expect(HomeSummary.stepProgress(steps: 5000, goal: nil) == nil)
         #expect(HomeSummary.stepProgress(steps: 5000, goal: 0) == nil)
     }
+
+    @Test func garminDevicesAreNamedOnceEachInOrder() {
+        let devices = HomeSummary.garminDevices(["Garmin Forerunner 265", nil, "Garmin Edge 540", "Garmin Forerunner 265", ""])
+        #expect(devices == ["Garmin Edge 540", "Garmin Forerunner 265"])
+        #expect(HomeSummary.garminDevices([nil, nil]).isEmpty)
+    }
+
+    @Test func theRotationShowsFromThePhonesYesterdayNamedFromItsToday() throws {
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9)))
+        func rotation(from first: String) throws -> RotationStatusDTO {
+            let day = try #require(DayKey(rawValue: first)?.date(calendar: calendar))
+            let key = { (offset: Double) in DayKey(date: day + offset * 86400 + 3600, calendar: calendar) }
+            return RotationStatusDTO(
+                yesterday: RotationDayDTO(date: key(0), rotationDay: 1, workouts: ["Leg day"]),
+                today: RotationDayDTO(date: key(1), rotationDay: 2, workouts: ["Upper body"]),
+                tomorrow: RotationDayDTO(date: key(2), rotationDay: 3, workouts: ["Full body"])
+            )
+        }
+        // Fresh: all three.
+        let fresh = HomeSummary.rotationDays(try rotation(from: "2026-12-15"), now: now, calendar: calendar)
+        #expect(fresh.map(\.offset) == [-1, 0, 1])
+        // Kept from yesterday: its today is now yesterday, its tomorrow today.
+        let dayOld = HomeSummary.rotationDays(try rotation(from: "2026-12-14"), now: now, calendar: calendar)
+        #expect(dayOld.map(\.offset) == [-1, 0])
+        #expect(dayOld.map(\.day.rotationDay) == [2, 3])
+        // Older: nothing.
+        #expect(HomeSummary.rotationDays(try rotation(from: "2026-12-10"), now: now, calendar: calendar).isEmpty)
+    }
 }
