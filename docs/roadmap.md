@@ -5,6 +5,11 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ## Planned
 
+### Quarantined tests
+
+Flaky tests disabled until they're fixed (AGENTS.md, "UI tests must not be flaky"): each with
+where it fails, how, since when, and what it covered. None at the moment.
+
 ### Look and feel
 
 - [ ] **Go over the activity's page** (`ActivityDetailView`): it looks unfinished. Two causes
@@ -270,14 +275,14 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **A UI test's first launch sometimes timed out on CI** ([Testing](testing.md), "Known
-  flakes"): the simulator's own first-boot work starved the app's first launch on the 3-CPU
-  runner. 0.8.3 warms the simulator up before the tests (`scripts/warm-up-simulator.sh`); check
-  over the next runs that the timeout has stopped, and how long the warm-up takes (the
-  "warm-up:" lines in the shards' logs). If it hasn't stopped, try the indexing switch next.
-  CI also tested on the oldest simulator runtime (iOS 27.0, whose keyboard crashed under Xcode
-  27.2); 0.8.3 picks the newest. With that, see whether the warm-up is still needed (whether
-  27.2's first launch is still slow), and take it out if not.
+- [ ] **A UI test's launch can still fail on CI** ([Testing](testing.md), "Known flakes"): the
+  warm-up's "Timed out while launching" hasn't come back since 0.8.3 (and on iOS 27.2 the first
+  launch still takes 43 to 64 seconds, so it's still needed), but 0.8.4's first run had a
+  different one: the app launched, and the test runner didn't learn its process for 69 seconds
+  and failed the launch ("does not have a process ID"), on an idle machine. Since 0.8.4 a shard
+  retries a launch failure once (`scripts/retry-launch-failures.sh`), so these no longer fail CI. Watch
+  the shards' warnings: if forgiven retries pass about one run in five, find the cause (each
+  costs a few minutes).
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)
@@ -311,6 +316,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Staying current with iOS, Xcode and the tools** (0.8.4): AGENTS.md has a checklist for
+  each new Xcode, major iOS and pinned tool's release, covering the project, CI and the tests,
+  and a rule for CI's Xcode lagging the project's (allowed short term, with an open issue: #18).
+  A monthly workflow (`stay-current.yml`, `scripts/check-current.sh`) keeps one issue listing
+  what's behind. CI's log names the simulator and iOS version it tested on.
+- [x] **One retry when the simulator fails to launch the app** (0.8.4): when every failure in a
+  shard is the app not launching, those tests run once more; any other failure fails the shard
+  (`scripts/retry-launch-failures.sh`; AGENTS.md has the rule).
+- [x] **Quarantining flaky tests** (0.8.4): a test that's flaky (everywhere or only on CI) and
+  can't be fixed at once is skipped and listed under Planned's "Quarantined tests", with how
+  it fails and what it covered, until its cause is fixed (AGENTS.md has the rule).
 - [x] **Three test shards** (0.8.3): the app's tests run on three runners at once (`make
   test-shard SHARD=3`), with the last shard still everything not listed, and notes and a script
   (`scripts/shard-times.sh`) for keeping them balanced. SwiftLint on Linux, to free a macOS

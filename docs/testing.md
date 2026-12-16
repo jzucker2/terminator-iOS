@@ -108,7 +108,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   `ci-early-boot` (with the boot waited for separately) and on `ci-third-shard` (a plain
   `xcodebuild test`). Both runs built without the code index (`COMPILER_INDEX_STORE_ENABLE=NO`,
   new that day), and GitHub's macOS runners were short that day (simulator boots of 2.4 to 6.2
-  minutes). Don't retry tests automatically to hide it (AGENTS.md: fix the cause).
+  minutes). Since 0.8.4 a shard retries it once (see the next entry but one).
 - **What the failed shard's result bundle showed** (its diagnostics, spindump and the
   simulator's log): the runner is a virtual Mac with 3 CPUs and 7 GB. On the freshly booted
   simulator, iOS's own services were still at their first-boot work (`fitnesscoachingd` on a
@@ -121,9 +121,41 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 - **The fix (0.8.3):** `scripts/warm-up-simulator.sh` launches the app before the tests, until
   a launch is quick. On its first CI run there was no timeout; the simulator's first-boot work
   showed up instead in installing the app (about 4 minutes) and the first launches (up to 68
-  seconds), where nothing times out. Being confirmed over more runs: the "warm-up:" lines in
+  seconds), where nothing times out. On iOS 27.2 (the runtime fix below) the first launch was
+  still slow (43 to 64 seconds, then 2), so the warm-up stays: the wait is the fresh simulator's,
+  not 27.0's. Being confirmed over more runs: the "warm-up:" lines in
   each shard's log (and `scripts/shard-times.sh`) say how long it took to settle. Locally it
   settles in under a minute from a shut-down simulator.
+- **The test runner losing the app's launch (0.8.4's first run, not yet fixed).** After the
+  warm-up had settled (368 seconds), shard 3's first UI test (`testDeleteAMeasurement`) failed
+  in `app.launch()`: "Application 'com.jzucker2.terminator' does not have a process ID", after
+  171 seconds, and the test runner then exited (code 75) and restarted. The session log shows
+  the app did launch (pid 6557, 08:08:52) and Xcode confirmed it at once, but the test runner
+  only learned its pid 69 seconds later (08:10:01), and the launch failed anyway. The machine
+  wasn't busy (the spindump: about 14 CPU-seconds in 5 seconds of 3 CPUs, mostly the spindump
+  itself), so this isn't the starved first boot the warm-up fixes, but something between the
+  test runner and the simulator on 27.2. First seen once in about 10 shard runs on 27.2; the
+  next step is to see whether it recurs, and on which test (always a shard's first?).
+- **One retry for the app failing to launch (0.8.4).** Both launch failures above happen before
+  the test's own code runs, are the simulator's, and can't be fixed in the app or the test. So
+  when every failure in a shard is a launch failure, `scripts/retry-launch-failures.sh` runs
+  just those tests once more, in a second `xcodebuild` (its results in `…-retry.xcresult`); any
+  other failure fails the shard with no retry (AGENTS.md, "UI tests must not be flaky"). A retry
+  costs its failed attempt (about 3 minutes for a launch timeout) and the rerun.
+  - **xcodebuild's own retry doesn't work for this.** The first try used
+    `-retry-tests-on-failure -test-iterations 2`, with a check afterwards that only launch
+    failures had been forgiven. On CI, a failure restarted the test runner ("Restarting after
+    unexpected exit"), and xcodebuild then never ran the failed test's second iteration. The
+    launch failure above restarted the runner the same way (exit code 75), so it wouldn't have
+    been retried either. Hence the second run.
+  - Tried locally with a throwaway test failing once: with the launch message it was rerun
+    alone and passed (exit 0); with another message the run failed at once (exit 65).
+- **Typing before the field had the keyboard's focus** (`SettingsUITests.testDeleteAccountAsksOnceMore`,
+  0.8.4's second CI run): the test tapped the password field and typed at once, and on CI the
+  focus hadn't arrived: "Failed to synthesize event: Neither element nor any descendant has
+  keyboard focus", at `typeText`. The test's fault, not the simulator's. Fixed: every test types
+  through `UITestCase.type(_:into:)`, which taps until the field has the focus (up to three
+  taps), then types.
 
 ## How to measure
 
@@ -148,7 +180,7 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
-| 0.8.3 | Testing on the newest iOS runtime installed, not the oldest (`scripts/simulator-destination.sh`) | Not a speed-up but a fix: the oldest (27.0) simulator's keyboard crashed at launch under Xcode 27.2, hanging a test for 11 minutes ("Known flakes"). Whether the first-launch wait also shrinks on 27.2 is to be seen in the warm-up's lines | Yes |
+| 0.8.3 | Testing on the newest iOS runtime installed, not the oldest (`scripts/simulator-destination.sh`) | Not a speed-up but a fix: the oldest (27.0) simulator's keyboard crashed at launch under Xcode 27.2, hanging a test for 11 minutes ("Known flakes"). First run on 27.2: every shard passed, testing 3.2, 2.8 and 3.6 minutes, the run 12.4 minutes; the first warm-up launch still 43 to 64 seconds, so the warm-up stays. CI's log now names the simulator and its iOS version (0.8.4) | Yes |
 | 0.8.3 | Warming up the simulator before the tests (`scripts/warm-up-simulator.sh`: launch the app until a launch is quick), against the first-launch timeout ("Known flakes") | First run: no launch timeout, and testing even (3.3, 3.4, 3.5 minutes). The wait moved rather than vanished: boot 79 to 103 seconds, then `simctl install` about 4 minutes (it waits out the simulator's first-boot work), then launches of 25 to 68 seconds, then 2 to 19, then quick; the tests started about 12 seconds after. Each shard's test step 11.3 to 12.2 minutes, against 5.7 to 14.8 before: about the same on average, much steadier. To confirm over more runs that the timeout has stopped | Yes, being confirmed |
 | 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
 | 0.8.3 | SwiftLint on Linux (`ubuntu-latest`), to free a macOS runner for the third shard: the pinned version's Linux build that uses SourceKit, run in Swift's image (`swift:6.2.4`) | It worked: the same report as the Mac (six planted violations listed alike, exit 2 on both; on CI the same 97 files, no rule skipped), in 0.7 minutes against about 6 seconds on the Mac, off the critical path either way. Dropped as not worth its parts (a Docker image, two more pinned downloads, a Linux install path): one run's 5 macOS jobs fit GitHub's limit of 5 without it, and two runs at once queue either way (10 jobs or 8). Worth it only if macOS runners' queues become the bottleneck | No |

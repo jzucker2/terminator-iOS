@@ -140,6 +140,7 @@ Run `make help` for the list.
 | App unit tests / UI tests | `make test-unit` / `make test-ui` (`PARALLEL=1`: two simulators at once) |
 | A third of the app's tests, as CI's three runners split them | `make test-shard SHARD=1` (or `2`, `3`) |
 | Each CI shard's phases and test classes' times, for balancing them | `scripts/shard-times.sh [run id]` |
+| What's behind: a newer Xcode, CI's Xcode, the pinned tools | `scripts/check-current.sh` |
 | Everything CI runs | `make check` |
 | Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 

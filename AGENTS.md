@@ -48,6 +48,7 @@ Use the Makefile (`make help` lists everything).
 | Lint and every test | `make check` |
 | Scan every commit for secrets (Docker) | `make secrets-check` |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
+| What's behind: Xcode, the pinned tools | `scripts/check-current.sh` |
 
 CI skips the app's build and tests on a pull request when everything since its last passing
 commit is Markdown or `docs/` (`scripts/ci-changes.sh`), since nothing builds or tests those.
@@ -142,6 +143,39 @@ is just what the package tests need on a Mac). Build with the newest Xcode and S
   minimum goes up (to a new major release, once it ships), raise it in both files, delete
   checks and fallbacks the new minimum makes dead, and move off what that release deprecated.
 - Prefer Apple's frameworks to third-party packages for what they cover.
+
+**Staying current with iOS, Xcode and the tools.** Dependabot keeps the workflows' actions
+current, but nothing else: Xcode, the iOS SDK, GitHub's runner images, simulator runtimes and
+the pinned tools are ours to watch. The monthly workflow `stay-current.yml` runs
+`scripts/check-current.sh` on CI's runner image and keeps one issue, "Staying current: what's
+behind", listing what to act on (run the script locally for your Mac's view). When it, or a
+release you notice, says something's behind:
+
+- **A new Xcode (or iOS SDK).** One pull request that moves everything to it, not just the
+  project:
+  - the project: `xcodeVersion` in `project.yml` (and the settings Xcode recommends, put there),
+    and the build free of new warnings and deprecations (move off them in their own change);
+  - CI: the runner label (`xcode-27`) and the comments that name a version, and whether
+    `setup-xcode`'s `latest-stable` now picks it (a shard's log shows `/Applications/Xcode_…`);
+  - the tests: every test passing on the new simulator runtime (CI picks the newest installed,
+    `scripts/simulator-destination.sh`, and logs which), and the speeds in "Keep the tests fast"
+    and `docs/testing.md` measured again, since a new runtime or image changes them;
+  - the docs that name versions (README, AGENTS.md, `docs/`).
+- **A new major iOS.** The above, then raise the minimum as "Platforms and deprecated APIs"
+  says, once it ships (`deploymentTarget`, `Package.swift`), and move off what it deprecated.
+- **CI's Xcode behind the project's.** CI should build with the project's Xcode. When GitHub's
+  runner image doesn't have it yet, building with the newest it has is allowed for a while, but
+  only with an open issue saying so (what's behind, what to watch for, when to close it; #18
+  is the first). Until it closes, use nothing that only the newer Xcode has, since CI would fail
+  on it; close the issue in the change that moves CI to it. `check-current.sh` flags CI behind
+  with no such issue open.
+- **A pinned tool's new release** (SwiftLint, XcodeGen, gitleaks): its version (and checksums)
+  in `scripts/install-tools.sh` or the Makefile and the README, in one pull request, with lint
+  and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
+- **When an upgrade isn't mechanical** (an API to migrate, a runtime that's broken with the new
+  Xcode, a runner without it, a tool with breaking changes): put it on the roadmap's Planned
+  list with what blocks it and what's decided, and open an issue if it waits on someone else
+  (GitHub, the server, a tool's maintainers).
 
 **Concurrency (Swift 6, strict).** The build has complete concurrency checking; keep it free of
 warnings.
@@ -252,6 +286,39 @@ through the screens. In a UI test:
 - Never use sleeps or fixed waits. When one fails on CI only, fix the cause, and run it a few
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.
+- **The one exception: the simulator not launching the app.** Sometimes the iOS simulator on
+  CI's runners fails a test before the test runs: "Timed out while launching application", or
+  the app launches but XCTest never gets its process ("does not have a process ID"). That's the
+  simulator's problem (Apple's, on a small virtual Mac), not the test's, and nothing in the app
+  or the test can fix it. So when every failure in a shard is one of those launch messages,
+  `scripts/retry-launch-failures.sh` runs just those tests once more, and the shard passes if
+  they do; any other failure fails the shard at once, with no retry. Retries show as warnings in
+  the shard's log. (Not xcodebuild's `-retry-tests-on-failure`: a launch failure restarts the
+  test runner, and xcodebuild then skips the retry.)
+  - Add a message to the script's `LAUNCH_FAILURES` only for a failure that happens before the test's
+    own code runs, with the evidence (the session log, the result bundle) in
+    `docs/testing.md`'s "Known flakes". Never add a failure from a query, a tap or an
+    assertion: those are the test's.
+  - Never retry more than once, or retry the whole run, or re-run CI until it passes.
+  - Look at the warnings when you check the shards' times: if retries become common
+    (more than about one run in five), find out why, since each one costs a test's timeout.
+- **Quarantine a test that's flaky and can't be fixed in the change at hand.** A test is
+  flaky when it fails and then passes with nothing changed: a failure that a re-run of the same
+  commit doesn't repeat, or a launch retry landing on the same test twice in about ten runs (then the launch is that test's problem, not
+  the simulator's). Flaky everywhere or only on CI, the same steps:
+  - Fix it in the change that found it if you can. If not, disable it, never delete it: an
+    XCTest gets `throw XCTSkip("Quarantined: flaky, see docs/roadmap.md")` as the first line
+    of the test, a Swift Testing test `.disabled("Quarantined: flaky, see docs/roadmap.md")`.
+    Skipped tests show in the results, so it isn't silently gone.
+  - In the same change, add it to the roadmap's "Quarantined tests" (under Planned): the test,
+    where it fails (everywhere, or CI only), what it does (the message, the step, how long),
+    the runs it failed in, the date, what's been ruled out, and what it covered that nothing
+    else does now. That list is how the user sees which tests are trouble.
+  - Tell the user, and say it in the pull request.
+  - A quarantine is temporary. Fixing the cause removes the skip and the roadmap item in the
+    same change (moved to Done, with the cause), after running it a few times
+    (`-test-iterations 5 -run-tests-until-failure`, on CI too when it was CI only). A test
+    quarantined for good is a test to rewrite or replace: say so on the roadmap instead.
 
 **Style.** SwiftLint's config is `.swiftlint.yml`; 140 columns. Comments say why, in plain
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows

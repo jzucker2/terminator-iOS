@@ -36,9 +36,7 @@ final class LoginUITests: UITestCase {
         typeCode.tap()
 
         let code = app.textFields["pair.code"]
-        XCTAssertTrue(code.waitForExistence(timeout: 5))
-        code.tap()
-        code.typeText("k7q2 m9xd 4tpa")  // as typed: case and spaces don't matter
+        type("k7q2 m9xd 4tpa", into: code)  // as typed: case and spaces don't matter
         app.buttons["pair.submit"].tap()
 
         waitForHome()
