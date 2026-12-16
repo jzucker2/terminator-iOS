@@ -16,6 +16,24 @@ where it fails, how, since when, and what it covered. None at the moment.
   header, the stat grid, the gear row, and how they read there. (0.10.0 fixed its two known
   causes, the icon that grew to fill the page and the sport's icon shown over a preset's; it
   now looks right on an iPhone 18 Pro.)
+- [ ] **Dates in an injury's check-ins, and its page cleaned up** (`InjuryDetailView`,
+  `CheckInRow`, `InjuryWords` in `InjuryViews.swift`). Start with screenshots, on a phone and an
+  iPad, with injuries and check-ins spanning a new year. The dates as they stand:
+  - A check-in's day has no year ("Mon, Dec 14"), and only today gets a word ("Today", not
+    "Yesterday"), so last year's check-ins and past injuries read as this year's. A day that
+    doesn't parse shows the server's raw text (`2026-12-14`).
+  - The injury's own dates ("Since Dec 10", "Dec 10 – Dec 20") have no year either, and never
+    say how long it's been (12 days, 3 weeks).
+  - To decide: a year only when it isn't this one (as Messages and Mail do) or always; and
+    whether each check-in says how far into the injury it was (day 6).
+
+  Then the page as a whole: a header of stacked text with an "Over:" prefix, "Check in" and
+  "It's over today" as plain rows, then the list. To decide: the header's layout (name, place,
+  how long, current or over), where the actions go (toolbar, or a prominent button), how
+  pain over time shows (a small chart from the check-ins, like "Charts" under Apple Health),
+  the empty state, and the same look in the Profile tab's injury rows and Past injuries. All
+  from the cache, so nothing the server needs; an injury's course beside its activities is
+  "An injury's course", under Profile.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
