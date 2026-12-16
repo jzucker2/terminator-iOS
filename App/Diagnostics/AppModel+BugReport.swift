@@ -31,7 +31,8 @@ extension AppModel {
         var sync = [
             BugReport.Row("Network", isOffline ? "offline" : "online"),
             BugReport.Row("Last sync", lastReport.map(Self.describe) ?? "none yet"),
-            BugReport.Row("Changes waiting", "\(outbox.count)")
+            BugReport.Row("Changes waiting", "\(outbox.count)"),
+            BugReport.Row("Saved data", savedDataState)
         ]
         sync += outbox.enumerated().map { BugReport.Row("Waiting \($0.offset + 1)", $0.element) }
         sync += issues.map { BugReport.Row("Problem", $0) }
@@ -60,6 +61,19 @@ extension AppModel {
             logs: logs,
             earlierLogs: earlier
         )
+    }
+
+    /// The cache's state: whether it opened, and whether a copy that couldn't be read was set
+    /// aside (its contents never go in a report: they hold health data).
+    private var savedDataState: String {
+        let state = switch storeProblem {
+        case .matchesNoVersion: "matches no schema version: running from memory"
+        case .unreadable where waitsForUnlock: "can't be read yet: waiting for the phone to be unlocked"
+        case .unreadable: "couldn't be opened: running from memory"
+        case nil: "opened"
+        }
+        let aside = TerminatorStore.setAsideURL(for: storeURL).path(percentEncoded: false)
+        return FileManager.default.fileExists(atPath: aside) ? state + "; an unreadable copy is set aside" : state
     }
 
     private func serverRows(attempted: URL?, login: LoginAttempt?, version: String?) -> [BugReport.Row] {

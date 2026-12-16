@@ -14,7 +14,6 @@ struct TerminatorApp: App {
         WindowGroup {
             RootView()
                 .environment(appDelegate.model)
-                .modelContainer(appDelegate.model.container)
                 .onOpenURL { url in
                     Task { await appDelegate.model.open(url) }
                 }

@@ -18,6 +18,12 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        // The screens read the model's cache, which is replaced when the saved data starts over
+        // or opens after the phone's first unlock: they're made again on the new one, so no query
+        // keeps reading the old. Only the screens: the alerts below stay outside, since an id on
+        // what presents an alert at launch stops it showing.
+        .modelContainer(model.container)
+        .id(model.containerGeneration)
         .animation(.default, value: model.phase)
         .alert(
             "Logging in with a QR code",
@@ -30,11 +36,16 @@ struct RootView: View {
         .alert("Saved data can't be opened", isPresented: Binding(
             get: { model.storeCouldNotOpen }, set: { if !$0 { model.storeCouldNotOpen = false } }
         )) {
-            Button("OK", role: .cancel) {}
+            Button("Start Over", role: .destructive) {
+                Task { await model.startOverWithNewSavedData() }
+            }
+            .accessibilityIdentifier("store.startOver")
+            Button("Not Now", role: .cancel) {}
         } message: {
             Text(
-                "Terminator couldn't open its saved data, so nothing will be kept after you close it. "
-                    + "Delete and reinstall the app to fix this. Your activities come back from the server."
+                "Terminator couldn't open its saved data, so nothing is kept after you close it. "
+                    + "Start over to save again: your activities come back from the server, "
+                    + "but changes that weren't sent yet can't be recovered."
             )
         }
     }

@@ -1,0 +1,102 @@
+import CoreData
+import Foundation
+import SwiftData
+import Testing
+@testable import TerminatorKit
+
+/// Each schema version's shape, as Core Data hashes it, recorded when the version first shipped.
+/// A version that has been on any phone, a test build included, must never change: a store saved
+/// with its old shape would then match no version, and the app couldn't open it (the roadmap's
+/// "Schema versions that can't go wrong", AGENTS.md's "SwiftData schema"). A change to a stored
+/// property needs a new version instead.
+///
+/// Adding a version: add it to ``recorded`` with the hashes this test prints for it. Never edit
+/// a version's hashes to make the test pass.
+@Suite("Schema versions never change") struct SchemaFreezeTests {
+    static let recorded: [String: [String: String]] = [
+        "SchemaV1": [
+            "CachedActivity": "9Nd8PoouuMM+++wq9rwXpOSSBn8zy+gCJvo2BBndPW0=",
+            "CachedDay": "zsS3TwFH2qDMFfzg1kBSQ3/l2vapHE/t48E+tuyVaVo=",
+            "CachedMeasurement": "bOx8SwgemarPpgGS67hUtnX/7Knujt+75Qc9/FLO+7I=",
+            "CachedProfile": "SNVZJGCWevTD/wyZfSgZNe/jJyx5aogPXSLWI6BjnsA=",
+            "PendingOperation": "fdgZ0hQ87pAm8nuZjiFSMb1yy+CIdchsQNMKkwGJ2YE=",
+            "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
+        ],
+        "SchemaV2": [
+            "CachedActivity": "IEvPPBcXoxgCbfRkp8bck0zKMW85KXKBIXwNSspNZB4=",
+            "CachedDay": "zsS3TwFH2qDMFfzg1kBSQ3/l2vapHE/t48E+tuyVaVo=",
+            "CachedMeasurement": "bOx8SwgemarPpgGS67hUtnX/7Knujt+75Qc9/FLO+7I=",
+            "CachedProfile": "SNVZJGCWevTD/wyZfSgZNe/jJyx5aogPXSLWI6BjnsA=",
+            "PendingOperation": "fdgZ0hQ87pAm8nuZjiFSMb1yy+CIdchsQNMKkwGJ2YE=",
+            "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
+        ],
+        "SchemaV3": [
+            "CachedActivity": "IEvPPBcXoxgCbfRkp8bck0zKMW85KXKBIXwNSspNZB4=",
+            "CachedDay": "zsS3TwFH2qDMFfzg1kBSQ3/l2vapHE/t48E+tuyVaVo=",
+            "CachedMeasurement": "bOx8SwgemarPpgGS67hUtnX/7Knujt+75Qc9/FLO+7I=",
+            "CachedProfile": "CebnLMVlGOarAVCc6fZqquMjdUs4MxYDnCidKdA05Io=",
+            "PendingOperation": "fdgZ0hQ87pAm8nuZjiFSMb1yy+CIdchsQNMKkwGJ2YE=",
+            "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
+        ],
+        "SchemaV4": [
+            "CachedActivity": "y8y2KCHFUoq10Khs5ymvxNAqMk/pC37lJdTO3aE9UMc=",
+            "CachedDay": "zsS3TwFH2qDMFfzg1kBSQ3/l2vapHE/t48E+tuyVaVo=",
+            "CachedMeasurement": "bOx8SwgemarPpgGS67hUtnX/7Knujt+75Qc9/FLO+7I=",
+            "CachedProfile": "CebnLMVlGOarAVCc6fZqquMjdUs4MxYDnCidKdA05Io=",
+            "PendingOperation": "fdgZ0hQ87pAm8nuZjiFSMb1yy+CIdchsQNMKkwGJ2YE=",
+            "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
+        ],
+        "SchemaV5": [
+            "CachedActivity": "y8y2KCHFUoq10Khs5ymvxNAqMk/pC37lJdTO3aE9UMc=",
+            "CachedCheckIn": "9UUNuRc2SJPq7Eq4AuPypz5TY81UmAub8KNZUQq8v34=",
+            "CachedDay": "zsS3TwFH2qDMFfzg1kBSQ3/l2vapHE/t48E+tuyVaVo=",
+            "CachedGear": "kedXaX7nsykhbqBaKhY/WWa2aQ1z3Uc/ttVlSk5WQFA=",
+            "CachedInjury": "+mvnom+QOBqPgPpM3ud4XW2tmrNOyKGLZj1hPvh8lac=",
+            "CachedMeasurement": "bOx8SwgemarPpgGS67hUtnX/7Knujt+75Qc9/FLO+7I=",
+            "CachedProfile": "CebnLMVlGOarAVCc6fZqquMjdUs4MxYDnCidKdA05Io=",
+            "PendingOperation": "fdgZ0hQ87pAm8nuZjiFSMb1yy+CIdchsQNMKkwGJ2YE=",
+            "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
+        ]
+    ]
+
+    /// Each entity's version hash, base64, by name: what a store's metadata is matched against.
+    static func hashes(of version: any VersionedSchema.Type) -> [String: String] {
+        guard let model = NSManagedObjectModel.makeManagedObjectModel(for: version.models) else { return [:] }
+        return model.entityVersionHashesByName.mapValues { $0.base64EncodedString() }
+    }
+
+    static func name(of version: any VersionedSchema.Type) -> String {
+        String(describing: version)
+    }
+
+    /// The hashes as code to paste into ``recorded``.
+    static func code(for versions: [any VersionedSchema.Type]) -> String {
+        versions.map { version in
+            let entities = hashes(of: version).sorted { $0.key < $1.key }
+                .map { "            \"\($0.key)\": \"\($0.value)\"" }
+                .joined(separator: ",\n")
+            return "        \"\(name(of: version))\": [\n\(entities)\n        ]"
+        }.joined(separator: ",\n")
+    }
+
+    @Test func everyVersionIsRecorded() {
+        let versions = TerminatorMigrationPlan.schemas
+        let missing = versions.filter { Self.recorded[Self.name(of: $0)] == nil }
+        #expect(missing.isEmpty, "Record these versions' hashes in SchemaFreezeTests.recorded:\n\(Self.code(for: missing))")
+        #expect(Set(Self.recorded.keys) == Set(versions.map(Self.name)), "A recorded version isn't in the migration plan")
+    }
+
+    @Test(arguments: TerminatorMigrationPlan.schemas.map(SchemaFreezeTests.name))
+    func aVersionKeepsItsShape(_ name: String) throws {
+        let version = try #require(TerminatorMigrationPlan.schemas.first { Self.name(of: $0) == name })
+        let recorded = try #require(Self.recorded[name], "\(name) isn't recorded yet")
+        #expect(
+            Self.hashes(of: version) == recorded,
+            """
+            \(name) changed shape. A version that has shipped can't change: add a new version with the change instead \
+            (AGENTS.md, "SwiftData schema"). Its hashes now:
+            \(Self.code(for: [version]))
+            """
+        )
+    }
+}
