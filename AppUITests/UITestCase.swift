@@ -12,9 +12,13 @@ class UITestCase: XCTestCase {
     /// slowest part of a test, so only the tests of logging in (`LoginUITests`) type it.
     var launchesLoggedIn: Bool { true }
 
+    /// More launch arguments, for a class whose tests need the fake server set up otherwise
+    /// (`-ui-testing-quiet-day`).
+    var extraLaunchArguments: [String] { [] }
+
     override func setUp() async throws {
         continueAfterFailure = false
-        app.launchArguments = ["-ui-testing"] + (launchesLoggedIn ? ["-ui-testing-logged-in"] : [])
+        app.launchArguments = ["-ui-testing"] + (launchesLoggedIn ? ["-ui-testing-logged-in"] : []) + extraLaunchArguments
         app.launch()
     }
 

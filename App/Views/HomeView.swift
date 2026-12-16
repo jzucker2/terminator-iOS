@@ -42,7 +42,10 @@ struct HomeView: View {
                 if let rotation = homes.first?.rotation {
                     RotationSection(rotation: rotation, now: now)
                 }
-                WeekSection(week: week, activities: thisWeek, units: units)
+                WeekSection(
+                    week: week, activities: thisWeek, units: units,
+                    note: activityNote(starts: activities.filter { $0.syncState != .pendingDelete }.map(\.startDate), now: now)
+                )
                 InjuriesHomeSection()
                 needsDoing(unfinished)
                 status
@@ -111,13 +114,40 @@ struct HomeView: View {
         }
     }
 
+    /// Why today has no activity, or nil when it has one.
+    private func activityNote(starts: [Date?], now: Date) -> TodayNote.Activities? {
+        guard !TodayNote.hasActivityToday(starts: starts, now: now) else { return nil }
+        let home = homes.first
+        return TodayNote.activities(
+            stravaLinked: home?.stravaLinked, lastHeard: home?.stravaLastHeardFrom, webhook: home?.stravaWebhook ?? false, now: now
+        )
+    }
+
     @ViewBuilder private var status: some View {
         Section("Up to date") {
-            LabeledContent("Last sync") {
-                if let synced = profile?.lastSyncedAt {
-                    Text(synced, format: .relative(presentation: .named))
-                } else {
-                    Text("Not yet")
+            if let failure = TodayNote.syncFailure(model.lastReport) {
+                // A failure shows here, not only in Settings; tapping syncs again.
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent("Last sync") {
+                            Text(model.isSyncing ? "Syncing…" : "Failed \(failure.at.formatted(.relative(presentation: .named)))")
+                        }
+                        Text(failure.reason).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .foregroundStyle(.primary)
+                .disabled(model.isSyncing)  // one retry at a time
+                .accessibilityHint("Syncs again")
+                .accessibilityIdentifier("home.syncFailed")
+            } else {
+                LabeledContent("Last sync") {
+                    if let synced = profile?.lastSyncedAt {
+                        Text(synced, format: .relative(presentation: .named))
+                    } else {
+                        Text("Not yet")
+                    }
                 }
             }
             // When the server last heard from Strava: new activities only come from there.
@@ -146,17 +176,18 @@ struct HomeView: View {
     }
 }
 
-/// Today's steps toward the goal, from Apple Health's daily totals.
+/// Today's steps toward the goal, from Apple Health's daily totals; or, with none, why.
 private struct TodaySection: View {
     @Environment(AppModel.self) private var model
     let day: CachedDay?
     let goal: Int?
     let units: UnitSystem
+    @State private var message: String?
 
     var body: some View {
         Section("Today") {
             Button {
-                model.selectedTab = .health
+                act()
             } label: {
                 if let day, let steps = day.steps {
                     VStack(alignment: .leading, spacing: 6) {
@@ -173,12 +204,77 @@ private struct TodaySection: View {
                         }
                     }
                 } else {
-                    Label("Nothing from Apple Health today yet", systemImage: "heart.text.square")
-                        .foregroundStyle(.secondary)
+                    noteLabel(note)
                 }
             }
             .foregroundStyle(.primary)  // text as text, while the bar keeps the tint
             .accessibilityIdentifier("home.today")
+            if let message { Text(message).foregroundStyle(.red) }
+        }
+    }
+
+    private var note: TodayNote.Health {
+        TodayNote.health(
+            isAvailable: model.health != nil, isConnected: model.isHealthConnected,
+            syncEnabled: model.isHealthSyncEnabled,
+            lastUpload: model.lastHealthUpload.map {
+                TodayNote.HealthUpload(error: $0.error, sentAnything: $0.samples + $0.deleted + $0.days > 0)
+            }
+        )
+    }
+
+    /// What a tap does: connect or retry when that's what's wrong, else open the Health tab.
+    private func act() {
+        guard day?.steps == nil else {
+            model.selectedTab = .health
+            return
+        }
+        switch note {
+        case .notConnected:
+            Task {
+                message = nil
+                do { try await model.connectHealth() } catch { message = error.localizedDescription }
+            }
+        case .uploadFailed:
+            Task { await model.uploadHealth() }
+        default:
+            model.selectedTab = .health
+        }
+    }
+
+    @ViewBuilder private func noteLabel(_ note: TodayNote.Health) -> some View {
+        switch note {
+        case .unavailable:
+            Label("Apple Health isn't available on this device", systemImage: "heart.slash")
+                .foregroundStyle(.secondary)
+        case .notConnected:
+            Label {
+                Text("Apple Health isn't connected")
+                Text("Tap to connect")
+            } icon: {
+                Image(systemName: "heart.text.square")
+            }
+        case .syncOff:
+            Label("Apple Health sync is off", systemImage: "heart.slash")
+                .foregroundStyle(.secondary)
+        case .uploadFailed(let reason):
+            Label {
+                Text("Couldn't send Apple Health data: \(reason)")
+                Text(model.isUploadingHealth ? "Trying again…" : "Tap to try again")
+            } icon: {
+                Image(systemName: "exclamationmark.triangle")
+            }
+        case .uploadSentNothing:
+            Label {
+                Text("Nothing in Apple Health today yet")
+                Text("If that's wrong, check the app's access in Settings › Health")
+            } icon: {
+                Image(systemName: "heart.text.square")
+            }
+            .foregroundStyle(.secondary)
+        case .nothingYet:
+            Label("Nothing from Apple Health today yet", systemImage: "heart.text.square")
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -189,6 +285,8 @@ private struct WeekSection: View {
     let week: DateInterval
     let activities: [CachedActivity]
     let units: UnitSystem
+    /// Why today has no activity (nil: it has one).
+    let note: TodayNote.Activities?
     @ScaledMetric(relativeTo: .body) private var iconSize = 22.0
 
     var body: some View {
@@ -202,6 +300,7 @@ private struct WeekSection: View {
             if activities.isEmpty {
                 Label("No activities this week yet", systemImage: "figure.run")
                     .foregroundStyle(.secondary)
+                noteRow
             } else {
                 LabeledContent(total.count == 1 ? "1 activity" : "\(total.count) activities") {
                     Text(amounts(total))
@@ -223,6 +322,7 @@ private struct WeekSection: View {
                         }
                     }
                 }
+                noteRow
                 ForEach(activities) { activity in
                     Button {
                         model.selectedActivityID = activity.remoteID
@@ -242,6 +342,31 @@ private struct WeekSection: View {
             // Garmin asks totals built from its devices' data to name them.
             let devices = HomeSummary.garminDevices(activities.map(\.attribution))
             Text(devices.isEmpty ? range : range + "\n" + devices.joined(separator: ", "))
+        }
+    }
+
+    /// Why today has nothing, quietly: a rest day isn't a problem.
+    @ViewBuilder private var noteRow: some View {
+        if let note {
+            Text(Self.words(note))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("home.activityNote")
+        }
+    }
+
+    static func words(_ note: TodayNote.Activities) -> String {
+        switch note {
+        case .stravaNotLinked:
+            "Strava isn't linked: link it on the server's website"
+        case .stravaQuiet(let since):
+            since.map { "Nothing from Strava since \(DisplayFormat.start($0)): check Strava on the server" }
+                ?? "Nothing from Strava yet: check Strava on the server"
+        case .noWebhook(let lastHeard):
+            "No activity today yet. The server checks Strava for new ones every so often "
+                + "(last \(lastHeard.formatted(.relative(presentation: .named))))"
+        case .nothingYet:
+            "No activity today yet"
         }
     }
 

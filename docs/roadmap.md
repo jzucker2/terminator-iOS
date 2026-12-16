@@ -16,6 +16,24 @@ where it fails, how, since when, and what it covered. None at the moment.
   header, the stat grid, the gear row, and how they read there. (0.10.0 fixed its two known
   causes, the icon that grew to fill the page and the sport's icon shown over a preset's; it
   now looks right on an iPhone 18 Pro.)
+- [ ] **Dates in an injury's check-ins, and its page cleaned up** (`InjuryDetailView`,
+  `CheckInRow`, `InjuryWords` in `InjuryViews.swift`). Start with screenshots, on a phone and an
+  iPad, with injuries and check-ins spanning a new year. The dates as they stand:
+  - A check-in's day has no year ("Mon, Dec 14"), and only today gets a word ("Today", not
+    "Yesterday"), so last year's check-ins and past injuries read as this year's. A day that
+    doesn't parse shows the server's raw text (`2026-12-14`).
+  - The injury's own dates ("Since Dec 10", "Dec 10 – Dec 20") have no year either, and never
+    say how long it's been (12 days, 3 weeks).
+  - To decide: a year only when it isn't this one (as Messages and Mail do) or always; and
+    whether each check-in says how far into the injury it was (day 6).
+
+  Then the page as a whole: a header of stacked text with an "Over:" prefix, "Check in" and
+  "It's over today" as plain rows, then the list. To decide: the header's layout (name, place,
+  how long, current or over), where the actions go (toolbar, or a prominent button), how
+  pain over time shows (a small chart from the check-ins, like "Charts" under Apple Health),
+  the empty state, and the same look in the Profile tab's injury rows and Past injuries. All
+  from the cache, so nothing the server needs; an injury's course beside its activities is
+  "An injury's course", under Profile.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -28,15 +46,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
   what "good" means for each kind, and whether the user sets their goal (losing, gaining,
   keeping) or the server knows it.
-- [ ] **Say what's missing today, and why**: when today has nothing
-  from a source, say which and what it likely means, instead of an empty list. No activity yet
-  (none recorded, or Strava hasn't sent it: the server's webhook or its last sync), no Health
-  data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
-  unlocked: Health is locked until then), no weight today (not measured, which is fine), a
-  sync that's failing or offline. Each with what to do, if anything (connect, upload now,
-  check Strava on the server). Home already shows when the server last heard from Strava
-  (0.10.0, from `GET /home`'s `strava`), and the app keeps whether its webhook is on
-  (`CachedHome.stravaWebhook`), unused so far.
 - [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
   `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
   background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
@@ -162,7 +171,8 @@ where it fails, how, since when, and what it covered. None at the moment.
   days, whether Home shows it (`show_on_home`), and pausing workouts (`paused`), which a current
   injury's page could suggest, as the server's web app does. Offline like injuries: rules
   cached, a change queued. Home already shows yesterday, today and tomorrow (0.10.0, from
-  `GET /home`).
+  `GET /home`). Since the server's 0.59.0 `GET /rotation` takes `tz` as `/home` does: send the
+  phone's zone there too (falling back without it on a `422`), so its days are the phone's.
 - [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
   activities, narrowed to a sport or a preset, as on the server's injury page. Online only
   unless the activities it needs are cached (the newest 600 may not reach back far enough).
@@ -236,13 +246,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **The rotation's time zone, on the server's side**
-  ([terminator#76](https://github.com/jzucker2/terminator/issues/76)). `GET /home` works the
-  rotation out in the `tz` it's sent, but its `RotationStatus` docstring and `docs/api.md` say
-  the server's `TIMEZONE`, which is why 0.10.0 first left `tz` out (Bugbot caught it). The app
-  sends `tz` now, so nothing's broken. When the issue closes: check the app's comments
-  (`API/Home.swift`, `SyncEngine.pullHome`) and `docs/architecture.md` still match what the
-  server says, and if `GET /rotation` gains `tz`, use it in "Setting up the workout rotation".
 - [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
   a store planted on disk; no phone has a store no version matches any more. The setting
@@ -291,6 +294,21 @@ logs directly from the Collector.
   latest check-in changes, since a pull doesn't fetch those injuries' check-ins otherwise.
 
 ## Done
+
+- [x] **The rotation's time zone, settled on the server's side** (0.11.0): the server's 0.59.0
+  ([terminator#76](https://github.com/jzucker2/terminator/issues/76), fixed by its pull request
+  77) now documents what the app already relied on since 0.10.0: the rotation's dates are in
+  the `tz` a request names, or the server's `TIMEZONE` without one, and a client naming them
+  from its own calendar should always send `tz`. The app's comments and
+  [Architecture](architecture.md) say the same; nothing in the app changed. `GET /rotation`
+  took `tz` too, noted in "Setting up the workout rotation".
+- [x] **Home says why today has nothing** (0.11.0): in place of "Nothing from Apple Health
+  today yet", the first reason that applies: Health not on the device, not connected (tap to
+  connect), sync switched off, the last upload failed (tap to retry), or nothing found all week
+  (a hint to check Health's access, as HealthKit can't say it was refused). A day without an
+  activity says whether Strava isn't linked, hasn't been heard from in a day, or arrives only
+  with the server's sync (no webhook). A failed sync shows in "Up to date", tap to retry. Weight
+  isn't on Home, so nothing for it.
 
 - [x] **Home shows the workout rotation and when Strava was last heard from** (0.10.0), from
   the server's `GET /home` (its 0.52.0), pulled with the rest at each sync and saved on the phone

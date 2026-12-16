@@ -18,10 +18,21 @@ struct AppConfiguration {
     static let uiTestingArgument = "-ui-testing"
     /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
     static let uiTestingLoggedInArgument = "-ui-testing-logged-in"
+    /// With `-ui-testing`: the fake server has nothing for today (no activity, no steps), for
+    /// what Home says on a quiet day.
+    static let uiTestingQuietDayArgument = "-ui-testing-quiet-day"
 
     static func current(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppConfiguration {
         if arguments.contains(uiTestingArgument) {
-            return .fake()
+            let server = FakeTerminatorServer()
+            if arguments.contains(uiTestingQuietDayArgument) {
+                server.withState { state in
+                    let calendar = Calendar.current
+                    state.activities.removeAll { $0.startDate.map(calendar.isDateInToday) ?? false }
+                    state.days.removeAll { $0.day == DayKey(date: .now) }
+                }
+            }
+            return .fake(server: server)
         }
         return AppConfiguration(
             transport: URLSessionTransport(), credentials: KeychainCredentialStore(), inMemoryStore: false,

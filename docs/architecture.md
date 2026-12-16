@@ -126,12 +126,19 @@ each pull fetches last and saves as one `CachedHome` row, replaced each time (no
 here, so there's no outbox to respect). The rest of that answer (its totals, lists and what
 needs doing) the app doesn't read: Home works those out from the cached activities, where
 unsent changes already show, rather than drawing from two sources. It's asked with the
-phone's time zone (`tz`), so the rotation's days are the phone's: without it they'd be the
-server's `TIMEZONE`'s, and near midnight the server's today could be the phone's yesterday or
+phone's time zone (`tz`), so the rotation's days are the phone's (the server's `docs/api.md`
+says so since its 0.59.0): without it they'd be the server's `TIMEZONE`'s, and near midnight the server's today could be the phone's yesterday or
 tomorrow. Home names them from the phone's today (`HomeSummary.rotationDays`) and shows only
 yesterday to tomorrow, so an answer kept from yesterday still reads right. A zone the server
 doesn't know (a `422`) is asked again without one, so the rotation still shows, perhaps a day
-off. A server older than 0.52.0 answers 404, and Home then shows neither. Its week starts on
+off. A server older than 0.52.0 answers 404, and Home then shows neither. When today has
+nothing from a source, Home says why, the first reason that applies (`TodayNote`): for Health,
+none on the device, not connected, sync switched off, the last upload failed, or it found
+nothing all week (HealthKit answers a refused read as no data, so that's the only hint the app
+can give); for activities, Strava not linked, not heard from in a day, or no webhook (from
+`CachedHome`); and a failed sync, which the "Up to date" row shows with a tap to retry. The
+upload and sync results are this launch's, kept in memory (`AppModel.lastHealthUpload`,
+`lastReport`), so a new launch shows the plain line until the first of each. Its week starts on
 the user's `week_start`, in the phone's calendar and time zone (the server's web app uses the
 server's, so the two can differ near midnight when the zones are far apart). What each activity
 is missing (shoes, a name, a preset) is the server's to say, not the app's to copy: it sends

@@ -16,7 +16,11 @@ AGENTS.md has the rules ("Tests", "CI splits the app's tests in three", "Keep th
 
 The UI tests run the app against the fake server built into it (`-ui-testing`), never a real
 one. Those not about logging in launch logged in (`-ui-testing-logged-in`, through the same
-login code), so only `LoginUITests` types a login. Animations are off in UI tests.
+login code), so only `LoginUITests` types a login. Animations are off in UI tests. A class whose
+tests need the fake server set up otherwise adds its own arguments (`extraLaunchArguments`):
+`QuietDayUITests` launches with `-ui-testing-quiet-day`, which takes today's activity and steps
+away, to see what Home says on an empty day. Arguments apply to a whole class, since the app
+launches in `setUp`.
 
 ## How CI runs them
 

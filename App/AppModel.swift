@@ -23,10 +23,20 @@ final class AppModel {
     static let defaultServer = ServerPreset.local.url.absoluteString
 
     private(set) var phase: Phase = .launching
-    private(set) var isSyncing = false
+    /// Refreshes under way: they can overlap (pull to refresh, a retry), and syncing lasts
+    /// until the last ends, not the first.
+    private var syncsRunning = 0
+    var isSyncing: Bool { syncsRunning > 0 }
+    /// The newest sync's result: overlapping refreshes can finish out of order, and an older
+    /// one mustn't replace a newer (``SyncReport/newest(_:_:)``).
     private(set) var lastReport: SyncReport?
     private(set) var isUploadingHealth = false
     private(set) var lastHealthUpload: HealthUploadSummary?
+    /// Whether Health was connected, and its sync is on, kept here so views see them change:
+    /// both live in `UserDefaults`, which SwiftUI doesn't watch. Set at launch, on connecting
+    /// and whenever the feature switches change (``applyFeatureSwitches()``).
+    private(set) var isHealthConnected = false
+    private(set) var isHealthSyncEnabled = true
     /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
     /// Something to tell the user wherever they are (a QR code opened while logged in).
@@ -94,6 +104,7 @@ final class AppModel {
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
         health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
         usesPush = configuration.usesPush
+        readHealthState()
         Self.logStore(opened.problem, waitingForUnlock: locked)
     }
 
@@ -128,6 +139,9 @@ final class AppModel {
             Log.app.notice("Opening the saved data again, the phone's data now available")
             Self.logStore(opened.problem, waitingForUnlock: false)
         }
+        // Read at init too, but before the first unlock UserDefaults can't be read, and init
+        // would have taken Health as not connected and its switch as the default.
+        readHealthState()
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store)
         network.start { [weak self] in
@@ -368,15 +382,15 @@ final class AppModel {
 
     func refresh() async {
         guard phase == .loggedIn, let engine else { return }
-        isSyncing = true
-        defer { isSyncing = false }
+        syncsRunning += 1
+        defer { syncsRunning -= 1 }
         // Beside the sync: neither waits for the other.
         async let config: Void = loadClientConfig()
         async let presets: Void = loadNamePresets()
         let report = await engine.sync()
         await config
         await presets
-        lastReport = report
+        lastReport = .newest(lastReport, report)
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
         }
@@ -400,9 +414,16 @@ final class AppModel {
         }
     }
 
+    /// Reads Health's connection and sync switch again (``isHealthConnected``).
+    func readHealthState() {
+        isHealthConnected = health?.isConnected ?? false
+        isHealthSyncEnabled = FeatureFlag.healthSync.isEnabled()
+    }
+
     func connectHealth() async throws {
         guard let health else { return }
         try await health.requestAuthorization()
+        readHealthState()
         await startHealthObservers()
         await uploadHealth()
     }
@@ -415,39 +436,6 @@ final class AppModel {
         if let health, health.isConnected {
             await uploadHealth()
         }
-    }
-
-    // MARK: Changes (cache first; the engine sends them when it can)
-
-    func rename(activity id: UUID, to name: String, onStrava: Bool, preset: Bool = false) async throws {
-        try await engine?.renameActivity(id, to: name, onStrava: onStrava, preset: preset)
-        removeNotifications(DeliveredNotification.naming(id))
-    }
-
-    func edit(activity id: UUID, _ edit: ActivityEdit) async throws {
-        try await engine?.editActivity(id, edit)
-        if edit.gearID != nil || edit.removeGear {
-            removeNotifications(DeliveredNotification.shoes(id))
-        }
-    }
-
-    /// A notification asking for what was just given (a name, shoes) is done with, however it
-    /// was given. A run has two: acting on one leaves the other, which still asks for its part.
-    private func removeNotifications(_ identifiers: [String]) {
-        guard usesPush else { return }
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
-    }
-
-    func deleteMeasurement(localID: UUID) async throws {
-        try await engine?.deleteMeasurement(localID: localID)
-    }
-
-    func deleteDay(_ day: DayKey) async throws {
-        try await engine?.deleteDay(day)
-    }
-
-    func dismissSyncIssues() async {
-        try? await engine?.store.dismissIssues()
     }
 
     // MARK: Push
