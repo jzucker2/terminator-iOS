@@ -45,16 +45,15 @@ priority; **Done** is newest release first, each with the release it shipped in.
 ### Notifications
 
 - [ ] **Notifications show the app's icon**, at the right size and scale. Seen testing 0.8.0:
-  a notification's icon isn't the app's. iOS takes it from the app's icon (`AppIcon`: one
-  1024×1024 image with dark and tinted ones, which iOS scales to each size; nothing in the app or
-  the server's payloads sets another image), so first find out what shows instead and where: a
-  blank or generic one, an older icon, on the banner, Notification Center, the Lock Screen or
-  the expanded view the Notification Content Extension draws. Then the likely causes: iOS's
-  icon cache from earlier installs (it's refreshed by a restart), a development build's icon,
-  or the asset catalog missing something iOS 27 needs for small sizes (check the built app's
-  `Assets.car` with `assetutil --info`). Whether the image itself needs a version made for small
-  sizes (the robot reads poorly at notification size) is to decide with the design
-  (`docs/design/app-icon.svg`).
+  notifications show the app's first icon, the orange running man that the robot replaced in
+  0.5.0, though nothing in the app has it any more (the only icon is `AppIcon`: one 1024×1024
+  image with dark and tinted ones, which iOS scales to each size; nothing in the app or the
+  server's payloads sets another image). Most likely iOS's own cache of the app's icon for
+  notifications, kept from an early install and not cleared by deleting the app. To check:
+  restart the phone and send a test notification. If the old icon stays, look at the built
+  app's `Assets.car` (`assetutil --info`) for what iOS 27 takes for notification sizes. Then
+  decide whether the robot needs a version made for small sizes, since it reads poorly at
+  notification size (`docs/design/app-icon.svg`).
 - [ ] **Send an activity's notifications again, from its page**: a button on an activity's
   detail page that has the server send that activity's follow-up notifications again (its
   shoes, its name, a workout's preset), for one that was missed, dismissed or came before the
