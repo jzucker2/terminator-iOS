@@ -35,19 +35,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Notifications
 
-- [ ] **A switch for each follow-up notification** in Settings › Notifications: a run's shoes,
-  a run's name, a workout's presets and yoga's name, each with when that kind was last sent to
-  you. Waits on the server's 0.51.0
-  ([terminator#65](https://github.com/jzucker2/terminator/pull/65), for
-  [terminator#64](https://github.com/jzucker2/terminator/issues/64)), not merged yet:
-  `notify_run_shoes`, `notify_run_rename`, `notify_workout` and `notify_yoga` on `GET /users/me`
-  and `PATCH /users/me/preferences` (on by default; `notify_new_activities` stays the master
-  switch), and `run_shoes_notified_at`, `run_rename_notified_at`, `workout_notified_at` and
-  `yoga_notified_at` (`null` until one is sent). Read them as optional, so an older server still
-  works; caching them on `CachedProfile` means a new schema version and its migration test.
-  Samples ignore the switches and don't set the times; `missing` doesn't change, so Home's
-  "what needs doing" stays as it is. Once the app reads them, the server's contract test and
-  `docs/ios-app.md` get them too.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -117,6 +104,22 @@ priority; **Done** is newest release first, each with the release it shipped in.
 
 ### Offline and sync
 
+- [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
+  are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
+  server reported as offline without ending the login
+  (`APIClientTests.offlineIsReportedAsOfflineAndKeepsTheLogin`), and the server's switches
+  holding while it can't be reached. Nothing tests the app as a whole:
+  - **Cold launch offline**, logged in, with a cache on disk: the app opens on its tabs (not
+    the login screen), shows what's cached, says it's offline, keeps queued changes, and sends
+    them once the network is back. An `AppModelTests` case with an on-disk store and the fake
+    server offline, then a second launch from the same store; and one UI test launching with
+    the fake server offline (a launch argument), kept as stable as AGENTS.md asks.
+  - **Resuming offline**: back to the foreground with no network, the refresh (`scenePhase`
+    `.active`) fails quietly, nothing is undone, and the network coming back syncs
+    (`NetworkMonitor`).
+  - **A cache that can't be opened** (seen on 0.8.0's testing): today the app falls back to a
+    cache in memory, so nothing survives a relaunch. What it should do is to decide; a
+    two-launch test would catch the fallback.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
 - [ ] **Incremental pulls** once the server can list what changed since a time (and what was
@@ -207,10 +210,13 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Try a sample's buttons for real, without changing anything**: send their request as a
-  dry run, so the server checks it (the gear, the name, Strava's permission) and changes
-  nothing ([terminator#66](https://github.com/jzucker2/terminator/issues/66)). Until then a
-  sample's buttons send nothing and the app says what they would have done.
+- [ ] **Show the phone's and the server's time zones** in Settings, perhaps in About, perhaps
+  only when they differ (where it goes is still to decide). The server works in its own
+  `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
+  follow it, so a phone in another zone can see a day's totals split differently than expected.
+  The phone's zone is `TimeZone.current`; the server's isn't sent anywhere yet (`/version`
+  answers only `version`), so this needs a server change first, such as a `timezone` field on
+  `/version` or `GET /client-config`. Ask for it on the server's repo.
 - [ ] **Why a new run got its rename notification but no shoes one** (seen on 0.7.0). The
   server skips the shoes one when the run already has shoes that aren't a default, when it can't
   write to Strava (`activity:write`), or when no shoe is both "In use" and "For runs" (its
@@ -237,14 +243,21 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A switch for each kind of notification** (0.8.0): Settings › Notifications turns a
+  run's shoes, a run's name, a workout's preset and a yoga session's name on or off on their own,
+  each saying when one was last sent (the server's 0.51.0,
+  [terminator#64](https://github.com/jzucker2/terminator/issues/64)). Read from the server as
+  Settings shows them, not cached; with an older server there are none.
 - [x] **Edit's gear in the server's order** (0.8.0): for a run, gear for runs first; then the
   defaults; each most recently used first, as the server's web app offers it (its
   `gear.for_edit`). Before, shoes always came first, and a run didn't look at "For runs"
   ([#10](https://github.com/jzucker2/terminator-iOS/issues/10)).
 - [x] **Sample notifications** (0.8.0): Settings › Notifications › Send a sample sends the
   newest run's, workout's or yoga session's own notifications, every button offered, to try
-  them without a new activity (the server's 0.49.0). Its buttons change nothing: the app says
-  what one would have done instead. With no such activity the server says so.
+  them without a new activity (the server's 0.49.0). Its buttons change nothing: they send their
+  request as a dry run, and the app says what the server would do, or why it would refuse (the
+  server's 0.51.0, [terminator#66](https://github.com/jzucker2/terminator/issues/66)). With no
+  such activity the server says so.
 - [x] **Waiting changes show on rows** (0.8.0): the not-sent mark is on every list's rows, not
   only an item's page: injuries (one with a check-in waiting too), gear, Profile's Gear row,
   check-ins, activities and measurements.
