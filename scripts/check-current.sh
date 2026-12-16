@@ -87,22 +87,37 @@ else
   unknown "Apple's newest release Xcode: xcodereleases.com didn't answer"
 fi
 
+# On CI's runner, an open issue saying CI's Xcode is behind the project's (#18 was the first):
+# it allows the lag, and once the runner has caught up it's to be closed (AGENTS.md).
+lag_issue=""
+lag_lookup=ok
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  lag_issue=$(gh issue list --state open --search "Xcode in:title runner in:title" --json number,title \
+    -q '.[0] // empty | "#\(.number) (\(.title))"' 2>/dev/null) || lag_lookup=failed
+fi
+
 if [[ -n "$local_xcode" && -n "$project" ]] && newer "$project" "$local_xcode"; then
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-    # CI's runner image doesn't have the project's Xcode yet: allowed for a while, with an
-    # open issue saying so (AGENTS.md).
-    issue=$(gh issue list --state open --search "Xcode in:title runner in:title" --json number,title \
-      -q '.[0] // empty | "#\(.number) (\(.title))"' 2>/dev/null)
-    if [[ -n "$issue" ]]; then
-      note "CI's runner is behind the project ($local_xcode, not $project): allowed while $issue is open."
-    else
-      act "CI's runner is behind the project ($local_xcode, not $project) and no issue says so: open one (AGENTS.md)."
-    fi
-  else
+  if [[ -z "${GITHUB_ACTIONS:-}" ]]; then
     act "This Mac is behind the project ($local_xcode, not $project): install Xcode $project."
+  elif [[ "$lag_lookup" == failed ]]; then
+    unknown "CI's runner is behind the project ($local_xcode, not $project): whether an issue says so"
+  elif [[ -n "$lag_issue" ]]; then
+    # CI's runner image doesn't have the project's Xcode yet: allowed for a while.
+    note "CI's runner is behind the project ($local_xcode, not $project): allowed while $lag_issue is open."
+  else
+    act "CI's runner is behind the project ($local_xcode, not $project) and no issue says so: open one (AGENTS.md)."
   fi
-elif [[ -n "$local_xcode" && -n "$project" ]] && newer "$local_xcode" "$project"; then
-  act "This machine has Xcode $local_xcode, newer than the project's $project: move the project to it."
+else
+  if [[ -n "$local_xcode" && -n "$project" ]] && newer "$local_xcode" "$project"; then
+    act "This machine has Xcode $local_xcode, newer than the project's $project: move the project to it."
+  fi
+  if [[ -n "$local_xcode" && -n "$project" && -n "${GITHUB_ACTIONS:-}" ]]; then
+    if [[ "$lag_lookup" == failed ]]; then
+      unknown "CI's runner has caught up with the project: whether an issue still says it's behind"
+    elif [[ -n "$lag_issue" ]]; then
+      act "CI's runner has Xcode $local_xcode now, so $lag_issue is done: move CI to it and close the issue (AGENTS.md)."
+    fi
+  fi
 fi
 
 echo

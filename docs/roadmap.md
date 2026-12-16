@@ -316,6 +316,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The monthly check says when CI has caught up** (0.8.6): once CI's runner has the
+  project's Xcode, an issue still saying it's behind (like #18) is flagged to close, in the
+  change that moves CI to it. A failed lookup of that issue reads as "couldn't check", not as
+  no issue.
 - [x] **Staying current with iOS, Xcode and the tools** (0.8.4): AGENTS.md has a checklist for
   each new Xcode, major iOS and pinned tool's release, covering the project, CI and the tests,
   and a rule for CI's Xcode lagging the project's (allowed short term, with an open issue: #18).
