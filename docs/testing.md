@@ -126,6 +126,16 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   not 27.0's. Being confirmed over more runs: the "warm-up:" lines in
   each shard's log (and `scripts/shard-times.sh`) say how long it took to settle. Locally it
   settles in under a minute from a shut-down simulator.
+- **The test runner losing the app's launch (0.8.4's first run, not yet fixed).** After the
+  warm-up had settled (368 seconds), shard 3's first UI test (`testDeleteAMeasurement`) failed
+  in `app.launch()`: "Application 'com.jzucker2.terminator' does not have a process ID", after
+  171 seconds, and the test runner then exited (code 75) and restarted. The session log shows
+  the app did launch (pid 6557, 08:08:52) and Xcode confirmed it at once, but the test runner
+  only learned its pid 69 seconds later (08:10:01), and the launch failed anyway. The machine
+  wasn't busy (the spindump: about 14 CPU-seconds in 5 seconds of 3 CPUs, mostly the spindump
+  itself), so this isn't the starved first boot the warm-up fixes, but something between the
+  test runner and the simulator on 27.2. First seen once in about 10 shard runs on 27.2; the
+  next step is to see whether it recurs, and on which test (always a shard's first?).
 
 ## How to measure
 

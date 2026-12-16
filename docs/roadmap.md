@@ -270,10 +270,12 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Confirm the warm-up has ended the first-launch timeouts** ([Testing](testing.md), "Known
-  flakes"): no timeout in the runs since 0.8.3 (on iOS 27.2 the first launch still takes 43 to
-  64 seconds, so it's still needed). Close this after a few more clean runs; if one comes back,
-  try the indexing switch next.
+- [ ] **A UI test's launch can still fail on CI** ([Testing](testing.md), "Known flakes"): the
+  warm-up's "Timed out while launching" hasn't come back since 0.8.3 (and on iOS 27.2 the first
+  launch still takes 43 to 64 seconds, so it's still needed), but 0.8.4's first run had a
+  different one: the app launched, and the test runner didn't learn its process for 69 seconds
+  and failed the launch ("does not have a process ID"), on an idle machine. Watch whether it
+  recurs and on which test, then find its cause; don't retry it away.
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)
