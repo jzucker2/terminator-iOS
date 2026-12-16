@@ -261,6 +261,7 @@ struct DeveloperSettingsView: View {
                         get: { flag.isEnabled() },
                         set: { enabled in
                             flag.set(enabled)
+                            model.applyFeatureSwitches()
                             changes += 1
                         }
                     )) {
@@ -273,6 +274,7 @@ struct DeveloperSettingsView: View {
                 if FeatureFlag.allCases.contains(where: { $0.source() == .phone }) {
                     Button("Use the server's switches") {
                         FeatureFlag.allCases.forEach { $0.clearPhoneSetting() }
+                        model.applyFeatureSwitches()
                         changes += 1
                     }
                     .accessibilityIdentifier("developer.flags.reset")

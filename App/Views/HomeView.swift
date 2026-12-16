@@ -132,12 +132,13 @@ struct HomeView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         LabeledContent("Last sync") {
-                            Text("Failed \(failure.at.formatted(.relative(presentation: .named)))")
+                            Text(model.isSyncing ? "Syncing…" : "Failed \(failure.at.formatted(.relative(presentation: .named)))")
                         }
                         Text(failure.reason).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .foregroundStyle(.primary)
+                .disabled(model.isSyncing)  // one retry at a time
                 .accessibilityHint("Syncs again")
                 .accessibilityIdentifier("home.syncFailed")
             } else {
@@ -214,8 +215,8 @@ private struct TodaySection: View {
 
     private var note: TodayNote.Health {
         TodayNote.health(
-            isAvailable: model.health != nil, isConnected: model.health?.isConnected ?? false,
-            syncEnabled: FeatureFlag.healthSync.isEnabled(),
+            isAvailable: model.health != nil, isConnected: model.isHealthConnected,
+            syncEnabled: model.isHealthSyncEnabled,
             lastUpload: model.lastHealthUpload.map {
                 TodayNote.HealthUpload(error: $0.error, sentAnything: $0.samples + $0.deleted + $0.days > 0)
             }

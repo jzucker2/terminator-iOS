@@ -94,3 +94,12 @@ public enum TodayNote {
         return SyncFailure(reason: reason, at: report.finishedAt)
     }
 }
+
+public extension SyncReport {
+    /// The one that finished later, `new` on a tie: refreshes can overlap and finish out of
+    /// order, and an older result mustn't replace a newer one.
+    static func newest(_ current: SyncReport?, _ new: SyncReport) -> SyncReport {
+        guard let current, current.finishedAt > new.finishedAt else { return new }
+        return current
+    }
+}

@@ -79,4 +79,13 @@ struct TodayNoteTests {
         #expect(TodayNote.syncFailure(report(.unauthorized)) == nil)
         #expect(TodayNote.syncFailure(nil) == nil)
     }
+
+    @Test func anOlderSyncResultDoesntReplaceANewerOne() {
+        let failed = SyncReport(outcome: .failed("The server answered 500."), sent: 0, pending: 1, finishedAt: now)
+        let succeeded = SyncReport(outcome: .succeeded, sent: 1, pending: 0, finishedAt: now + 5)
+        #expect(SyncReport.newest(succeeded, failed) == succeeded)  // the older failure came in last
+        #expect(SyncReport.newest(failed, succeeded) == succeeded)
+        #expect(SyncReport.newest(nil, failed) == failed)
+        #expect(SyncReport.newest(failed, failed) == failed)
+    }
 }

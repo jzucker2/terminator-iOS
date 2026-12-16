@@ -42,6 +42,7 @@ extension AppModel {
 
     /// Makes what's running match the switches, after they change without a relaunch.
     func applyFeatureSwitches() {
+        readHealthState()
         // The notification categories say whether actions are on (the extension reads them).
         if usesPush { PushRegistrar.registerCategoriesIfChanged() }
     }
