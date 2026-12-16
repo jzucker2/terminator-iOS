@@ -36,7 +36,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **Home:** today's steps toward your goal, this week's activities and totals per sport, what
   needs doing (a run without shoes or a name, a workout without a preset, changes waiting or
   refused), current injuries to check in on, the workout rotation from yesterday to tomorrow,
-  and when it last synced and the server last heard from Strava. Worked out from the cache, so
+  and when it last synced and the server last heard from Strava. A day with nothing yet says
+  why (Health not connected or failing, Strava not linked or quiet, a sync that failed). Worked out from the cache, so
   it opens at once and offline.
 - **Activities:** search them, open one for its stats, rename it (here only, or on Strava
   too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.

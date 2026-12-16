@@ -46,15 +46,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
   what "good" means for each kind, and whether the user sets their goal (losing, gaining,
   keeping) or the server knows it.
-- [ ] **Say what's missing today, and why**: when today has nothing
-  from a source, say which and what it likely means, instead of an empty list. No activity yet
-  (none recorded, or Strava hasn't sent it: the server's webhook or its last sync), no Health
-  data (not connected, refused, nothing uploaded since a time, or the phone hasn't been
-  unlocked: Health is locked until then), no weight today (not measured, which is fine), a
-  sync that's failing or offline. Each with what to do, if anything (connect, upload now,
-  check Strava on the server). Home already shows when the server last heard from Strava
-  (0.10.0, from `GET /home`'s `strava`), and the app keeps whether its webhook is on
-  (`CachedHome.stravaWebhook`), unused so far.
 - [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
   `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
   background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
@@ -309,6 +300,14 @@ logs directly from the Collector.
   latest check-in changes, since a pull doesn't fetch those injuries' check-ins otherwise.
 
 ## Done
+
+- [x] **Home says why today has nothing** (0.11.0): in place of "Nothing from Apple Health
+  today yet", the first reason that applies: Health not on the device, not connected (tap to
+  connect), sync switched off, the last upload failed (tap to retry), or nothing found all week
+  (a hint to check Health's access, as HealthKit can't say it was refused). A day without an
+  activity says whether Strava isn't linked, hasn't been heard from in a day, or arrives only
+  with the server's sync (no webhook). A failed sync shows in "Up to date", tap to retry. Weight
+  isn't on Home, so nothing for it.
 
 - [x] **Home shows the workout rotation and when Strava was last heard from** (0.10.0), from
   the server's `GET /home` (its 0.52.0), pulled with the rest at each sync and saved on the phone
