@@ -108,7 +108,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   `ci-early-boot` (with the boot waited for separately) and on `ci-third-shard` (a plain
   `xcodebuild test`). Both runs built without the code index (`COMPILER_INDEX_STORE_ENABLE=NO`,
   new that day), and GitHub's macOS runners were short that day (simulator boots of 2.4 to 6.2
-  minutes). Don't retry tests automatically to hide it (AGENTS.md: fix the cause).
+  minutes). Since 0.8.4 a shard retries it once (see the next entry but one).
 - **What the failed shard's result bundle showed** (its diagnostics, spindump and the
   simulator's log): the runner is a virtual Mac with 3 CPUs and 7 GB. On the freshly booted
   simulator, iOS's own services were still at their first-boot work (`fitnesscoachingd` on a
@@ -136,6 +136,14 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   itself), so this isn't the starved first boot the warm-up fixes, but something between the
   test runner and the simulator on 27.2. First seen once in about 10 shard runs on 27.2; the
   next step is to see whether it recurs, and on which test (always a shard's first?).
+- **One retry for the app failing to launch (0.8.4).** Both launch failures above happen before
+  the test's own code runs, are the simulator's, and can't be fixed in the app or the test. So
+  `make test-shard` runs a failed test once more (`-retry-tests-on-failure -test-iterations 2`)
+  and `scripts/check-retries.sh` fails the shard unless every first failure was a launch
+  failure; any other failure fails the shard even when its retry passes (AGENTS.md, "UI tests
+  must not be flaky"). Tried locally with a throwaway test failing once with each kind of
+  message: the launch one was forgiven with a warning, the other failed the shard. A forgiven
+  retry costs its failed attempt (about 3 minutes for a launch timeout).
 
 ## How to measure
 

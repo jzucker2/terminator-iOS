@@ -31,6 +31,8 @@ XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(D
 	$(XCODEBUILD_FLAGS)
 # Only the command that tests writes the result bundle (a second one at the same path fails).
 RESULT_ARG  = $(if $(RESULT),-resultBundlePath $(RESULT))
+# A shard always keeps its results, since its checks read them.
+SHARD_RESULT = $(or $(RESULT),build/Shard-$(SHARD).xcresult)
 APP_PRODUCT = $(DERIVED)/Build/Products/Debug-iphonesimulator/Terminator.app
 
 .DEFAULT_GOAL := help
@@ -94,13 +96,16 @@ test-shard: project ## A third of the app's tests, as one of CI's three runners 
 	@# tested: on a fresh CI runner the first launch can outlast XCTest's launch timeout.
 	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
 	scripts/warm-up-simulator.sh '$(DESTINATION)' $(APP_PRODUCT)
-	$(XCODEBUILD) test-without-building $(SHARD_ARGS) $(RESULT_ARG) $(QUIET)
+	@# A failed test runs once more, but the shard passes only if its first failure was the
+	@# simulator not launching the app (scripts/check-retries.sh; AGENTS.md says why).
+	@case '$(SHARD_RESULT)' in *.xcresult) rm -rf '$(SHARD_RESULT)';; esac
+	$(XCODEBUILD) test-without-building $(SHARD_ARGS) -retry-tests-on-failure -test-iterations 2 \
+		-resultBundlePath '$(SHARD_RESULT)' $(QUIET)
+	scripts/check-retries.sh '$(SHARD_RESULT)'
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
-	@if [ -n "$(RESULT)" ]; then \
-		count=$$(xcrun xcresulttool get test-results summary --path "$(RESULT)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
+	@count=$$(xcrun xcresulttool get test-results summary --path '$(SHARD_RESULT)' | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
 		echo "Shard $(SHARD) ran $$count tests"; \
-		[ "$$count" -gt 0 ] || { echo "Shard $(SHARD) ran no tests" >&2; exit 1; }; \
-	fi
+		[ "$$count" -gt 0 ] || { echo "Shard $(SHARD) ran no tests" >&2; exit 1; }
 
 test: project ## Every test: the package's, then the app's unit and UI tests
 	swift test --package-path $(KIT)

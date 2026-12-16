@@ -286,6 +286,21 @@ through the screens. In a UI test:
 - Never use sleeps or fixed waits. When one fails on CI only, fix the cause, and run it a few
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.
+- **The one exception: the simulator not launching the app.** Sometimes the iOS simulator on
+  CI's runners fails a test before the test runs: "Timed out while launching application", or
+  the app launches but XCTest never gets its process ("does not have a process ID"). That's the
+  simulator's problem (Apple's, on a small virtual Mac), not the test's, and nothing in the app
+  or the test can fix it. So each shard runs a failed test once more (`-retry-tests-on-failure
+  -test-iterations 2`), and `scripts/check-retries.sh` then fails the shard unless every first
+  failure was one of those launch messages: a test that fails anything else, even once, is
+  flaky and must be fixed. Forgiven retries show as warnings in the shard's log.
+  - Add a message to its `LAUNCH_FAILURES` only for a failure that happens before the test's
+    own code runs, with the evidence (the session log, the result bundle) in
+    `docs/testing.md`'s "Known flakes". Never add a failure from a query, a tap or an
+    assertion: those are the test's.
+  - Never retry more than once, or retry the whole run, or re-run CI until it passes.
+  - Look at the warnings when you check the shards' times: if forgiven retries become common
+    (more than about one run in five), find out why, since each one costs a test's timeout.
 
 **Style.** SwiftLint's config is `.swiftlint.yml`; 140 columns. Comments say why, in plain
 sentences. User-facing text is short and says what happened and what to do. Garmin data shows

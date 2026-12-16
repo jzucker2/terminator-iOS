@@ -274,8 +274,10 @@ logs directly from the Collector.
   warm-up's "Timed out while launching" hasn't come back since 0.8.3 (and on iOS 27.2 the first
   launch still takes 43 to 64 seconds, so it's still needed), but 0.8.4's first run had a
   different one: the app launched, and the test runner didn't learn its process for 69 seconds
-  and failed the launch ("does not have a process ID"), on an idle machine. Watch whether it
-  recurs and on which test, then find its cause; don't retry it away.
+  and failed the launch ("does not have a process ID"), on an idle machine. Since 0.8.4 a shard
+  retries a launch failure once (`scripts/check-retries.sh`), so these no longer fail CI. Watch
+  the shards' warnings: if forgiven retries pass about one run in five, find the cause (each
+  costs a few minutes).
 - [ ] **A sleep left in the app's unit tests**: `loggingOutDuringAPullLeavesNothingBehind`
   waits 0.4 seconds (`Task.sleep`) after logging out during a pull, where AGENTS.md says to
   await what it waits for. Find what's still finishing then (a write after the pull's answer)
@@ -314,6 +316,9 @@ logs directly from the Collector.
   and a rule for CI's Xcode lagging the project's (allowed short term, with an open issue: #18).
   A monthly workflow (`stay-current.yml`, `scripts/check-current.sh`) keeps one issue listing
   what's behind. CI's log names the simulator and iOS version it tested on.
+- [x] **One retry when the simulator fails to launch the app** (0.8.4): a shard runs a failed
+  test once more, and passes only if its first failure was the app not launching, never
+  another failure (`scripts/check-retries.sh`; AGENTS.md has the rule).
 - [x] **Three test shards** (0.8.3): the app's tests run on three runners at once (`make
   test-shard SHARD=3`), with the last shard still everything not listed, and notes and a script
   (`scripts/shard-times.sh`) for keeping them balanced. SwiftLint on Linux, to free a macOS
