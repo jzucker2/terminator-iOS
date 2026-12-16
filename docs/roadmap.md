@@ -318,10 +318,10 @@ logs directly from the Collector.
   background before the tools and the build, it slowed everything else on the runner's few
   cores: Xcode took 5.3 minutes to open the project (normally seconds), and single compile steps
   took 1 to 2 minutes. Both shards ran over 17 minutes without finishing, against about 12
-  without it. It lost in 0.4.0 too, so don't try it again without a bigger runner ([Testing](testing.md)). Kept from
-  it: `make test-shard` builds, waits for the simulator to finish booting (`simctl bootstatus`),
-  then tests, so a test can't launch on a simulator still booting, and CI's log shows the build,
-  the boot and the tests apart.
+  without it. It lost in 0.4.0 too, so don't try it again without a bigger runner. Building, waiting
+  for the boot (`simctl bootstatus`) and testing as three steps was slower too, and a test timed
+  out launching; a shard is one `xcodebuild test` again. CI now builds without Xcode's code
+  index (no measurable change). The measurements are in [Testing](testing.md).
 - [x] **Faster app tests in CI** (0.8.1). Measured first on 0.8.0's run (17 minutes): the
   build took 1.5 minutes, the simulator's first boot 4.6, the unit tests 0.8 and the UI tests
   10. Now the app's tests run on two runners at once (`make test-shard SHARD=1` and `2`, the same

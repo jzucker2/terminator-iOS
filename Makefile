@@ -20,16 +20,10 @@ PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-w
 SHARD_1_CLASSES := SettingsUITests ActivityUITests ProfileUITests
 SHARD_ARGS   = $(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%),$(SHARD_1_CLASSES:%=-skip-testing:TerminatorUITests/%))
 # CI keeps xcodebuild's full log and a result bundle, and builds unsigned: QUIET= RESULT=path
-# XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO (CI also turns off indexing: COMPILER_INDEX_STORE_ENABLE=NO).
+# XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO' (no index: nothing reads it).
 QUIET       ?= -quiet
-# The simulator's id: DESTINATION's id field, wherever it is, or nothing when the destination names
-# its device another way (name=iPhone 18 Pro).
-SIMULATOR_ID = $(patsubst id=%,%,$(filter id=%,$(subst $(comma), ,$(DESTINATION))))
-comma := ,
 XCODEBUILD  = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination '$(DESTINATION)' -derivedDataPath $(DERIVED) \
-	$(XCODEBUILD_FLAGS)
-# Only the command that tests writes the result bundle (a second one at the same path fails).
-RESULT_ARG  = $(if $(RESULT),-resultBundlePath $(RESULT))
+	$(if $(RESULT),-resultBundlePath $(RESULT)) $(XCODEBUILD_FLAGS)
 
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit test-ui test-shard test check bump release-notes clean
@@ -76,23 +70,17 @@ test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 	swift test --package-path $(KIT)
 
 test-unit: project ## The app's unit tests on the simulator
-	$(XCODEBUILD) test -only-testing:TerminatorTests $(RESULT_ARG) $(QUIET)
+	$(XCODEBUILD) test -only-testing:TerminatorTests $(QUIET)
 
 test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
-	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(RESULT_ARG) $(QUIET)
+	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(QUIET)
 
 test-shard: project ## Half the app's tests, as one of CI's two runners runs them: make test-shard SHARD=1|2
 	@case "$(SHARD)" in 1|2) ;; *) echo "SHARD must be 1 or 2" >&2; exit 2;; esac
 	@for class in $(SHARD_1_CLASSES); do \
 		grep -q "class $$class: UITestCase" AppUITests/*.swift || { echo "SHARD_1_CLASSES lists $$class, which isn't a UI test class" >&2; exit 1; }; \
 	done
-	@# Built first, then tested once the simulator has finished booting, so a test never
-	@# launches on one still booting, and the log shows the build, the boot and the tests apart.
-	@# bootstatus -b also boots one that's off, and returns at once for one that's booted. A
-	@# destination without an id (by name) skips the wait, and xcodebuild boots it as it always did.
-	$(XCODEBUILD) build-for-testing $(SHARD_ARGS) $(QUIET)
-	$(if $(SIMULATOR_ID),xcrun simctl bootstatus $(SIMULATOR_ID) -b,@echo "No simulator id in DESTINATION: xcodebuild boots it")
-	$(XCODEBUILD) test-without-building $(SHARD_ARGS) $(RESULT_ARG) $(QUIET)
+	$(XCODEBUILD) test $(SHARD_ARGS) $(QUIET)
 	@# A shard that ran nothing (a filter matching no tests) would pass: fail it instead.
 	@if [ -n "$(RESULT)" ]; then \
 		count=$$(xcrun xcresulttool get test-results summary --path "$(RESULT)" | python3 -c 'import json,sys; print(json.load(sys.stdin)["totalTestCount"])'); \
@@ -102,7 +90,7 @@ test-shard: project ## Half the app's tests, as one of CI's two runners runs the
 
 test: project ## Every test: the package's, then the app's unit and UI tests
 	swift test --package-path $(KIT)
-	$(XCODEBUILD) test $(RESULT_ARG) $(QUIET)
+	$(XCODEBUILD) test $(QUIET)
 
 check: lint test ## Lint and every test: run before you push
 

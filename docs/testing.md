@@ -26,11 +26,8 @@ login code), so only `LoginUITests` types a login. Animations are off in UI test
   `SHARD_1_CLASSES`; shard 2 is everything else, the unit tests included, so a new test can't be
   left out. A shard fails if it ran no tests, and `make test-shard` fails if the list names a
   class that doesn't exist.
-- **A shard builds** (`build-for-testing`), **waits for its simulator** to finish booting
-  (`xcrun simctl bootstatus -b`, when the destination gives the simulator's id, as CI's and the
-  default do), **then tests** (`test-without-building`), so a test never launches on a
-  simulator still booting, and the log shows the three apart. A destination by name skips the
-  wait, and `xcodebuild` boots the simulator itself.
+- **A shard is one `xcodebuild test`**: it builds, boots the simulator and tests, in that
+  order. CI builds unsigned and without Xcode's code index.
 - **"App build, unit and UI tests"** passes only when both shards passed (or both were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
@@ -60,9 +57,9 @@ On GitHub's `xcode-27` runners (0.8.1), per shard:
 ## How to measure
 
 - **From CI's log.** Every shard runs `xcodebuild` without `-quiet`, so the log has each step's
-  timestamp. The phases: from `Run make test-shard` to `xcrun simctl bootstatus` is the build;
-  from there to `test-without-building` is the wait for the boot; from `Test Suite 'All tests'
-  started` to `** TEST SUCCEEDED **` is the testing. Each test's time is on its `Test Case ...
+  timestamp. The phases: from `Run make test-shard` to the last link step (`Ld`) is the build;
+  from there to `Test Suite 'All tests' started` is the simulator's boot and the app's install;
+  from there to `** TEST SUCCEEDED **` is the testing. Each test's time is on its `Test Case ...
   passed (N seconds)` line. Fetch a job's log with `gh api
   repos/<owner>/<repo>/actions/jobs/<job id>/logs` (it starts with a byte-order mark).
 - **From the result bundle.** A failed shard keeps its `.xcresult` as an artifact
@@ -79,8 +76,8 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
-| 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | Being measured against 1.3 to 1.8 minutes of build | Pending |
-| 0.8.2 | Building, waiting for the boot (`simctl bootstatus`), then testing, as three steps | No faster or slower; a test can't start on a simulator still booting, and the log shows the phases | Yes |
+| 0.8.2 | Building without Xcode's code index (`COMPILER_INDEX_STORE_ENABLE=NO`) in CI | No measurable change: the build took 1.3 and 1.4 minutes, against 1.3 to 1.8. Kept, since it costs nothing and skips work nothing reads | Yes |
+| 0.8.2 | Building (`build-for-testing`), waiting for the boot (`simctl bootstatus -b`), then testing (`test-without-building`), as three steps | Slower, and a test failed. `bootstatus` called the simulator ready after 1.5 minutes, but the first launch took 3.9 and 5.2 more, so from the build's end to the first test took 5.4 and 6.6 minutes, against 3.7 to 4.8 with one `xcodebuild test`; and one shard's first UI test timed out launching the app (195 seconds), never seen before | No |
 | 0.8.2 | Booting the simulator early, in the background before the tools and the build | Much slower. On the runner's few cores everything else crawled: Xcode took 5.3 minutes to open the project (normally seconds), single compile steps 1 to 2 minutes. Both shards ran past 17 minutes without finishing, against about 12 | No |
 | 0.8.1 | Splitting the app's tests across two runners (`make test-shard`) | The app's tests took 12 minutes instead of 17 to 19 | Yes |
 | 0.8.1 | Evening out the shards (`ProfileUITests` moved to shard 1) | Testing 5.9 and 5.1 minutes, instead of 4.5 and 6.1 | Yes |
@@ -95,7 +92,9 @@ Newest first. "Kept" means it's in place now.
 **The lesson of the two early boots:** GitHub's standard macOS runners have few cores, so
 anything run beside the build or the tests competes with them rather than overlapping. Don't
 try running things side by side on one runner again (an early boot, clones) without a bigger
-runner; spread the work across runners instead.
+runner; spread the work across runners instead. And leave booting to `xcodebuild test`: the
+simulator being "booted" (`simctl bootstatus`) isn't the same as it being ready to launch an
+app, and taking the boot out of `xcodebuild`'s hands made it slower and flaky.
 
 ## Still to try
 
