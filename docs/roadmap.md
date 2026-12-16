@@ -237,17 +237,28 @@ logs directly from the Collector.
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
-- [ ] **Faster app tests in CI.** The app job's Test step has grown from about 15 minutes to 20
-  (0.7.0), most of the time building and running the UI tests on one simulator. First measure
-  where it goes (build, unit tests, each UI test, from the result bundle's timings), then try,
-  one at a time and measured as the 0.4.0 tries were:
-  - building once (`build-for-testing`) and running the unit and UI tests as two jobs at once
-    (`test-without-building`), sharing the build;
+- [ ] **Faster app tests in CI**, what's left after 0.8.1 (see Done). The simulator's first boot
+  on a fresh runner takes about 4.6 minutes before any test runs, on each of the two runners.
+  To try, one at a time and measured from the job's log:
+  - booting the simulator early, beside the build, again: measured slower in 0.3.1, but then
+    the build took longer and the UI tests ran on clones; now the build is 1.5 minutes and the
+    boot three times that;
   - caching the build between runs (DerivedData, keyed on `project.yml`, the package's sources
-    and the Xcode version), so a change to the app doesn't rebuild `TerminatorKit`;
-  - fewer, longer UI tests (one launch walking several screens), since each launch and login
-    costs time, keeping them stable as AGENTS.md asks;
-  - parallel UI tests again on a runner with more cores.
+    and the Xcode version);
+  - fewer, longer UI tests (one launch walking several screens), since each launch costs about
+    7 seconds, keeping them stable as AGENTS.md asks;
+  - a third shard, below.
+- [ ] **A third test shard, with SwiftLint on Linux.** Each shard pays about 5.3 minutes before
+  testing (1.5 building, 3.8 booting the simulator), so a third takes each shard's job from
+  about 10.6 minutes to 8.8. GitHub runs at most 5 macOS jobs at once for the account (Free and
+  Pro plans), and a run already uses 4 (SwiftLint, the package tests, two shards): a third
+  shard would take the last, and a second run at the same time (another pull request, master
+  after a merge) would wait for runners. So move SwiftLint to `ubuntu-latest` first (SwiftLint
+  runs on Linux: pin its Linux build in `scripts/install-tools.sh`, and check it reports the same
+  as on the Mac, since `make lint` runs there), leaving 3 macOS jobs a run plus the shards. Then
+  a third shard: `SHARD_2_CLASSES` beside `SHARD_1_CLASSES`, the last shard still everything
+  not listed (AGENTS.md), and the matrix `[1, 2, 3]`. Measure against two shards before keeping
+  it, and weigh it against booting the simulator early, which saves on every shard.
 - [ ] **Localization**: the strings are in English only.
 - [ ] **A widget** with today's steps and the week's activities.
 
@@ -300,6 +311,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Faster app tests in CI** (0.8.1). Measured first on 0.8.0's run (17 minutes): the
+  build took 1.5 minutes, the simulator's first boot 4.6, the unit tests 0.8 and the UI tests
+  10. Now the app's tests run on two runners at once (`make test-shard SHARD=1` and `2`, the same
+  commands locally), split by UI test class so that anything not listed runs in the second, and
+  the UI tests are quicker: those not about logging in start logged in (`-ui-testing-logged-in`,
+  through the same login code), animations are off in UI tests, and scrolling a form checks
+  that a row exists before asking whether it can be tapped. Locally the UI tests went from 360
+  seconds to 270; on CI the app's tests took 12 minutes instead of 17 to 19 (the shards 10.1
+  and 12.1 minutes, then evened out by moving `ProfileUITests`). The workflows' actions are on
+  their current versions (`actions/checkout` and `actions/upload-artifact` v7, on Node 24), and
+  Dependabot opens one grouped pull request a month to keep them so.
 - [x] **No crash after tapping a notification's button with the app open** (0.8.0): the
   notification callbacks answered iOS off the main thread, which UIKit asserts on. Seen with a
   sample's button.

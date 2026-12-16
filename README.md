@@ -138,6 +138,7 @@ Run `make help` for the list.
 | Scan every commit for secrets (needs Docker) | `make secrets-check` |
 | Package tests (fast, on the Mac) | `make test-kit` |
 | App unit tests / UI tests | `make test-unit` / `make test-ui` (`PARALLEL=1`: two simulators at once) |
+| Half the app's tests, as CI's two runners split them | `make test-shard SHARD=1` (or `2`) |
 | Everything CI runs | `make check` |
 | Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 

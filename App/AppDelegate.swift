@@ -16,7 +16,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             PushRegistrar.registerCategories()
         }
         Task { await LogArchive.shared.startLaunch() }
-        Task { await model.start() }
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains(AppConfiguration.uiTestingArgument) {
+            // UI tests wait for animations after every tap: without them each step is quicker,
+            // and there's nothing half-drawn to look at.
+            UIView.setAnimationsEnabled(false)
+        }
+        Task { [model] in
+            await model.start()
+            if arguments.contains(AppConfiguration.uiTestingArgument), arguments.contains(AppConfiguration.uiTestingLoggedInArgument) {
+                // Through the login screen's own code, against the fake server: only the typing is skipped.
+                try? await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+            }
+        }
         return true
     }
 

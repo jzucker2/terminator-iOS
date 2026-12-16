@@ -21,7 +21,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the tags, to compare with the last release
       - name: Fetch master as it is now
@@ -44,7 +44,7 @@ jobs:
     outputs:
       app: ${{ steps.changes.outputs.app }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the history, to compare with earlier commits
       - name: Look at what changed
@@ -61,7 +61,7 @@ jobs:
     name: Secrets (make secrets-check)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # every commit: a secret removed later is still in the history
       # gitleaks, from its image (Docker is on the runner), with .gitleaks.toml and .gitleaksignore.
@@ -71,7 +71,7 @@ jobs:
     name: SwiftLint
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned tools
         run: scripts/install-tools.sh >> "$GITHUB_PATH"
       - name: Lint
@@ -83,15 +83,15 @@ jobs:
     # image. Move back to macos-latest once its default Xcode is 27 or later.
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       - name: Test
         run: swift test --package-path Packages/TerminatorKit
 
-  app:
-    name: App build, unit and UI tests
+  app-shard:
+    name: App tests (shard ${{ matrix.shard }} of 2)
     # Skipped only when the changes job said, in so many words, that only docs changed since the
     # last passing commit. A skipped job counts as passing for a required check, so anything
     # else runs it: the changes job failing, or saying nothing (!cancelled() runs it even then).
@@ -99,33 +99,55 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: xcode-27  # the iOS 27 SDK (see the package job)
     timeout-minutes: 45
+    # The app's tests, split in two (make test-shard: the Makefile says which is where) and run
+    # on two runners at once. Each builds the app and boots its own simulator.
+    strategy:
+      fail-fast: false # both shards' failures, not only the first
+      matrix:
+        shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       - name: Install the pinned tools
         run: scripts/install-tools.sh >> "$GITHUB_PATH"
-      - name: Generate the project
-        run: xcodegen generate
       - name: Pick a simulator
         id: sim
         run: echo "destination=$(scripts/simulator-destination.sh)" >> "$GITHUB_OUTPUT"
-      # One simulator, booted when the tests need it. Booting it early (beside the build) and
-      # running the UI tests on two clones were both tried and measured slower on this runner,
-      # which has few cores: see the roadmap's Done list (0.3.1).
+      # One simulator per runner, booted when the tests need it. Booting it early (beside the
+      # build) and running the UI tests on two clones of it were both tried and measured slower
+      # on this runner, which has few cores: see the roadmap's Done list (0.3.1).
       - name: Test
-        run: |
-          set -o pipefail
-          xcodebuild test \
-            -project Terminator.xcodeproj -scheme Terminator \
-            -destination '${{ steps.sim.outputs.destination }}' \
-            -derivedDataPath build/DerivedData \
-            -resultBundlePath build/Tests.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+        run: >-
+          make test-shard SHARD=${{ matrix.shard }}
+          DESTINATION='${{ steps.sim.outputs.destination }}'
+          QUIET= RESULT=build/Tests-${{ matrix.shard }}.xcresult
+          XCODEBUILD_FLAGS=CODE_SIGNING_ALLOWED=NO
       - name: Keep the test results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: test-results
-          path: build/Tests.xcresult
+          name: test-results-${{ matrix.shard }}
+          path: build/Tests-${{ matrix.shard }}.xcresult
+
+  app:
+    name: App build, unit and UI tests
+    # One result for both shards, under the name the app's tests have always had, to require
+    # on master: it passes when both passed, or when both were skipped for a docs-only change.
+    needs: [changes, app-shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both shards passed
+        env:
+          SHARDS: ${{ needs.app-shard.result }}
+          APP_CHANGED: ${{ needs.changes.outputs.app }}
+        run: |
+          echo "Shards: $SHARDS; app changed: ${APP_CHANGED:-unknown}"
+          if [ "$SHARDS" = success ]; then exit 0; fi
+          if [ "$SHARDS" = skipped ] && [ "$APP_CHANGED" = false ]; then
+            echo "Only docs changed since the last passing commit: nothing to test."
+            exit 0
+          fi
+          exit 1

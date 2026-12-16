@@ -3,7 +3,6 @@ import XCTest
 /// Settings: About, reporting a bug, and the account's confirmations.
 final class SettingsUITests: UITestCase {
     func testAboutShowsTheVersions() throws {
-        logIn()
         waitForHome()
         openSettings()
         let about = app.buttons["settings.about"]
@@ -21,7 +20,6 @@ final class SettingsUITests: UITestCase {
     }
 
     func testReportABug() throws {
-        logIn()
         waitForHome()
         openSettings()
         let report = app.buttons["settings.reportBug"]
@@ -43,7 +41,6 @@ final class SettingsUITests: UITestCase {
     }
 
     func testLogOutEverywhereCanBeCancelled() throws {
-        logIn()
         waitForHome()
         openSettings()
         let everywhere = app.buttons["settings.logoutEverywhere"]
@@ -60,7 +57,6 @@ final class SettingsUITests: UITestCase {
     }
 
     func testDeleteAccountAsksOnceMore() throws {
-        logIn()
         waitForHome()
         openSettings()
         let delete = app.buttons["settings.deleteAccount"]

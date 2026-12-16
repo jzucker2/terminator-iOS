@@ -44,6 +44,7 @@ Use the Makefile (`make help` lists everything).
 | Lint | `make lint` (SwiftLint `--strict`: warnings fail) |
 | Package tests (fast, macOS) | `make test-kit` |
 | App unit + UI tests (simulator) | `make test` (runs the package tests first) |
+| Half the app's tests, as one of CI's two runners runs them | `make test-shard SHARD=1` (or `2`) |
 | Lint and every test | `make check` |
 | Scan every commit for secrets (Docker) | `make secrets-check` |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
@@ -52,6 +53,24 @@ CI skips the app's build and tests on a pull request when everything since its l
 commit is Markdown or `docs/` (`scripts/ci-changes.sh`), since nothing builds or tests those.
 If a build or test ever reads such a file (a sample payload a test loads, say), stop the script
 counting it as docs in the same change, or CI will pass without testing it.
+
+**CI splits the app's tests in two.** They run on two runners at once, as `make test-shard
+SHARD=1` and `SHARD=2`, which are the same commands you can run on your Mac. Every test must
+run in one of the two, never in neither:
+
+- Shard 1 is the UI test classes in the Makefile's `SHARD_1_CLASSES`; shard 2 is everything
+  else, the unit tests included. So a new test class, or a new test in any class, runs in shard
+  2 without being listed anywhere. Never make shard 2 a list too.
+- Renaming or deleting a class listed in `SHARD_1_CLASSES` means changing the list in the same
+  change: `make test-shard` fails when it lists a class that doesn't exist, and each shard fails
+  if it ran no tests.
+- Split only by class (`-only-testing` and `-skip-testing` of a whole class), never by test
+  method, so a test can't be left out by a typo.
+- Keep the two about even in time. When one shard's job takes a few minutes longer than the
+  other, move a class between them, going by the durations in the result bundle (each shard's
+  test results are kept as an artifact when it fails, and the job's log has every test's time).
+- The job named "App build, unit and UI tests" passes only when both shards passed (or both
+  were skipped for a docs-only change), so it's the one to require on master.
 
 Before you finish a change, run `make lint` and the tests that cover it (`make test-kit` for
 package changes; `make test` for app changes), and make sure they pass. Judge "passed" from the
@@ -175,6 +194,23 @@ way, hold it at the fake server (`server.gate.hold`, `await server.gate.arrival(
 can be too short on CI. UI elements tests use get an
 `accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
 
+**Keep the tests fast.** CI's app job once crept from 11 minutes to 19 without anyone deciding
+it should; don't let that happen again. Where they stand (0.8.1): each of CI's two app shards
+takes about 11 minutes (1.5 building, about 4 booting the simulator, the rest testing), the
+package tests about 1.5, and locally the UI tests about 4.5 minutes (`make test-ui`). Each UI
+test costs 15 to 45 seconds on CI, a unit test a fraction of one.
+
+- Prefer a unit test. Add a UI test only for a path through the screens that a unit test can't
+  cover, and extend an existing one where it already goes there rather than launching again.
+- After a change that adds tests, compare the shards' times with the last run on master (the
+  job's log has each test's time). If a shard got more than about a minute slower, or a single
+  test takes over a minute, find out why before pushing more: a wait that always runs to its
+  timeout, a scroll that searches the whole form, a fake server call that's slow.
+- When a change makes the tests noticeably slower and it's worth it, say so: in the pull
+  request's description and to the user, with the numbers, rather than letting it pass
+  quietly. When it isn't worth it, fix it in the same change.
+- Update the numbers above when they change for good (a new shard, a new runner).
+
 **UI tests must not be flaky.** They're the most brittle tests: a slower CI machine, a smaller
 simulator or the keyboard coming up can break one that passes on your Mac, and a flaky test
 teaches everyone to ignore red. So test logic in unit tests, and keep UI tests to a few paths
@@ -262,6 +298,10 @@ and so does Claude Code's SessionStart hook (`.claude/hooks/protect-master.sh`).
 Every merge to `master` publishes a release (`.github/workflows/release.yml`), so every pull
 request bumps the version with `make bump`: `patch` for fixes, `minor` for features, `major`
 for breaking changes. CI's Version check fails until it does. Commit subjects become the
-release notes, so write them for someone reading what changed. Master's branch protection
+release notes, so write them for someone reading what changed. Dependabot's monthly pull
+request for the workflows' actions (`.github/dependabot.yml`) is no exception: before merging
+it, push a `make bump part=patch` commit to its branch, or the Version check stays red. Read the
+actions' release notes for breaking changes first (a new `runs.using`, a changed input), and
+check the release workflow too, since only a merge runs it. Master's branch protection
 should have "Require branches to be up to date before merging" on, so two pull requests can't
 both merge the same version.
