@@ -166,9 +166,19 @@ public enum SchemaV6: VersionedSchema {
     }
 }
 
+/// 0.12.0: the workout rotation's rules, set up in the Profile tab. A new model only: the others
+/// are SchemaV6's.
+public enum SchemaV7: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(7, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        SchemaV6.models + [CachedRotation.self]
+    }
+}
+
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -179,14 +189,15 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
             .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
             .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
-            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self)
+            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
+            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self)
         ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV6
+    public typealias CurrentSchema = SchemaV7
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {

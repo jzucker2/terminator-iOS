@@ -300,6 +300,8 @@ public actor SyncStore {
             for row in try modelContext.fetch(FetchDescriptor<CachedDay>(predicate: #Predicate { $0.dayKey == key })) {
                 modelContext.delete(row)
             }
+        case let .rotationSet(rules):
+            try completeRotation(rules)
         default:
             try completeProfile(outcome)
         }
@@ -332,9 +334,8 @@ public actor SyncStore {
                 cached.syncState = .synced
             }
             modelContext.insert(SyncIssue(message: "Couldn't delete \(day.rawValue): \(message)"))
-        case .updateGear:
-            try showQueuedGear()
-            modelContext.insert(SyncIssue(message: "Couldn't change your gear: \(message)"))
+        case .updateGear, .setRotation:
+            try failSetting(operation, message: message)
         case let .some(operation):
             // Injuries say nothing of what they're about: they're health information.
             modelContext.insert(SyncIssue(message: try failInjury(operation) + ": \(message)"))

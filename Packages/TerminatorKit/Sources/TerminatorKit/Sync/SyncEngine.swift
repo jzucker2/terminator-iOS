@@ -79,6 +79,12 @@ public actor SyncEngine {
         kick()
     }
 
+    /// Replaces the workout rotation's rules (empty days remove it).
+    public func setRotation(_ rules: RotationRules) async throws {
+        try await store.setRotation(rules)
+        kick()
+    }
+
     @discardableResult
     public func addInjury(_ fields: InjuryFields) async throws -> UUID {
         let id = try await store.addInjury(fields)
@@ -271,6 +277,9 @@ public actor SyncEngine {
             return .deletedDay(day)
         case let .updateGear(id, change):
             return .gearUpdated(try await api.send(API.updateGear(id, change)))
+        case let .setRotation(rules):
+            // It replaces the rules whole, so a second try after a lost answer stores the same.
+            return .rotationSet(try await api.send(API.setRotationRules(rules)))
         default:
             return try await sendInjury(operation)
         }
@@ -358,9 +367,22 @@ public actor SyncEngine {
         try Task.checkCancellation()
         try await store.applyInjuries(injuries, checkIns: checkIns)
 
+        let rotation = try await pullRotation()
+        try Task.checkCancellation()
+        try await store.applyRotation(rotation)
+
         let home = try await pullHome()
         try Task.checkCancellation()
         try await store.applyHome(home)
+    }
+
+    /// The rotation's rules, or nil from a server without them (a 404).
+    private func pullRotation() async throws -> RotationRules? {
+        do {
+            return try await api.send(API.rotationRules())
+        } catch APIError.http(status: 404, _) {
+            return nil
+        }
     }
 
     /// `GET /home` in the phone's time zone, so the rotation's today is the phone's; or nil from

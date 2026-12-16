@@ -20,6 +20,8 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     case deleteInjury(localID: UUID)
     case addCheckIn(injuryLocalID: UUID, localID: UUID, fields: CheckInFields)
     case deleteCheckIn(injuryLocalID: UUID, localID: UUID)
+    /// The workout rotation's rules, whole: a newer change replaces one queued before.
+    case setRotation(rules: RotationRules)
 
     /// What it changes. A later change to the same thing replaces (or cancels) it.
     public var entityKey: String {
@@ -44,6 +46,8 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             Self.checkInKey(injury: injury, id) + "add"
         case let .deleteCheckIn(injury, id):
             Self.checkInKey(injury: injury, id) + "delete"
+        case .setRotation:
+            "rotation:rules"
         }
     }
 
@@ -60,6 +64,7 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         case .deleteInjury: "delete an injury"
         case .addCheckIn: "add a check-in"
         case .deleteCheckIn: "delete a check-in"
+        case .setRotation: "change the workout rotation"
         }
     }
 
@@ -92,6 +97,7 @@ public enum OperationOutcome: Sendable {
     case injuryDeleted(localID: UUID)
     case checkInAdded(localID: UUID, CheckInDTO)
     case checkInDeleted(localID: UUID)
+    case rotationSet(RotationRules)
     /// Nothing to send any more (a change to an injury that was never added): just drop it.
     case skipped
 }

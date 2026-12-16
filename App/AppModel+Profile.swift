@@ -22,6 +22,11 @@ extension AppModel {
         _ = try await api.send(API.refreshGear(id))
     }
 
+    /// Replaces the workout rotation's rules (no days removes it).
+    func setRotation(_ rules: RotationRules) async throws {
+        try await engine?.setRotation(rules)
+    }
+
     func addInjury(_ fields: InjuryFields) async throws {
         try await engine?.addInjury(fields)
     }

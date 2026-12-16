@@ -2,16 +2,18 @@ import SwiftData
 import SwiftUI
 import TerminatorKit
 
-/// You, your injuries and your gear, all from the cache (so offline too), with Settings in the
-/// toolbar. The workout rotation joins them later.
+/// You, your injuries, your workout rotation and your gear, all from the cache (so offline
+/// too), with Settings in the toolbar.
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
     @Query(filter: CachedInjury.visible) private var injuries: [CachedInjury]
     @Query(filter: CachedCheckIn.allVisible) private var checkIns: [CachedCheckIn]
     @Query private var gear: [CachedGear]
+    @Query private var rotations: [CachedRotation]
     @Query private var pending: [PendingOperation]
     @State private var addingInjury = false
+    @State private var editingRotation = false
 
     private var profile: CachedProfile? { profiles.first }
     private var units: UnitSystem { profile?.unitSystem ?? .metric }
@@ -22,6 +24,7 @@ struct ProfileView: View {
             List {
                 youSection
                 injuriesSection
+                rotationSection
                 gearSection
             }
             .accessibilityIdentifier("profile.list")
@@ -34,6 +37,7 @@ struct ProfileView: View {
             .refreshable { await model.refresh() }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
             .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }
+            .sheet(isPresented: $editingRotation) { RotationEditorSheet(current: rotations.first?.rules ?? .none) }
         }
         .id(model.profileStackID)
     }
@@ -74,6 +78,39 @@ struct ProfileView: View {
                 NavigationLink("Past injuries (\(past))") { PastInjuriesView() }
             }
         }
+    }
+
+    /// Only with a server that has rotation rules (pulled at least once).
+    @ViewBuilder private var rotationSection: some View {
+        if let rotation = rotations.first {
+            Section {
+                Button { editingRotation = true } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text("Workout rotation")
+                                NotSentIcon(state: rotation.syncState)
+                            }
+                            Text(Self.summary(of: rotation.rules)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90").foregroundStyle(.tint)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)  // a row like Gear's, not tinted text
+                .accessibilityIdentifier("profile.rotation")
+            }
+        }
+    }
+
+    /// "3 days · 1 paused · not on Home", or "Not set up".
+    static func summary(of rules: RotationRules) -> String {
+        guard rules.isSetUp else { return "Not set up" }
+        var parts = [rules.days.count == 1 ? "1 day" : "\(rules.days.count) days"]
+        if !rules.paused.isEmpty { parts.append("\(rules.paused.count) paused") }
+        if !rules.showOnHome { parts.append("not on Home") }
+        return parts.joined(separator: " · ")
     }
 
     private var gearSection: some View {

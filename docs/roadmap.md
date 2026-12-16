@@ -167,12 +167,11 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
-- [ ] **Setting up the workout rotation** in the Profile tab (`GET`/`PUT /rotation/rules`): its
-  days, whether Home shows it (`show_on_home`), and pausing workouts (`paused`), which a current
-  injury's page could suggest, as the server's web app does. Offline like injuries: rules
-  cached, a change queued. Home already shows yesterday, today and tomorrow (0.10.0, from
-  `GET /home`). Since the server's 0.59.0 `GET /rotation` takes `tz` as `/home` does: send the
-  phone's zone there too (falling back without it on a `422`), so its days are the phone's.
+- [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
+  current injury's page offers to pause rotation workouts (opening the rotation's editor, or a
+  short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
+  "Dates in an injury's check-ins, and its page cleaned up". To decide: whether it suggests
+  which workouts (by the injury's body part) or lists them all.
 - [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
   activities, narrowed to a sport or a preset, as on the server's injury page. Online only
   unless the activities it needs are cached (the newest 600 may not reach back far enough).
@@ -246,6 +245,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
+  tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
+  only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
+  change is queued, or say it's out of date? Nothing's wrong meanwhile, only behind.
 - [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
   a store planted on disk; no phone has a store no version matches any more. The setting
@@ -295,13 +298,21 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Setting up the workout rotation** (0.12.0): Profile's Workout rotation row opens an
+  editor like the server's web page: a day for each name preset (and anything already in the
+  rotation), the workouts paused for now, Show on Home, and Clear rotation. Offline like gear:
+  the rules are saved on the phone (`CachedRotation`, SchemaV7), a change shows at once and is
+  sent as one `PUT /rotation/rules` (a newer one replaces it), and a refused one gives the
+  server's back with a sync issue. What the server would refuse for its shape (one day, a gap
+  in the days, more than 10 workouts a day) is refused before it's queued, saying why.
 - [x] **The rotation's time zone, settled on the server's side** (0.11.0): the server's 0.59.0
   ([terminator#76](https://github.com/jzucker2/terminator/issues/76), fixed by its pull request
   77) now documents what the app already relied on since 0.10.0: the rotation's dates are in
   the `tz` a request names, or the server's `TIMEZONE` without one, and a client naming them
   from its own calendar should always send `tz`. The app's comments and
   [Architecture](architecture.md) say the same; nothing in the app changed. `GET /rotation`
-  took `tz` too, noted in "Setting up the workout rotation".
+  took `tz` too; the app doesn't call it (Home's rotation comes from `/home`, the editor's rules
+  from `/rotation/rules`, which have no dates).
 - [x] **Home says why today has nothing** (0.11.0): in place of "Nothing from Apple Health
   today yet", the first reason that applies: Health not on the device, not connected (tap to
   connect), sync switched off, the last upload failed (tap to retry), or nothing found all week
