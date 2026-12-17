@@ -193,6 +193,10 @@ struct ActivityDetailView: View {
                         .accessibilityIdentifier("activity.missing")
                 }
 
+                if SampleKind.forSport(activity.sportType) != nil {
+                    NotifyAgainButton(activityID: activity.remoteID)
+                }
+
                 if activity.syncState == .pendingUpdate {
                     Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
                         .font(.footnote)

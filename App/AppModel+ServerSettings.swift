@@ -49,6 +49,12 @@ extension AppModel {
     func sendTestPush(sample: SampleKind? = nil) async throws -> JobAccepted {
         try await api.send(API.testPush(sample: sample))
     }
+
+    /// Has the server send an activity's own notifications again (not a sample: their buttons
+    /// change it). Online only, on a tap, like a sample: nothing is stored, so it isn't queued.
+    func notifyAgain(_ activityID: UUID) async throws -> JobAccepted {
+        try await api.send(API.notifyAgain(activityID))
+    }
 }
 
 /// What the last Health upload did, for Settings.

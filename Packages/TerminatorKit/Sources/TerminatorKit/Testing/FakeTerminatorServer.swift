@@ -22,6 +22,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.
         public var samplesSent: [String] = []
+        /// Activities whose notifications were sent again, in order; `false` answers `503`.
+        public var notifiedAgain: [UUID] = []
+        public var sendsNotifications = true
         /// Requests sent with `?dry_run=true`, answered as the real ones but changing nothing.
         public var dryRuns = 0
         /// Each install's device, by the `client_id` its login sent.
@@ -34,6 +37,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// The `tz` each `GET /home` sent (nil: none), and the zones to answer `422` for as the
         /// server does for one its time zone data lacks (besides names no zone has).
         public var homeTimeZones: [String?] = []
+        /// The server's own time zone (its `TIMEZONE`), which `GET /home` answers without `tz`.
+        public var serverTimeZone = "UTC"
         /// The workout rotation's rules (`/rotation/rules`). Each `PUT` stored is counted.
         public var rotationRules = FakeTerminatorServer.sampleRotationRules
         public var rotationPuts = 0
@@ -327,6 +332,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(result))
         case ("GET", "home"):
             return try routeHome(url: url, state: &state)
+        case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":
+            return try routeNotifyAgain(parts[1], state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):

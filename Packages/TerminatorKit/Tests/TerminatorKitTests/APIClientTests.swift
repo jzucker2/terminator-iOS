@@ -44,6 +44,48 @@ struct APIClientTests {
         }
     }
 
+    @Test func onlyRunsWorkoutsAndYogaGetNotificationsSentAgain() {
+        #expect(SampleKind.forSport("TrailRun") == .run)
+        #expect(SampleKind.forSport("WeightTraining") == .workout)
+        #expect(SampleKind.forSport("Yoga") == .yoga)
+        #expect(SampleKind.forSport("Ride") == nil)
+        #expect(SampleKind.forSport(nil) == nil)
+    }
+
+    @Test func anActivitysNotificationsAreSentAgainOrRefusedInTheServersWords() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let (run, legDay) = server.withState { state in
+            (state.activities.first { $0.sportType == "Run" }!.id, state.activities.first { $0.sportType == "WeightTraining" }!.id)
+        }
+        #expect(API.notifyAgain(run).path == "activities/\(run.uuidString.lowercased())/notify")
+
+        await #expect(throws: APIError.http(status: 409, detail: "None of your phones can get notifications.")) {
+            try await api.send(API.notifyAgain(run))
+        }
+        server.withState { $0.devices[0].hasPushToken = true }
+        #expect(try await api.send(API.notifyAgain(run)).alreadyQueued == false)
+        // Asked again while it waits: the same job, nothing sent twice.
+        #expect(try await api.send(API.notifyAgain(run)).alreadyQueued == true)
+        #expect(server.withState { $0.notifiedAgain } == [run])
+
+        await #expect(throws: APIError.http(status: 409, detail: "Nothing to offer: you have no name presets for its sport type.")) {
+            try await api.send(API.notifyAgain(legDay))
+        }
+        let ride = ActivityDTO.sample(name: "Commute", sport: "Ride", start: .now, meters: 5000, seconds: 900)
+        server.withState { $0.activities.append(ride) }
+        await #expect(throws: APIError.http(status: 422, detail: "Its sport type gets no notifications.")) {
+            try await api.send(API.notifyAgain(ride.id))
+        }
+        await #expect(throws: APIError.http(status: 404, detail: "Activity not found")) {
+            try await api.send(API.notifyAgain(UUID()))
+        }
+        server.withState { $0.sendsNotifications = false }
+        await #expect(throws: APIError.http(status: 503, detail: "This server isn't sending notifications.")) {
+            try await api.send(API.notifyAgain(run))
+        }
+    }
+
     @Test func eachKindOfNotificationHasItsSwitchAndLastTime() async throws {
         let json = """
         {"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7", "email": "ada@example.com", "full_name": null, "units": "metric",
