@@ -344,6 +344,32 @@ public extension CachedProfile {
         guard let stretchReminders, let stretchWindowHours else { return nil }
         return StretchSettings(isOn: stretchReminders, windowHours: stretchWindowHours, lastSent: runStretchNotifiedAt)
     }
+
+    /// Whether a change to one of Settings' groups of preferences waits to be sent: what's shown
+    /// differs from the server's copy. Per group, so a queued change to the units doesn't mark the
+    /// notification switches too.
+    func waitsToBeSent(_ group: PreferenceGroup) -> Bool {
+        guard syncState == .pendingUpdate, let server = serverPreferences else { return false }
+        switch group {
+        case .general:
+            return units != server.units || weekStart != server.weekStart || dailyStepGoal != server.dailyStepGoal
+        case .notifications:
+            return notifyNewActivities != server.notifyNewActivities || notifyAlways != server.notifyAlways
+                || notifyRunAlways != server.notifyRunAlways || notifyRunShoes != server.notifyRunShoes
+                || notifyRunRename != server.notifyRunRename || notifyWorkout != server.notifyWorkout
+                || notifyYoga != server.notifyYoga
+        case .stretch:
+            return stretchReminders != server.stretchReminders || stretchWindowHours != server.stretchWindowHours
+        }
+    }
+}
+
+/// Settings' sections of preferences, each with its own "not sent yet" note.
+public enum PreferenceGroup: Sendable {
+    /// Units, the week's first day and the daily step goal.
+    case general
+    case notifications
+    case stretch
 }
 
 /// A change made here, waiting to be sent to the server (the outbox). Sent oldest first.

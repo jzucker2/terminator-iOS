@@ -463,7 +463,8 @@ undoes only itself. What's shown is always the server's copy with every queued c
 oldest first (`SyncStore.showQueuedPreferences`), worked out again after a pull, an answer or a
 refusal: a pull never loses a change still queued, and a refusal shows the server's value again
 without the network and says so in the sync banner. While a change waits, the profile's
-`syncState` is `pendingUpdate` and Settings says it hasn't been sent, as gear's settings do. A
+`syncState` is `pendingUpdate`, and each section of Settings whose preferences differ from the
+server's copy says it hasn't been sent (`CachedProfile.waitsToBeSent`), as gear's settings do. A
 sync follows each change, so its pull brings what the change affects (Home's week and goal,
 which runs miss a stretch). Before the first pull after updating to 0.22.0 the switches and the
 server's copy are nil (a lightweight migration adds them empty): Settings shows the switches

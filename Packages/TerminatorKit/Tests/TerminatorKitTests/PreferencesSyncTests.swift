@@ -78,6 +78,24 @@ extension StoreSuites {
             #expect(try pending().isEmpty)
         }
 
+        @Test func onlyTheChangedSectionSaysItWaitsToBeSent() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            #expect(try !profile().waitsToBeSent(.general))
+            server.isOffline = true
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
+            #expect(try profile().waitsToBeSent(.general))
+            #expect(try !profile().waitsToBeSent(.notifications))
+            #expect(try !profile().waitsToBeSent(.stretch))
+            try await engine.changePreferences(.stretchWindow(hours: 5))
+            #expect(try profile().waitsToBeSent(.stretch))
+            #expect(try !profile().waitsToBeSent(.notifications))
+            server.isOffline = false
+            await engine.sync()
+            #expect(try !profile().waitsToBeSent(.general))
+            #expect(try !profile().waitsToBeSent(.stretch))
+        }
+
         @Test func oneUpdateOfSeveralSettingsIsQueuedASettingAtATime() async throws {
             let engine = try await makeEngine()
             await engine.sync()

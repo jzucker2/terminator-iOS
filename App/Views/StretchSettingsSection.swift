@@ -36,7 +36,7 @@ struct StretchSettingsSection: View {
                 }
                 .disabled(!settings.isOn)
                 .accessibilityIdentifier("settings.stretch.window")
-                if profiles.first?.syncState == .pendingUpdate { NotSentYetLabel() }
+                if profiles.first?.waitsToBeSent(.stretch) == true { NotSentYetLabel() }
             } else {
                 Text("Shows after the next sync.")
                     .foregroundStyle(.secondary)

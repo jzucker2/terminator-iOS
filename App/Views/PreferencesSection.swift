@@ -51,7 +51,7 @@ struct PreferencesSection: View {
                 }
                 .accessibilityIdentifier("settings.stepGoal.save")
             }
-            if profile?.syncState == .pendingUpdate { NotSentYetLabel() }
+            if profile?.waitsToBeSent(.general) == true { NotSentYetLabel() }
             NavigationLink("Name presets") { NamePresetsView() }
                 .accessibilityIdentifier("settings.namePresets")
         } header: {
@@ -86,10 +86,11 @@ struct PreferencesSection: View {
     }
 }
 
-/// Shown in Settings while a preference changed here waits in the outbox, as gear's settings do.
+/// Shown under a section of Settings while a change to one of its preferences waits in the outbox
+/// (``CachedProfile/waitsToBeSent(_:)``), as gear's settings do.
 struct NotSentYetLabel: View {
     var body: some View {
-        Label("Settings changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+        Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("settings.notSentYet")
