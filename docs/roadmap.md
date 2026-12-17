@@ -203,6 +203,9 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Tell the server the app reads check-ins from `/changes`** (0.19.0): once it's released,
+  the server's `tests/test_mobile_app.py` and `docs/ios-app.md` add `check_ins` and
+  `deleted.check_ins`, as [#35](https://github.com/jzucker2/terminator-iOS/issues/35) says.
 - [ ] **Tell the server the app changes the password** (0.18.0): once it's released, the
   server's contract test (`tests/test_mobile_app.py`) and its `docs/ios-app.md` add
   `POST /users/me/password`, as [#33](https://github.com/jzucker2/terminator-iOS/issues/33)
@@ -252,13 +255,6 @@ logs directly from the Collector.
 - [ ] **The server's contract test and iOS page for `/changes`** ([terminator#84](https://github.com/jzucker2/terminator/issues/84)):
   its `tests/test_mobile_app.py` and `ios-app.md` don't have the app's `GET /changes?since=`
   yet (0.16.0). Nothing to do here; check it's closed, and copy any example its docs add.
-- [ ] **Each injury's check-ins in `/changes` or `GET /injuries`** (an `include` the server
-  would add): when anything in the injuries changed, a sync fetches the check-ins of every
-  injury that has any, one request each, since `/changes` doesn't say which injury's changed
-  (0.16.0). Rare, and few people have many injuries, but the server could send them.
-
-## Done
-
 - [x] **Waiting between tries** (0.18.0): a queued change the server keeps failing (a `5xx`,
   a `429`) waits 1 minute, then 5, 30 and 120 before its next try, and the changes after it
   wait behind it, in order; it's still given up on after five. The wait is stored on its row

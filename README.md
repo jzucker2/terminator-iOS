@@ -90,7 +90,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (part of `make bootstrap`) puts them in `.tools/`, checked against their release checksums,
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
-- A terminator server, **0.65.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.66.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed. The app supports the server's current version; older servers aren't
   supported, and with one older than a release needs it can't sync ("Unexpected answer from
   the server"): update the server first.
@@ -102,6 +102,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.19.0 | 0.66.0 | Injuries' check-ins from `GET /changes` |
 | 0.18.0 | 0.65.0 | Changing the password in Settings (`POST /users/me/password`) |
 | 0.14.0 | 0.61.0 | Settings' "For every run" (`notify_run_always`) |
 | 0.13.0 | 0.56.0 | The post-run stretch's settings and reminders |

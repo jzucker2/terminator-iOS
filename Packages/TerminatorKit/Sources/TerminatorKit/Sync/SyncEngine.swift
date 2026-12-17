@@ -302,10 +302,14 @@ public actor SyncEngine {
             try await store.applyGear(gear)
         }
         if let injuries = changes.injuries {
-            // The answer doesn't say which injury's check-ins changed (one deleted from an
-            // injury that's over, say), so each one's are fetched again.
-            try await pullInjuries(injuries, checkIns: injuries.filter { $0.lastCheckIn != nil }.map(\.id))
+            // Their check-ins come in `checkIns` and `deleted` (the server's 0.66.0): those
+            // cached stay, and none are fetched again.
+            try Task.checkCancellation()
+            try await store.applyInjuries(injuries, checkIns: [:])
         }
+        // After the injuries, so a new injury's check-ins have it to go under.
+        try Task.checkCancellation()
+        try await store.applyCheckInChanges(changes.checkIns)
     }
 
     /// Everything `/changes` covers, the usual way: after a `reset`.

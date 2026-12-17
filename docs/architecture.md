@@ -273,17 +273,19 @@ server's 0.55.0, its `docs/changes.md`), then the rotation and Home, which `/cha
 cover. The answer has the activities, measurements and days changed since, whole, and those
 deleted; `SyncStore.applyChanges` removes the deleted first (a day deleted and sent again since
 is in both) and stores the rest by id, in one save, touching nothing else. Gear and injuries
-come whole when anything in them changed, and replace the cached lists. The answer doesn't say
-which injury's check-ins changed, so then every injury's that has any are fetched again
-(`GET /injuries/{id}`), ended ones too: a check-in deleted on the web from an injury that's over
-reaches the app. `refetch_activities` (a change to the name presets, the default gear or the
+come whole when anything in them changed, and replace the cached lists. Check-ins come as
+changes (the server's 0.66.0; 0.19.0): those added since, each with its injury's id, stored by
+id under it after the injuries (`SyncStore.applyCheckInChanges`), and those deleted since, in
+`deleted` with the rest. One deleted with its injury isn't listed: the injury leaving the list
+takes it. So no injury's check-ins are fetched again. `refetch_activities` (a change to the name presets, the default gear or the
 post-run stretch, which change every activity's `missing`) pulls activities again.
 
 The answer's `cursor` is sent as `since` next time. It's kept (`ChangesCursors`, in
 UserDefaults, by server and account) only once everything the sync pulls is stored: a sync that
 fails or is cancelled partway asks again from the last one, and what comes twice is stored by id
 again. Log out forgets it. It isn't in the cache, so it needs no schema version, and losing it
-costs one full pull.
+costs one full pull. 0.19.0 keeps it under a new key, so its first pull is a full one: a cursor
+from before may be older than the server's recording of check-ins' deletions.
 
 **Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
 
