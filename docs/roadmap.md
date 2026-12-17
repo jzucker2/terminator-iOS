@@ -299,12 +299,11 @@ logs directly from the Collector.
 - [x] **Bug reports sent to the server** (0.12.0,
   [#12](https://github.com/jzucker2/terminator-iOS/issues/12)): logged in, Report a bug has a
   Send button beside Share, for the server's admins to read on Admin › Bug reports (its 0.54.0,
-  `POST /bug-reports`). Online only, not queued; one `client_id` per report, so a second tap
-  after a lost answer stores it once. A report over the server's 400,000 bytes leaves out the
-  launch before's logs, then this launch's oldest lines, saying so. The server's refusals (10 a
-  day, 20 waiting to be read) show in its words. Servers older than 0.54.0 aren't supported, so
-  Send doesn't check for them. An edit sent after a lost answer gets a new `client_id`, so it's
-  stored too.
+  `POST /bug-reports`). Online only, not queued. The same report keeps its `client_id`, so a
+  second tap after a lost answer stores it once, and an edited one gets a new one, so the edit is
+  stored too. A report over the server's 400,000 bytes leaves out the launch before's logs, then
+  this launch's oldest lines, saying so. The server's refusals (10 a day, 20 waiting to be read)
+  show in its words. Servers older than 0.54.0 aren't supported, so Send doesn't check for them.
   From the login screen it stays share-only.
 - [x] **Setting up the workout rotation** (0.12.0): Profile's Workout rotation row opens an
   editor like the server's web page: a day for each name preset (and anything already in the

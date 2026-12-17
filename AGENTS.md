@@ -24,9 +24,9 @@ says, and follow it over this repo's code, docs or memory:
 
 When the server changes (a new payload version, a split category, a new field), change the app
 to match it and support only the current version, unless a change is meant to keep old ones
-working. No server older than 0.54.0 (the one with bug reports) is supported or running, so don't
-add checks or fallbacks for an endpoint older servers lack. A change to its notifications also means copying its docs' new examples into
-`ServerPayloadTests`, as they are; a change to its web app's icons or sport labels
+working. No server older than 0.54.0 (the one with bug reports) is supported or running, so
+don't add checks or fallbacks for an endpoint older servers lack. A change to its notifications
+also means copying its docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or sport labels
 (`app/web/icons.py`, `static/icons.svg`, `charts.sport_label`) means copying its tables into
 `ServerIconTests` and its SVGs into `ServerIcon/`. If the server's docs and code disagree, or the app needs
 something the server doesn't have, say so rather than guessing: the fix may belong in the

@@ -74,6 +74,13 @@ struct BugReportUploadTests {
         #expect(server.withState { $0.bugReports.count } == 2)
     }
 
+    @Test func theSummaryIsCountedAsTheServerCountsIt() {
+        #expect(BugReportUpload.summaryFits(String(repeating: "a", count: 4000) + "\n  "))  // trimmed, as sent
+        #expect(!BugReportUpload.summaryFits(String(repeating: "a", count: 4001)))
+        // 2,001 characters but 4,002 scalars: the server would refuse it.
+        #expect(!BugReportUpload.summaryFits(String(repeating: "👍🏽", count: 2001)))
+    }
+
     @Test func aRefusalSaysWhyInTheServersWords() async throws {
         let client = try await loggedIn()
         server.withState { $0.bugReportsSentToday = FakeTerminatorServer.bugReportsPerDay }

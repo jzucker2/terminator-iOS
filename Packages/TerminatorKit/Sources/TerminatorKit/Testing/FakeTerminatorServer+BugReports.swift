@@ -21,7 +21,7 @@ extension FakeTerminatorServer {
         if sent.report.isEmpty || sent.report.utf8.count > BugReportUpload.reportMaxBytes {
             return (422, try encoder.encode(["detail": "A report can be at most 400,000 bytes (UTF-8)."]))
         }
-        if sent.summary.count > BugReportUpload.summaryMax {
+        if sent.summary.unicodeScalars.count > BugReportUpload.summaryMax {
             return (422, try encoder.encode(["detail": "String should have at most 4000 characters"]))
         }
         if state.bugReports.count >= Self.bugReportsWaitingMax {

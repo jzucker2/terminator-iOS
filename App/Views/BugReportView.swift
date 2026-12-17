@@ -131,8 +131,7 @@ struct BugReportView: View {
 
     private func send() async {
         guard let report else { return }
-        // Counted as it's sent: trimmed.
-        guard summary.trimmingCharacters(in: .whitespacesAndNewlines).count <= BugReportUpload.summaryMax else {
+        guard BugReportUpload.summaryFits(summary) else {
             sendError = "Keep what happened under \(BugReportUpload.summaryMax.formatted()) characters to send it."
             return
         }

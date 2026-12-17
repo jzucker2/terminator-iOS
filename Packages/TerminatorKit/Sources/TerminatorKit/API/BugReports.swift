@@ -9,10 +9,17 @@ public struct BugReportUpload: Codable, Sendable, Equatable {
     public var report: String
     /// "0.12.0 (20)".
     public var appVersion: String?
-    /// The same on every try, so a report whose answer was lost and is sent again is stored once.
+    /// The same on every try of the same report (``SendAttempt``), so one whose answer was lost
+    /// and is sent again is stored once.
     public var clientID: String?
 
+    /// In Unicode scalars, as the server counts (Python's `len`): an emoji with a skin tone is two.
     public static let summaryMax = 4000
+
+    /// Whether `summary`, trimmed as it's sent, is within ``summaryMax``.
+    public static func summaryFits(_ summary: String) -> Bool {
+        summary.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count <= summaryMax
+    }
     public static let reportMaxBytes = 400_000
     public static let appVersionMax = 50
 
