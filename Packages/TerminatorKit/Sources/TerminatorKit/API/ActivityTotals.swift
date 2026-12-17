@@ -3,7 +3,7 @@ import Foundation
 /// What Activities is narrowed to: sport types, gear and a date range, each "any of"; empty sets
 /// mean all. The same filter narrows the cached list (``matches(sportType:gearID:startDate:now:calendar:)``)
 /// and is sent with `GET /activities/totals` (as the server's list, count and totals share them),
-/// so the totals add up what the list shows.
+/// so the totals add up what the filter matches (the list's search narrows only the list).
 public struct ActivityFilter: Sendable, Equatable, Hashable {
     /// The server's word for an activity without a sport type.
     public static let noSport = "unknown"
