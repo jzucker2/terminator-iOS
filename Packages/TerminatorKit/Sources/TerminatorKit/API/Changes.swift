@@ -19,21 +19,29 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
     /// The whole list if anything in it changed, else nil: what isn't in it was deleted.
     public var gear: [GearDTO]?
     public var injuries: [InjuryDTO]?
+    /// Check-ins added since (they're never edited), each with its injury's id: stored by id
+    /// under their injury (the server's 0.66.0).
+    public var checkIns: [CheckInChangeDTO]
     public var deleted: Deleted
 
     public struct Deleted: Codable, Sendable, Equatable {
         public var activities: [UUID]
         public var measurements: [UUID]
         public var days: [DayKey]
+        /// Check-ins deleted on their own. Those deleted with their injury aren't listed: the
+        /// injury leaving `injuries` says so.
+        public var checkIns: [UUID]
 
-        public init(activities: [UUID] = [], measurements: [UUID] = [], days: [DayKey] = []) {
+        public init(activities: [UUID] = [], measurements: [UUID] = [], days: [DayKey] = [], checkIns: [UUID] = []) {
             self.activities = activities
             self.measurements = measurements
             self.days = days
+            self.checkIns = checkIns
         }
 
         enum CodingKeys: String, CodingKey {
             case activities, measurements, days
+            case checkIns = "check_ins"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -41,13 +49,14 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
             activities = try container.decodeIfPresent([UUID].self, forKey: .activities) ?? []
             measurements = try container.decodeIfPresent([UUID].self, forKey: .measurements) ?? []
             days = try container.decodeIfPresent([DayKey].self, forKey: .days) ?? []
+            checkIns = try container.decodeIfPresent([UUID].self, forKey: .checkIns) ?? []
         }
     }
 
     public init(
         cursor: String, reset: Bool = false, refetchActivities: Bool = false, activities: [ActivityDTO] = [],
         measurements: [MeasurementDTO] = [], days: [DayDTO] = [], gear: [GearDTO]? = nil, injuries: [InjuryDTO]? = nil,
-        deleted: Deleted = Deleted()
+        checkIns: [CheckInChangeDTO] = [], deleted: Deleted = Deleted()
     ) {
         self.cursor = cursor
         self.reset = reset
@@ -57,12 +66,14 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
         self.days = days
         self.gear = gear
         self.injuries = injuries
+        self.checkIns = checkIns
         self.deleted = deleted
     }
 
     enum CodingKeys: String, CodingKey {
         case cursor, reset, activities, measurements, days, gear, injuries, deleted
         case refetchActivities = "refetch_activities"
+        case checkIns = "check_ins"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -75,7 +86,34 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
         days = try container.decodeIfPresent([DayDTO].self, forKey: .days) ?? []
         gear = try container.decodeIfPresent([GearDTO].self, forKey: .gear)
         injuries = try container.decodeIfPresent([InjuryDTO].self, forKey: .injuries)
+        checkIns = try container.decodeIfPresent([CheckInChangeDTO].self, forKey: .checkIns) ?? []
         deleted = try container.decodeIfPresent(Deleted.self, forKey: .deleted) ?? Deleted()
+    }
+}
+
+/// A check-in in `/changes`: as `GET /injuries/{id}` gives it, with its injury's id.
+public struct CheckInChangeDTO: Codable, Sendable, Equatable {
+    public var injuryID: UUID
+    public var checkIn: CheckInDTO
+
+    public init(injuryID: UUID, checkIn: CheckInDTO) {
+        self.injuryID = injuryID
+        self.checkIn = checkIn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case injuryID = "injury_id"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        checkIn = try CheckInDTO(from: decoder)
+        injuryID = try decoder.container(keyedBy: CodingKeys.self).decode(UUID.self, forKey: .injuryID)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try checkIn.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(injuryID, forKey: .injuryID)
     }
 }
 
@@ -91,13 +129,16 @@ public extension API {
 /// losing it costs one full pull. Forgotten on log out.
 public final class ChangesCursors: @unchecked Sendable {
     private let defaults: UserDefaults?
-    private let key = "changesCursors"
+    /// `changesCursors` until 0.19.0: a cursor from before then may predate the server's
+    /// recording check-ins' deletions (its 0.66.0), so 0.19.0 starts again with a full pull.
+    private let key = "changesCursors.v2"
     private let lock = NSLock()
     private var memory: [String: String] = [:]
 
     /// In `defaults`, or only in memory (tests) when nil.
     public init(defaults: UserDefaults?) {
         self.defaults = defaults
+        defaults?.removeObject(forKey: "changesCursors")
     }
 
     public static func inMemory() -> ChangesCursors { ChangesCursors(defaults: nil) }

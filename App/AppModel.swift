@@ -85,6 +85,9 @@ final class AppModel {
     /// The user's name presets, read with each refresh for the Rename sheet. Kept only in
     /// memory: offline before the first answer, the sheet offers none.
     var namePresets: NamePresets?
+    /// Goes up with each change to the presets from Settings, so a read that started before one
+    /// (a refresh's) doesn't put back what was there.
+    var namePresetsChanges = 0
     /// Each activity's "send its notifications again", by its id: kept here, not on its page,
     /// so leaving the activity while one is on its way doesn't lose it or let it be sent again.
     var notifyAgain: [UUID: NotifyAgainState] = [:]

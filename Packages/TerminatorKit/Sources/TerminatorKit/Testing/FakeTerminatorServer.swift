@@ -48,8 +48,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var unknownTimeZones: Set<String> = []
         /// Gear `POST /gear/{id}/refresh` was asked for.
         public var gearRefreshes: [String] = []
-        /// The user's name presets: a rename with `preset: true` must be one of them.
-        public var presets: [String] = ["Leg day", "Upper body", "Full body"]
+        /// The user's name presets by sport type, once changed; nil: the defaults (`namePresetsNow`).
+        public var namePresets: [String: [String]]?
         /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
         public var allowsGearRemoval = false
         public var validAccessToken: String?
@@ -63,7 +63,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.65.0"
+        public var serverVersion = "0.66.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -211,23 +211,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         case ("GET", "users/me"):
             return (200, try encoder.encode(state.user))
         case ("PATCH", "users/me/preferences"):
-            let prefs = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
-            if let units = prefs["units"] as? String { state.user.units = units }
-            if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
-            if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
-            if let always = prefs["notify_run_always"] as? Bool { state.user.notifyRunAlways = always }
-            if let on = prefs["notify_run_shoes"] as? Bool { state.user.notifyRunShoes = on }
-            if let on = prefs["notify_run_rename"] as? Bool { state.user.notifyRunRename = on }
-            if let on = prefs["notify_workout"] as? Bool { state.user.notifyWorkout = on }
-            if let on = prefs["notify_yoga"] as? Bool { state.user.notifyYoga = on }
-            if let on = prefs["stretch_reminders"] as? Bool { state.user.stretchReminders = on }
-            if let hours = prefs["stretch_window_h"] as? Int {
-                guard UserDTO.stretchWindowRange.contains(hours) else {
-                    return (422, try encoder.encode(["detail": "Input should be between 1 and 12"]))
-                }
-                state.user.stretchWindowHours = hours
-            }
-            return (200, try encoder.encode(state.user))
+            return try routePreferences(body: body, state: &state)
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
         case ("GET", "client-config"):
@@ -314,8 +298,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(Self.served(activity, state: state)))
         case ("GET", "gear"):
             return (200, try encoder.encode(state.gear))
-        case ("GET", "users/me/name-presets"):
-            return (200, try encoder.encode(NamePresets(presets: ["Workout": state.presets], defaults: false)))
+        case (_, _) where route.hasPrefix("users/me/name-presets"):
+            return try routeNamePresets(method: method, parts: parts, body: body, state: &state)
         case ("GET", "apple-health/measurements"):
             return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
         case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/measurements/"):

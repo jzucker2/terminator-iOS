@@ -20,6 +20,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
+            PreferencesSection(message: $message)
             syncSection
             NotificationSettingsSection(message: $message)
             StretchSettingsSection(message: $message)
@@ -85,8 +86,6 @@ struct SettingsView: View {
                 LabeledContent("Name", value: name)
             }
             LabeledContent("Server", value: model.serverURL?.absoluteString ?? "…")
-            LabeledContent("Units", value: profile?.units.capitalized ?? "…")
-            LabeledContent("Weeks start on", value: profile.map { $0.firstWeekday == 1 ? "Sunday" : "Monday" } ?? "…")
             Button("Change password…") { changingPassword = true }
                 .accessibilityIdentifier("settings.changePassword")
         }

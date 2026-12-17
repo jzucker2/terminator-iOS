@@ -133,7 +133,8 @@ public actor SyncStore {
         return try modelContext.fetchCount(FetchDescriptor<CachedProfile>(predicate: #Predicate { $0.userID == target })) > 0
     }
 
-    /// Stores a `/changes` answer's activities, measurements and days, in one save: what was
+    /// Stores a `/changes` answer's activities, measurements and days, and its deleted check-ins,
+    /// in one save: what was
     /// deleted first (a day deleted and sent again since is in both), then what changed. Nothing
     /// else is touched: unlike a full pull, an answer never says what's missing.
     ///
@@ -150,6 +151,14 @@ public actor SyncStore {
         for row in try modelContext.fetch(FetchDescriptor<CachedMeasurement>()) where row.syncState == .synced {
             if let remoteID = row.remoteID, measurementIDs.contains(remoteID) {
                 modelContext.delete(row)
+            }
+        }
+        let checkInIDs = Set(changes.deleted.checkIns)
+        if !checkInIDs.isEmpty {
+            for row in try modelContext.fetch(FetchDescriptor<CachedCheckIn>()) where row.syncState == .synced {
+                if let remoteID = row.remoteID, checkInIDs.contains(remoteID) {
+                    modelContext.delete(row)
+                }
             }
         }
         let dayKeys = Set(changes.deleted.days.map(\.rawValue))

@@ -112,8 +112,8 @@ extension StoreSuites {
             server.withState { state in
                 state.gear.removeAll { $0.id == "g1003" }
                 state.gear[1].name = "Race flats, new laces"
-                // A check-in on the ankle, which is over: only fetching every injury's check-ins
-                // finds it, since the list doesn't say which changed.
+                // A check-in on the ankle, which is over: it comes in the answer's `check_ins`
+                // (the server's 0.66.0), and the ankle's old ones in `deleted.check_ins`.
                 state.injuries[1].checkIns = [
                     CheckInDTO(
                         id: UUID(), checkedOn: DayKey(date: .now - 86400 * 95), pain: 2, feeling: .better, note: nil, createdAt: .now
@@ -308,7 +308,11 @@ struct ChangesDecodingTests {
         let json = """
         {"cursor": "eyJ2IjoxfQ", "reset": false, "refetch_activities": true,
          "activities": [], "measurements": [], "days": [], "gear": null, "injuries": [],
-         "deleted": {"activities": ["5b8f2a0e-1c3d-4e5f-8a9b-0c1d2e3f4a5b"], "measurements": [], "days": ["2026-12-01"]}}
+         "check_ins": [{"id": "7c1e2d3f-4a5b-4c6d-8e7f-901a2b3c4d5e", "injury_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                        "checked_on": "2026-12-18", "pain": 3, "feeling": null, "note": null,
+                        "created_at": "2026-12-18T08:30:00.123456Z", "client_id": null}],
+         "deleted": {"activities": ["5b8f2a0e-1c3d-4e5f-8a9b-0c1d2e3f4a5b"], "measurements": [], "days": ["2026-12-01"],
+                     "check_ins": ["2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"]}}
         """
         let changes = try JSONCoding.makeDecoder().decode(ChangesDTO.self, from: Data(json.utf8))
         #expect(changes.cursor == "eyJ2IjoxfQ")
@@ -317,6 +321,12 @@ struct ChangesDecodingTests {
         #expect(changes.injuries == [])
         #expect(changes.deleted.activities.count == 1)
         #expect(changes.deleted.days == [DayKey(rawValue: "2026-12-01")])
+        // The server's 0.66.0: check-ins added, each with its injury, and those deleted.
+        let added = try #require(changes.checkIns.first)
+        #expect(added.injuryID == UUID(uuidString: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"))
+        #expect(added.checkIn.checkedOn == DayKey(rawValue: "2026-12-18"))
+        #expect(added.checkIn.pain == 3)
+        #expect(changes.deleted.checkIns == [UUID(uuidString: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")!])
     }
 
     @Test func aResetHasOnlyItsCursor() throws {
@@ -341,5 +351,19 @@ struct ChangesDecodingTests {
         cursors.forgetAll()
         #expect(cursors.cursor(server: server, user: user) == nil)
         #expect(cursors.cursor(server: other, user: user) == nil)
+    }
+
+    /// A cursor kept before 0.19.0 may be older than the server's recording of check-ins'
+    /// deletions, so it's dropped: the first pull after updating is a full one.
+    @Test func aCursorFromBefore0190IsDropped() throws {
+        let suite = "ChangesCursorsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = try #require(URL(string: "https://terminator.example.com"))
+        let user = UUID()
+        defaults.set(["\(server.absoluteString) \(user.uuidString.lowercased())": "old"], forKey: "changesCursors")
+        let cursors = ChangesCursors(defaults: defaults)
+        #expect(cursors.cursor(server: server, user: user) == nil)
+        #expect(defaults.object(forKey: "changesCursors") == nil)
     }
 }

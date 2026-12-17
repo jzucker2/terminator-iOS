@@ -133,7 +133,24 @@ extension SyncStore {
         try modelContext.save()
     }
 
-    private func applyCheckIns(_ dtos: [CheckInDTO], injuryLocalID: UUID) throws {
+    /// Check-ins from `/changes` (the server's 0.66.0): each stored by id under its injury, the
+    /// rest left as they are. One may come twice (the cursor's look-back), and one of an injury
+    /// that isn't cached is of one deleted since: its check-ins went with it.
+    public func applyCheckInChanges(_ changes: [CheckInChangeDTO]) throws {
+        guard !changes.isEmpty else { return }
+        var injuries: [UUID: UUID] = [:]
+        for row in try modelContext.fetch(FetchDescriptor<CachedInjury>()) {
+            if let remoteID = row.remoteID { injuries[remoteID] = row.localID }
+        }
+        for (injuryID, added) in Dictionary(grouping: changes, by: \.injuryID) {
+            guard let localID = injuries[injuryID] else { continue }
+            try applyCheckIns(added.map(\.checkIn), injuryLocalID: localID, whole: false)
+        }
+        try modelContext.save()
+    }
+
+    /// `whole`: `dtos` are all the injury's check-ins, so cached ones not there (and synced) go.
+    private func applyCheckIns(_ dtos: [CheckInDTO], injuryLocalID: UUID, whole: Bool = true) throws {
         var byRemoteID: [UUID: CachedCheckIn] = [:]
         let rows = try checkIns(of: injuryLocalID)
         for row in rows {
@@ -149,6 +166,7 @@ extension SyncStore {
                 modelContext.insert(CachedCheckIn(dto: dto, injuryLocalID: injuryLocalID))
             }
         }
+        guard whole else { return }
         for row in byRemoteID.values where row.syncState == .synced {
             modelContext.delete(row)
         }

@@ -43,12 +43,32 @@ extension FakeTerminatorServer {
             days: now.days.values.filter { then.days[$0.day] != $0 },
             gear: then.gear == now.gear ? nil : now.gear,
             injuries: then.injuries == now.injuries ? nil : Self.injuryList(state),
+            checkIns: Self.checkInsAdded(then: then.injuries, now: now.injuries),
             deleted: ChangesDTO.Deleted(
                 activities: then.activities.keys.filter { now.activities[$0] == nil },
                 measurements: then.measurements.keys.filter { now.measurements[$0] == nil },
-                days: then.days.keys.filter { now.days[$0] == nil }
+                days: then.days.keys.filter { now.days[$0] == nil },
+                checkIns: Self.checkInsDeleted(then: then.injuries, now: now.injuries)
             )
         )
         return (200, try encoder.encode(answer))
+    }
+
+    /// Check-ins there now that weren't then, newest first, as the server's 0.66.0 sends them.
+    static func checkInsAdded(then: [InjuryDTO], now: [InjuryDTO]) -> [CheckInChangeDTO] {
+        let before = Set(then.flatMap { $0.checkIns ?? [] }.map(\.id))
+        return now.flatMap { injury in
+            (injury.checkIns ?? []).filter { !before.contains($0.id) }.map { CheckInChangeDTO(injuryID: injury.id, checkIn: $0) }
+        }.sorted { $0.checkIn.createdAt > $1.checkIn.createdAt }
+    }
+
+    /// Check-ins deleted on their own: those of an injury that's gone aren't listed.
+    static func checkInsDeleted(then: [InjuryDTO], now: [InjuryDTO]) -> [UUID] {
+        let injuries = Dictionary(now.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        return then.flatMap { injury -> [UUID] in
+            guard let still = injuries[injury.id] else { return [] }
+            let kept = Set((still.checkIns ?? []).map(\.id))
+            return (injury.checkIns ?? []).map(\.id).filter { !kept.contains($0) }
+        }
     }
 }

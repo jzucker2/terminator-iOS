@@ -10,8 +10,7 @@ extension FakeTerminatorServer {
         let refusal: (Int, String)? = switch SampleKind.forSport(activity.sportType) {
         case nil:
             (422, "Its sport type gets no notifications.")
-        // The fake's presets are all for `Workout` (its `GET /users/me/name-presets`).
-        case .workout? where activity.sportType != "Workout" || state.presets.isEmpty:
+        case .workout? where state.namePresetsNow[activity.sportType ?? "", default: []].isEmpty:
             (409, "Nothing to offer: you have no name presets for its sport type.")
         case _ where !state.sendsNotifications:
             (503, "This server isn't sending notifications.")
