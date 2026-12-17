@@ -194,7 +194,10 @@ struct ActivityDetailView: View {
                 }
 
                 if SampleKind.forSport(activity.sportType) != nil {
+                    // A new one for each activity: on an iPad the detail stays as the selection
+                    // changes, and one activity's message or send mustn't show on the next.
                     NotifyAgainButton(activityID: activity.remoteID)
+                        .id(activity.remoteID)
                 }
 
                 if activity.syncState == .pendingUpdate {
