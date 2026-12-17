@@ -350,7 +350,9 @@ cleared and the app returns to the login screen saying why.
 Changing the password in Settings › Account (`POST /users/me/password`, the server's 0.65.0)
 asks for the current one too. The server ends every other login and answers this one's new
 tokens, which replace the old ones in the keychain: this phone stays logged in, with the same
-device, so its notifications keep coming. It's sent once, online only (see the table above).
+device, so its notifications keep coming. It's sent once, online only (see the table above). A request
+refused while the change is under way (its old token just ended) waits for the answer's
+tokens and goes again with them, rather than ending the login.
 
 Or it logs in with a **QR code** from the server's Settings › Logins, following the server's
 [Logging in with a QR code](https://jzucker2.github.io/terminator/accounts/#logging-in-with-a-qr-code).

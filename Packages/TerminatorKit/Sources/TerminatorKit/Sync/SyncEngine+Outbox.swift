@@ -84,9 +84,15 @@ extension SyncEngine {
         let wait = max(next.timeIntervalSince(now()), 0)
         retry = Task(priority: .utility) { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
-            guard !Task.isCancelled else { return }
-            await self?.sync(pull: false)
+            await self?.syncAfterWait()
         }
+    }
+
+    /// Checked on this actor, then started in the same step: `cancelSyncs` either cancels the
+    /// wait first, so nothing starts, or finds the sync running, and cancels and awaits it.
+    private func syncAfterWait() async {
+        guard !Task.isCancelled else { return }
+        await sync(pull: false)
     }
 
     private static func isNotFound(_ error: any Error) -> Bool {

@@ -213,6 +213,9 @@ public actor SyncEngine {
         for task in tasks {
             _ = await task.value
         }
+        // A sync cancelled after sending may have scheduled a try before it ended.
+        retry?.cancel()
+        retry = nil
     }
 
     private func syncOnce(pull: Pull) async -> SyncReport {
@@ -223,7 +226,7 @@ public actor SyncEngine {
             // goes too.
             let push = try await pushPending(sendingWaiting: pull == .everything)
             sent = push.sent
-            if let next = push.nextTry { scheduleRetry(at: next) }
+            if let next = push.nextTry, !Task.isCancelled { scheduleRetry(at: next) }
             if let stuck = push.error {
                 // Something failed but may work later. Pull all the same: a pull never
                 // overwrites a change still queued, and the app should show fresh data.

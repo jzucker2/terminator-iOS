@@ -10,6 +10,11 @@ public actor APIClient {
     private let credentials: any CredentialStore
     private let decoder = JSONCoding.makeDecoder()
     private var refreshTask: Task<Credentials, any Error>?
+    /// A password change under way. Its answer's tokens replace the ones it ends, so a request
+    /// refused meanwhile waits for them rather than ending this login.
+    private var passwordChange: Task<Credentials, any Error>?
+    /// Set while the password change's own request runs, so it never waits for itself.
+    @TaskLocal private static var changingPassword = false
     private let expiredContinuation: AsyncStream<Void>.Continuation
 
     /// Yields when the login stops working (the refresh token is refused): the app logs out.
@@ -85,11 +90,23 @@ public actor APIClient {
     /// Sent once, never again by itself: if the answer is lost, the password may have changed
     /// and the old tokens may be dead, so the next request asks to log in again.
     public func changePassword(current: String, new: String) async throws {
-        let tokens = try await send(API.changePassword(current: current, new: new))
+        let task = Task<Credentials, any Error> {
+            try await Self.$changingPassword.withValue(true) {
+                let tokens = try await self.send(API.changePassword(current: current, new: new))
+                return try self.saveTokens(tokens)
+            }
+        }
+        passwordChange = task
+        defer { passwordChange = nil }
+        _ = try await task.value
+    }
+
+    private func saveTokens(_ tokens: TokenPair) throws -> Credentials {
         guard var login = credentials.load() else { throw APIError.notLoggedIn }
         login.accessToken = tokens.accessToken
         login.refreshToken = tokens.refreshToken
         try credentials.save(login)
+        return login
     }
 
     /// Deletes the account on the server, then forgets the login. The server answers `403` for
@@ -121,15 +138,44 @@ public actor APIClient {
             do {
                 return try await perform(endpoint, server: refreshed.serverURL, token: refreshed.accessToken)
             } catch APIError.unauthorized {
-                expire()
-                throw APIError.unauthorized
+                // A password change may have ended these tokens and saved new ones meanwhile.
+                let replaced = try await afterRefusal(of: refreshed)
+                do {
+                    return try await perform(endpoint, server: replaced.serverURL, token: replaced.accessToken)
+                } catch APIError.unauthorized {
+                    expire()
+                    throw APIError.unauthorized
+                }
             }
         }
+    }
+
+    /// The login to use once the server refused `stale`: the tokens a password change saved (or
+    /// is about to), since it ends the old ones; otherwise none, and the login is over.
+    private func afterRefusal(of stale: Credentials) async throws -> Credentials {
+        if !Self.changingPassword, let passwordChange, let changed = try? await passwordChange.value {
+            return changed
+        }
+        if let current = credentials.load(), current.accessToken != stale.accessToken {
+            return current
+        }
+        expire()
+        throw APIError.unauthorized
     }
 
     /// New tokens for a login whose access token was refused. Shared by every request that
     /// needs one at the same time.
     private func refreshedCredentials(replacing stale: Credentials) async throws -> Credentials {
+        do {
+            return try await refreshing(stale)
+        } catch APIError.unauthorized {
+            // Refused: decided outside the shared task, so the password change and a request
+            // sharing a refresh never wait for each other.
+            return try await afterRefusal(of: stale)
+        }
+    }
+
+    private func refreshing(_ stale: Credentials) async throws -> Credentials {
         if let refreshTask {
             return try await refreshTask.value
         }
@@ -137,13 +183,7 @@ public actor APIClient {
             return current  // another request refreshed it already
         }
         let task = Task<Credentials, any Error> {
-            let tokens: TokenPair
-            do {
-                tokens = try await perform(API.refresh(stale.refreshToken), server: stale.serverURL, token: nil)
-            } catch APIError.unauthorized {
-                expire()
-                throw APIError.unauthorized
-            }
+            let tokens = try await perform(API.refresh(stale.refreshToken), server: stale.serverURL, token: nil)
             // The login may have changed while the refresh was out (logged out, or logged in
             // again): saving now would bring the old one back. Checked and saved in one step on
             // this actor.

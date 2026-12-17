@@ -63,6 +63,19 @@ extension StoreSuites {
             #expect(try fetch(PendingOperation.self).isEmpty)
         }
 
+        /// Log out and Start Over wipe the cache after cancelling syncs: a try still waiting
+        /// mustn't send a discarded change afterwards, or write it back (Bugbot on #34).
+        @Test func cancellingSyncsCancelsTheWaitingTry() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.withState { $0.failingRoutes["POST activities/"] = 503 }
+            _ = try await queueRename(engine)
+            await engine.sync(pull: false)
+            #expect(await engine.retry != nil)
+            await engine.cancelSyncs()
+            #expect(await engine.retry == nil)
+        }
+
         @Test func theWaitsGrowAndTheFifthFailureGivesUp() async throws {
             let engine = try await makeEngine()
             await engine.sync()
