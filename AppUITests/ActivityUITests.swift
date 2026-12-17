@@ -24,9 +24,22 @@ final class ActivityUITests: UITestCase {
 
         let commute = app.switches["edit.commute"]
         XCTAssertTrue(commute.waitForExistence(timeout: 5))
+        // The sheet opens at half height, with Commute on its last row beside the home indicator,
+        // where a tap can be lost (on CI, both were). Pulled up to full height, it's mid-screen.
+        // Dragged by its title bar, as a person would: a quick swipe scrolls the form instead.
+        let window = app.windows.firstMatch
+        let screenHeight = window.frame.height
+        app.navigationBars["Edit"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.2, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+        // The switch inside the identified element: that one has no frame of its own.
+        let toggle = commute.switches.firstMatch
+        let raised = NSPredicate { _, _ in toggle.frame.maxY < screenHeight * 0.75 }
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 10), .completed,
+            "the edit sheet didn't grow to full height"
+        )
         // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy
         // machine a tap can still be lost, so check that it flipped, and try once more if not.
-        let toggle = commute.switches.firstMatch
         toggle.tap()
         if !waitForValue("1", of: toggle) {
             toggle.tap()
