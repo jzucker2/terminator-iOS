@@ -20,7 +20,8 @@ public enum NotificationKind: String, CaseIterable, Sendable, Identifiable {
 }
 
 /// One kind's switch, and when one of that kind was last sent (when Apple took it for one of
-/// the user's phones; nil until one has been).
+/// the user's phones; nil until one has been). Read from the cached profile
+/// (``CachedProfile/notificationKinds``).
 public struct NotificationKindSetting: Sendable, Equatable, Identifiable {
     public var kind: NotificationKind
     public var isOn: Bool
@@ -30,7 +31,7 @@ public struct NotificationKindSetting: Sendable, Equatable, Identifiable {
 }
 
 public extension UserDTO {
-    /// Each kind's switch and when one was last sent.
+    /// Each kind's switch and when one was last sent, as the server answers them.
     var notificationKinds: [NotificationKindSetting] {
         [
             NotificationKindSetting(kind: .runShoes, isOn: notifyRunShoes, lastSent: runShoesNotifiedAt),
@@ -40,25 +41,8 @@ public extension UserDTO {
         ]
     }
 
-    /// What Settings › Notifications reads live: each kind's switch, and runs' "for every run".
-    var notificationSwitches: NotificationSwitches {
-        NotificationSwitches(kinds: notificationKinds, everyRun: notifyRunAlways)
-    }
-
     var stretch: StretchSettings {
         StretchSettings(isOn: stretchReminders, windowHours: stretchWindowHours, lastSent: runStretchNotifiedAt)
-    }
-}
-
-/// The notification switches Settings reads from the server rather than the cache.
-public struct NotificationSwitches: Sendable, Equatable {
-    public var kinds: [NotificationKindSetting]
-    /// `notify_run_always`: a run's notifications for every run, not only when something's missing.
-    public var everyRun: Bool
-
-    public init(kinds: [NotificationKindSetting], everyRun: Bool) {
-        self.kinds = kinds
-        self.everyRun = everyRun
     }
 }
 
