@@ -250,6 +250,24 @@ struct APIClientTests {
         #expect(expired != nil)
     }
 
+    /// A request refused after a log out and a new login belongs to the old login: it fails,
+    /// rather than going again with the new login's tokens or ending it (Bugbot on #34).
+    @Test func aRequestFromAnEndedLoginLeavesTheNextOneAlone() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.gate.hold("GET users/me")
+        let old = Task { try await api.send(API.me()) }
+        await server.gate.arrival(of: "GET users/me")
+        await api.logOut()
+        let next = try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        server.gate.release("GET users/me")
+
+        await #expect(throws: APIError.notLoggedIn) { try await old.value }
+        #expect(credentials.load() == next)
+        #expect(server.requests.filter { $0 == "GET users/me" }.count == 1)
+        _ = try await api.send(API.me())  // the new login still works
+    }
+
     @Test func offlineIsReportedAsOfflineAndKeepsTheLogin() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)

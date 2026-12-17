@@ -352,7 +352,9 @@ asks for the current one too. The server ends every other login and answers this
 tokens, which replace the old ones in the keychain: this phone stays logged in, with the same
 device, so its notifications keep coming. It's sent once, online only (see the table above). A request
 refused while the change is under way (its old token just ended) waits for the answer's
-tokens and goes again with them, rather than ending the login.
+tokens and goes again with them, rather than ending the login. A request belongs to the login
+it started under (`APIClient`'s `session`, counting logins and their ends): refused after a log
+out, or a new login, it fails, and never goes again with a later login's tokens or ends it.
 
 Or it logs in with a **QR code** from the server's Settings › Logins, following the server's
 [Logging in with a QR code](https://jzucker2.github.io/terminator/accounts/#logging-in-with-a-qr-code).
