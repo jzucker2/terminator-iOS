@@ -121,6 +121,7 @@ extension AppModelTests {
 
 /// Settings' step goal stepper: multiples of 500, so a goal set elsewhere can still reach 0.
 @Suite("Step goal stepper")
+@MainActor
 struct StepGoalStepperTests {
     @Test func stepsToMultiplesOf500WithinTheRange() {
         #expect(PreferencesSection.goalStepped(10_300, up: false) == 10_000)
