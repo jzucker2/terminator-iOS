@@ -335,6 +335,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
+| `PUT /users/me/name-presets/{sport_type}`, `DELETE /users/me/name-presets[/{sport_type}]` | Safe: a sport's names are replaced whole, and a removal or a reset of what's already gone changes nothing (0.19.0) |
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
@@ -444,6 +445,16 @@ another on `AppModel` (`savingSettings`), and a read waits for every save still 
 those started while it waits too: Settings left mid-save and opened again reads what was saved,
 not what was there before. A save still waiting when its login ends is dropped, never sent with
 the next login's.
+
+Settings › Preferences (0.19.0) changes units, the week's first day and the daily step goal
+(`PATCH /users/me/preferences`) and the name presets (`/users/me/name-presets`), online only
+too, saved one after another with the switches. Those three are cached (`CachedProfile`), so the
+answer is written to the cache, only if its login hasn't ended, and a sync follows: a sync's
+profile read before the save would otherwise leave the old value. The presets are kept only in
+memory (`AppModel.namePresets`), as each refresh reads them; a change counts up
+`namePresetsChanges`, and a refresh's read started before it is dropped, so it can't put back
+what was there. A change to them changes which activities miss a name, so the sync after it
+pulls activities again (`refetch_activities`).
 
 The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, read and
 changed the same way (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its
