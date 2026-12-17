@@ -26,6 +26,8 @@ import json, sys
 LAUNCH_FAILURES = (
     "does not have a process ID",
     "Timed out while launching application",
+    # Killing the app left by the test before, at launch: it died, but XCTest never saw it (0.22.0).
+    "Failed to terminate com.jzucker2.terminator",
 )
 
 def walk(node, bundle=None):
