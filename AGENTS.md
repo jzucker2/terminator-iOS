@@ -43,8 +43,8 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.61.0** (the
-"For every run" switch, `notify_run_always`, which `GET /users/me` must send). The README's
+The app supports the server's current version only; the oldest it supports is **0.65.0**
+(changing the password, `POST /users/me/password`). The README's
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 

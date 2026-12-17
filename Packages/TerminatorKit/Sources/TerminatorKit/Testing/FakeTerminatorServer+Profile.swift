@@ -9,6 +9,8 @@ extension FakeTerminatorServer {
             return try routeGear(method: method, parts: parts, body: body, state: &state)
         case (_, "injuries"):
             return try routeInjuries(method: method, parts: parts, body: body, state: &state)
+        case ("POST", "users") where parts == ["users", "me", "password"]:
+            return try routeChangePassword(body: body, state: &state)
         default:
             return nil
         }

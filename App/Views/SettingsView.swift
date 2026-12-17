@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var confirmingLogOutEverywhere = false
     @State private var message: String?
     @State private var deletingAccount = false
+    @State private var changingPassword = false
     @State private var reportingBug = false
 
     private var profile: CachedProfile? { profiles.first }
@@ -67,6 +68,7 @@ struct SettingsView: View {
             Text("Ends every login you have: other phones, browsers and API tokens. API keys aren't affected.")
         }
         .sheet(isPresented: $deletingAccount) { DeleteAccountSheet() }
+        .sheet(isPresented: $changingPassword) { ChangePasswordSheet() }
         .sheet(isPresented: $reportingBug) { BugReportView() }
     }
 
@@ -85,6 +87,8 @@ struct SettingsView: View {
             LabeledContent("Server", value: model.serverURL?.absoluteString ?? "…")
             LabeledContent("Units", value: profile?.units.capitalized ?? "…")
             LabeledContent("Weeks start on", value: profile.map { $0.firstWeekday == 1 ? "Sunday" : "Monday" } ?? "…")
+            Button("Change password…") { changingPassword = true }
+                .accessibilityIdentifier("settings.changePassword")
         }
     }
 

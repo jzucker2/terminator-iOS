@@ -84,7 +84,7 @@ struct HealthView: View {
                 await model.refresh(everything: true)
             }
             .navigationTitle("Health")
-            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
         }
     }
 }

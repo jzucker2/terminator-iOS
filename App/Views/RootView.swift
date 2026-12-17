@@ -94,12 +94,15 @@ struct NotSentIcon: View {
 /// A strip under the content saying the app is offline, or has changes waiting to be sent.
 struct SyncStatusBanner: View {
     @Environment(AppModel.self) private var model
-    let pendingCount: Int
+    /// The queued changes, for how many and when the oldest is tried again.
+    let pending: [PendingOperation]
+
+    private var pendingCount: Int { pending.count }
 
     var body: some View {
         if model.isOffline || pendingCount > 0 {
             HStack(spacing: 8) {
-                Image(systemName: model.isOffline ? "wifi.slash" : "arrow.triangle.2.circlepath")
+                Image(systemName: model.isOffline ? "wifi.slash" : waiting ? "clock.arrow.circlepath" : "arrow.triangle.2.circlepath")
                 Text(message)
                     .lineLimit(2)
                 Spacer(minLength: 0)
@@ -116,11 +119,12 @@ struct SyncStatusBanner: View {
         }
     }
 
+    /// The oldest change failed and waits before its next try.
+    private var waiting: Bool {
+        SyncBannerText.nextTry(of: pending).map { $0 > .now } ?? false
+    }
+
     private var message: String {
-        let changes = pendingCount == 1 ? "1 change" : "\(pendingCount) changes"
-        if model.isOffline {
-            return pendingCount > 0 ? "Offline. \(changes) will be sent when you're back online." : "Offline. Showing saved data."
-        }
-        return "Sending \(changes)…"
+        SyncBannerText.message(pending: pendingCount, offline: model.isOffline, nextTry: SyncBannerText.nextTry(of: pending))
     }
 }

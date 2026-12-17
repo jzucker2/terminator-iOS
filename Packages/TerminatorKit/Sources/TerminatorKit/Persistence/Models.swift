@@ -258,8 +258,12 @@ public final class PendingOperation {
     public var entityKey: String
     /// The ``OutboxOperation``, as JSON.
     public var payload: Data
+    /// Tries the server failed (a 5xx, a 429), without refusing it for good.
     public var attempts: Int
     public var lastError: String?
+    /// After a failed try, when it may be tried again (``SyncEngine/Limits/retryWaits``); nil
+    /// until one fails. Stored, so a restart doesn't try a struggling server again at once.
+    public var nextAttemptAt: Date?
 
     init(operation: OutboxOperation, createdAt: Date = .now) throws {
         id = UUID()

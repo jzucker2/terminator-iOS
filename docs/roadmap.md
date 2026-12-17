@@ -120,14 +120,13 @@ where it fails, how, since when, and what it covered. None at the moment.
     check the alert and Start Over through the screens.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
-- [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
-  up on after five tries; waiting longer between them would spare a struggling server.
 
 ### Profile, settings and accounts
 
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
-- [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
+- [ ] **The rest of Settings**: units, week start, step goal, name presets (changing the
+  password shipped in 0.18.0).
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
   current injury's page offers to pause rotation workouts (opening the rotation's editor, or a
   short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
@@ -204,6 +203,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Tell the server the app changes the password** (0.18.0): once it's released, the
+  server's contract test (`tests/test_mobile_app.py`) and its `docs/ios-app.md` add
+  `POST /users/me/password`, as [#33](https://github.com/jzucker2/terminator-iOS/issues/33)
+  says. Open an issue on the server's repo for it.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
@@ -256,6 +259,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Waiting between tries** (0.18.0): a queued change the server keeps failing (a `5xx`,
+  a `429`) waits 1 minute, then 5, 30 and 120 before its next try, and the changes after it
+  wait behind it, in order; it's still given up on after five. The wait is stored on its row
+  (SchemaV8's `PendingOperation.nextAttemptAt`), so a restart doesn't ask at once; pull to
+  refresh tries at once; the banner says when the next try is. The server's `Retry-After`
+  isn't read: it sends one only from routes the outbox doesn't use.
+- [x] **Change the password** (0.18.0, [#33](https://github.com/jzucker2/terminator-iOS/issues/33),
+  the server's 0.65.0): Settings › Account › Change password, with the current one, the new
+  one twice and the server's rules (8 to 128 characters). This phone stays logged in with the
+  answer's tokens; every other login ends. Online only, sent once. The oldest supported server
+  is now 0.65.0.
 - [x] **An injury's page cleaned up** (0.17.0): a header card with the name, place and dates, a
   "Current" or "Over" badge in place of the "Over:" prefix, and the latest pain as a big number
   with its feeling and day; "Check in" and "It's over today" as buttons under it; a small chart

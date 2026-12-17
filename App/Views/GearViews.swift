@@ -230,7 +230,7 @@ struct GearListView: View {
         }
         .navigationTitle("Gear")
         .refreshable { await model.refresh(everything: true) }
-        .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+        .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
     }
 
     @ViewBuilder private func section(_ title: String, _ items: [CachedGear], footer: String? = nil) -> some View {

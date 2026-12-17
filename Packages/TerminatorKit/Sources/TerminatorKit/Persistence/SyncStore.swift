@@ -295,7 +295,9 @@ public actor SyncStore {
     public func pendingOperations() throws -> [QueuedOperation] {
         let descriptor = FetchDescriptor<PendingOperation>(sortBy: [SortDescriptor(\.createdAt)])
         return try modelContext.fetch(descriptor).compactMap { row in
-            row.operation.map { QueuedOperation(id: row.id, operation: $0, attempts: row.attempts) }
+            row.operation.map {
+                QueuedOperation(id: row.id, operation: $0, attempts: row.attempts, nextAttemptAt: row.nextAttemptAt)
+            }
         }
     }
 
@@ -307,6 +309,7 @@ public actor SyncStore {
             let kind = row.operation?.kind ?? "unreadable"
             var line = "\(kind), queued \(row.createdAt.formatted(.iso8601)), \(row.attempts) failed tries"
             if let error = row.lastError { line += ", last error: \(Redaction.hideDetails(error))" }
+            if let next = row.nextAttemptAt { line += ", next try \(next.formatted(.iso8601))" }
             return line
         }
     }
@@ -413,14 +416,16 @@ public actor SyncStore {
         row.syncState = queued.isEmpty ? .synced : .pendingUpdate
     }
 
-    /// It failed but may work later: count the attempt and keep it.
-    public func recordAttempt(_ operationID: UUID, error: String) throws {
+    /// It failed but may work later: count the attempt, and keep it until `nextAttemptAt` (nil:
+    /// whenever the next sync comes).
+    public func recordAttempt(_ operationID: UUID, error: String, nextAttemptAt: Date? = nil) throws {
         let target = operationID
         if let row = try modelContext.fetch(
             FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })
         ).first {
             row.attempts += 1
             row.lastError = error
+            row.nextAttemptAt = nextAttemptAt
             try modelContext.save()
         }
     }

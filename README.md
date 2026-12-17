@@ -31,8 +31,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **Log in and out** as a phone "device" on your server, with your password or the QR code on
   the server's Settings › Logins (scanned in the app or with the Camera app, or its code typed
   in). Tokens refresh by themselves and live
-  in the keychain. Logging out stops this phone's notifications. Also: log out everywhere,
-  delete your account, and point the app at any server (a picker plus any address you type).
+  in the keychain. Logging out stops this phone's notifications. Also: change your password
+  (this phone stays logged in; every other login ends), log out everywhere, delete your account, and point the app at any server (a picker plus any address you type).
 - **Home:** today's steps toward your goal, this week's activities and totals per sport, what
   needs doing (a run without shoes or a name, a workout without a preset, changes waiting or
   refused), current injuries to check in on, the workout rotation from yesterday to tomorrow,
@@ -90,7 +90,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (part of `make bootstrap`) puts them in `.tools/`, checked against their release checksums,
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
-- A terminator server, **0.61.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.65.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed. The app supports the server's current version; older servers aren't
   supported, and with one older than a release needs it can't sync ("Unexpected answer from
   the server"): update the server first.
@@ -102,6 +102,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.18.0 | 0.65.0 | Changing the password in Settings (`POST /users/me/password`) |
 | 0.14.0 | 0.61.0 | Settings' "For every run" (`notify_run_always`) |
 | 0.13.0 | 0.56.0 | The post-run stretch's settings and reminders |
 | 0.12.0 | 0.54.0 | Sending a bug report to the server |

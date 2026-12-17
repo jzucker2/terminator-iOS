@@ -290,11 +290,6 @@ final class AppModel {
         await endSession(message: "Your account was deleted.")
     }
 
-    /// Gets new login tokens now, to check the login still works.
-    func refreshLogin() async throws {
-        try await api.refreshLogin()
-    }
-
     /// Forgets everything cached on this phone, queued changes included, and pulls it all again.
     /// Stays logged in. For when the cache looks wrong.
     func resetLocalData() async {

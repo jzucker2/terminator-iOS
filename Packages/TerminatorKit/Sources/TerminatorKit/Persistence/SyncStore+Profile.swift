@@ -185,6 +185,7 @@ extension SyncStore {
             oldest.payload = try JSONCoding.makeEncoder().encode(change)  // the engine reads it as it sends
             oldest.attempts = 0
             oldest.lastError = nil
+            oldest.nextAttemptAt = nil  // a new change: tried at once
             queued.dropFirst().forEach(modelContext.delete)
         } else {
             try enqueue(change)
