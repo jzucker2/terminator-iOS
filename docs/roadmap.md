@@ -241,6 +241,26 @@ logs directly from the Collector.
   since a push's topic is the bundle id (the server's `APNS_TOPIC` names one app, so it may
   need to know which app a device registered from, or a sandbox and production split).
 
+- [ ] **Take out what's there for servers older than 0.54.0, and endpoints the app no longer
+  uses** (AGENTS.md, "Which endpoints and versions the app supports"). No older server is
+  supported or running, so these fallbacks are dead code, and tests that keep them working cost
+  time. Found so far (check each against the server's code first: some 404s mean "nothing
+  there", not "an older server"):
+  - `GET /client-config`'s 404 (before 0.46.0, `AppModel+ClientConfig.swift`) and the fake
+    server's way of answering it.
+  - `GET /home`'s 404 (before 0.52.0) and its retry without `tz` on a 422 (`SyncEngine`'s
+    `pullHome`), with the fake server's `home = nil`.
+  - `GET /rotation/rules`'s 404 (`pullRotation`), if a server without the rotation is all it
+    covers.
+  - The notification switches' nil "from a server older than 0.51.0" (`NotificationKind`,
+    `NotificationSettingsSection`, `AppModel+ServerSettings`) and Try's "sends nothing" path
+    (`SampleTry`).
+  - What `Models.swift` keeps nil "from a server before 0.47.0", when the server always sends it
+    now (a stored property: changing it needs a new schema version).
+  - architecture.md's notes on servers older than 0.51.0 and 0.52.0.
+  - Endpoints in `API/` nothing calls any more, and their fake server routes.
+  Deletes that treat a 404 as already gone stay: that's not about versions.
+
 ### Smaller follow-ups
 
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
