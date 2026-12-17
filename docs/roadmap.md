@@ -261,7 +261,8 @@ logs directly from the Collector.
   with its feeling and day; "Check in" and "It's over today" as buttons under it; a small chart
   of pain by day (Swift Charts, the day's latest check-in with a pain, `PainTrend`), shown once
   two days have one. Profile's injury rows and Past injuries carry the same badge, and Past
-  injuries has an empty state. All from the cache.
+  injuries has an empty state. Home's injury rows keep "Check in" at their right (it had
+  dropped onto a line of its own under a long last check-in). All from the cache.
 - [x] **Pulling only what changed** (0.16.0, [#14](https://github.com/jzucker2/terminator-iOS/issues/14),
   the server's `GET /changes?since=`, its 0.55.0): a sync pulls the profile, the rotation, Home
   and what changed since the last pull (activities, measurements and days changed or deleted,

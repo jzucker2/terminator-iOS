@@ -38,6 +38,9 @@ struct InjuryRow: View {
     /// Its check-ins (any order), for the latest and whether one is waiting to be sent. No
     /// default, so no list can leave them out and miss a check-in waiting to be sent.
     let checkIns: [CachedCheckIn]
+    /// The "Current" or "Over" badge. Home leaves it out: it lists only current injuries, and
+    /// needs the room for its "Check in".
+    var showsStatus = true
 
     private var latest: CachedCheckIn? { checkIns.max(by: CheckInOrder.isOlder) }
 
@@ -46,8 +49,10 @@ struct InjuryRow: View {
             HStack(spacing: 6) {
                 Text(injury.name)
                 NotSentIcon(state: injury.rowState(checkIns: checkIns))
-                Spacer(minLength: 4)
-                InjuryBadge(isCurrent: injury.isCurrent)
+                if showsStatus {
+                    Spacer(minLength: 4)
+                    InjuryBadge(isCurrent: injury.isCurrent)
+                }
             }
             Text([injury.place, InjuryWords.dates(injury)].compactMap(\.self).joined(separator: " · "))
                 .font(.caption)
@@ -462,37 +467,6 @@ struct CheckInSheet: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-}
-
-/// Home's current injuries, each opening a check-in, as the server's home page has them.
-struct InjuriesHomeSection: View {
-    @Query(filter: CachedInjury.visible) private var injuries: [CachedInjury]
-    @Query(filter: CachedCheckIn.allVisible) private var checkIns: [CachedCheckIn]
-    @State private var checkingIn: CachedInjury?
-
-    var body: some View {
-        let current = injuries.filter(\.isCurrent).sorted { $0.startedOn > $1.startedOn }
-        if !current.isEmpty {
-            Section("Injuries") {
-                ForEach(current) { injury in
-                    Button {
-                        checkingIn = injury
-                    } label: {
-                        LabeledContent {
-                            Text("Check in").foregroundStyle(.tint)
-                        } label: {
-                            InjuryRow(injury: injury, checkIns: checkIns.filter { $0.injuryLocalID == injury.localID })
-                        }
-                    }
-                    .foregroundStyle(.primary)
-                    .accessibilityIdentifier("home.injury")
-                }
-            }
-            .sheet(item: $checkingIn) { injury in
-                CheckInSheet(injury: injury, previous: checkIns.filter { $0.injuryLocalID == injury.localID })
-            }
         }
     }
 }
