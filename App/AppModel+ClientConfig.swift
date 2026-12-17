@@ -24,8 +24,9 @@ extension AppModel {
     func loadNamePresets() async {
         guard phase == .loggedIn else { return }
         let session = sessionNumber
+        let changes = namePresetsChanges
         guard let presets = try? await api.send(API.namePresets()),
-              phase == .loggedIn, sessionNumber == session else { return }
+              phase == .loggedIn, sessionNumber == session, namePresetsChanges == changes else { return }
         namePresets = presets
     }
 

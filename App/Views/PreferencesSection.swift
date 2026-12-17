@@ -40,11 +40,12 @@ struct PreferencesSection: View {
                 Text("Sunday").tag("sunday")
             }
             .accessibilityIdentifier("settings.weekStart")
-            Stepper(
-                value: Binding(get: { goal }, set: { goalDraft = $0 == savedGoal ? nil : $0 }),
-                in: 0...UserDTO.stepGoalMax, step: Self.goalStep
-            ) {
+            Stepper {
                 LabeledContent("Daily step goal", value: goal == 0 ? "None" : goal.formatted())
+            } onIncrement: {
+                setGoal(Self.goalStepped(goal, up: true))
+            } onDecrement: {
+                setGoal(Self.goalStepped(goal, up: false))
             }
             .accessibilityIdentifier("settings.stepGoal")
             if let goalDraft {
@@ -64,6 +65,18 @@ struct PreferencesSection: View {
                 + "the step goal is drawn on Home's steps. Changing them needs the network.")
         }
         .disabled(saving || profile == nil)
+    }
+
+    /// The next goal up or down: a multiple of `goalStep`, so a goal set elsewhere (10,300)
+    /// steps to 10,000 or 10,500 and 0 (no goal) is always reachable. Within 0 and the most.
+    static func goalStepped(_ goal: Int, up: Bool) -> Int {
+        let below = goal / goalStep * goalStep
+        let next = up ? below + goalStep : (below == goal ? goal - goalStep : below)
+        return min(max(next, 0), UserDTO.stepGoalMax)
+    }
+
+    private func setGoal(_ value: Int) {
+        goalDraft = value == savedGoal ? nil : value
     }
 
     /// Sends a change. `shown(true)` shows it while it's on its way, `shown(false)` once it's

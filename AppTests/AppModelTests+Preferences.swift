@@ -73,3 +73,57 @@ extension AppModelTests {
         #expect(model.namePresets == nil)
     }
 }
+
+extension AppModelTests {
+    /// A refresh's read of the presets, on its way when they're changed, doesn't put back the
+    /// old ones.
+    @Test func aPresetReadFromBeforeAChangeIsDropped() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let route = "GET users/me/name-presets"
+        server.gate.hold(route)
+        let model = model
+        let reading = Task { await model.loadNamePresets() }
+        await server.gate.arrival(of: route)
+        try await model.setNamePresets(sport: "Run", names: ["Tempo"])
+        // The held read answers with what was there before the change, as one the server
+        // answered first but that arrived after would.
+        server.withState { $0.namePresets = nil }
+        server.gate.release(route)
+        await reading.value
+        #expect(model.namePresets?.forSport("Run") == ["Tempo"])
+    }
+
+    /// Logging out ends the old login's request (`APIClient`'s sessions), and `setPreferences`
+    /// checks the session too: either way the new login's cache keeps what it pulled.
+    @Test func aPreferenceAnswerArrivingAfterLoggingOutIsntCached() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let route = "PATCH users/me/preferences"
+        server.gate.hold(route)
+        let model = model
+        let saving = Task { try await model.setPreferences(PreferencesUpdate(units: "imperial")) }
+        await server.gate.arrival(of: route)
+        await model.logOut()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        server.withState { $0.user.units = "metric" }  // as if changed back elsewhere
+        server.gate.release(route)
+        _ = try? await saving.value
+        let cached = try model.container.mainContext.fetch(FetchDescriptor<CachedProfile>()).first
+        #expect(cached?.units == "metric")
+    }
+}
+
+/// Settings' step goal stepper: multiples of 500, so a goal set elsewhere can still reach 0.
+@Suite("Step goal stepper")
+struct StepGoalStepperTests {
+    @Test func stepsToMultiplesOf500WithinTheRange() {
+        #expect(PreferencesSection.goalStepped(10_300, up: false) == 10_000)
+        #expect(PreferencesSection.goalStepped(10_300, up: true) == 10_500)
+        #expect(PreferencesSection.goalStepped(10_000, up: false) == 9_500)
+        #expect(PreferencesSection.goalStepped(300, up: false) == 0)
+        #expect(PreferencesSection.goalStepped(0, up: false) == 0)
+        #expect(PreferencesSection.goalStepped(0, up: true) == 500)
+        #expect(PreferencesSection.goalStepped(UserDTO.stepGoalMax, up: true) == UserDTO.stepGoalMax)
+    }
+}

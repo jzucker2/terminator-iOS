@@ -6,13 +6,18 @@ import TerminatorKit
 // be reached (queueing them is the roadmap's "Preferences offline").
 extension AppModel {
     /// Units, the week's first day or the step goal: saved after any other settings save, and
-    /// written to the cache with the answer. The week's first day and the goal change Home's
-    /// week and steps, so Home is pulled again.
+    /// written to the cache with the answer (not if the login ended meanwhile). Then a sync: the
+    /// week's first day and the goal change Home, and a sync's profile read before the save
+    /// would otherwise leave the old value cached until the next one.
     func setPreferences(_ update: PreferencesUpdate) async throws {
-        try await savingSettings { try await self.updatePreferences(update) }
-        if update.weekStart != nil || update.dailyStepGoal != nil {
-            Task { await refresh() }  // not waited for: the setting answers at once
+        let session = sessionNumber
+        try await savingSettings {
+            let user = try await self.api.send(API.updatePreferences(update))
+            guard session == self.sessionNumber else { return }
+            try await self.engine?.store.applyProfile(user)
         }
+        guard phase == .loggedIn, session == sessionNumber else { return }
+        Task { await refresh() }  // not waited for: the setting answers at once
     }
 
     /// Replaces one sport type's names, in order; none removes the sport type.
@@ -35,6 +40,7 @@ extension AppModel {
         let session = sessionNumber
         let presets = try await savingSettings { try await self.api.send(endpoint) }
         guard phase == .loggedIn, session == sessionNumber else { return }
+        namePresetsChanges += 1
         namePresets = presets
         Task { await refresh() }
     }
