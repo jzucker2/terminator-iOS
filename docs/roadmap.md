@@ -120,6 +120,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
+- [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
+  full below what's in use, so a long history pushes nothing useful but takes the screen. Show
+  it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
+  it), closed to start with. To decide: whether it remembers being opened between launches.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
