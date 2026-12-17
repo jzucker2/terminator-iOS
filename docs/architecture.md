@@ -289,6 +289,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
+| `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
 
 ## Logging in
 
@@ -398,7 +399,7 @@ for a workout's or yoga's.
 To try a notification in the simulator without a server:
 
 ```bash
-xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, workout.apns
+xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, run-stretch.apns, workout.apns, yoga.apns
 ```
 
 ## Feature switches

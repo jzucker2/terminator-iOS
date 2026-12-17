@@ -46,7 +46,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
-  better or worse, a note). Set up the workout rotation: a day for each of your name presets,
+  better or worse, a note); its check-ins say which day of it they were. Set up the workout rotation: a day for each of your name presets,
   workouts paused for a while, and whether Home shows it.
   See each pair of shoes' or bike's distance and use, make it your default, retire it, or mark
   it for runs. All of it works offline.
@@ -64,14 +64,15 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   once refused, links to iOS Settings) and, once they're allowed, shows their switches (one for
   each kind, with when one was last sent), a test notification, and samples of your newest
   run's, workout's or yoga's notifications, whose buttons ask the server what they would do and
-  change nothing.
+  change nothing. A run's, workout's or yoga session's page can have the server send its own
+  notifications again, for one missed or from before the app was set up.
 - **Post-run stretch:** a run with no stretch after it (a workout named with "stretch") needs
   one, on Home and in its notification, and gets a reminder about an hour after it ends.
   Settings › Post-run stretch turns it off or changes how long the stretch can wait.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
-- **About and Report a bug:** Settings › About has the app's version, build and commit, and the
-  server's version. Report a bug (in Settings, and on the login screen) is what you write, plus
+- **About and Report a bug:** Settings › About has the app's version, build and commit, the
+  server's version, and both time zones (with what follows which when they differ). Report a bug (in Settings, and on the login screen) is what you write, plus
   the versions, sync state, settings and recent logs, shown in full and shared as a text file
   through the share sheet. Logged in, it can also be sent to the server, for its admins to read
   on Admin › Bug reports.
@@ -102,8 +103,8 @@ The Xcode project is generated from [`project.yml`](project.yml) and isn't check
 
 The simulator needs no Apple developer account. HealthKit works in it with sample data you add
 in the simulator's Health app. Push notifications can be tried with
-`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `workout.apns`,
-`run-stretch.apns`).
+`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `run-stretch.apns`,
+`workout.apns`, `yoga.apns`).
 
 ### Run the backend locally
 

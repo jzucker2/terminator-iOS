@@ -16,24 +16,14 @@ where it fails, how, since when, and what it covered. None at the moment.
   header, the stat grid, the gear row, and how they read there. (0.10.0 fixed its two known
   causes, the icon that grew to fill the page and the sport's icon shown over a preset's; it
   now looks right on an iPhone 18 Pro.)
-- [ ] **Dates in an injury's check-ins, and its page cleaned up** (`InjuryDetailView`,
-  `CheckInRow`, `InjuryWords` in `InjuryViews.swift`). Start with screenshots, on a phone and an
-  iPad, with injuries and check-ins spanning a new year. The dates as they stand:
-  - A check-in's day has no year ("Mon, Dec 14"), and only today gets a word ("Today", not
-    "Yesterday"), so last year's check-ins and past injuries read as this year's. A day that
-    doesn't parse shows the server's raw text (`2026-12-14`).
-  - The injury's own dates ("Since Dec 10", "Dec 10 – Dec 20") have no year either, and never
-    say how long it's been (12 days, 3 weeks).
-  - To decide: a year only when it isn't this one (as Messages and Mail do) or always; and
-    whether each check-in says how far into the injury it was (day 6).
-
-  Then the page as a whole: a header of stacked text with an "Over:" prefix, "Check in" and
-  "It's over today" as plain rows, then the list. To decide: the header's layout (name, place,
-  how long, current or over), where the actions go (toolbar, or a prominent button), how
-  pain over time shows (a small chart from the check-ins, like "Charts" under Apple Health),
-  the empty state, and the same look in the Profile tab's injury rows and Past injuries. All
-  from the cache, so nothing the server needs; an injury's course beside its activities is
-  "An injury's course", under Profile.
+- [ ] **An injury's page cleaned up** (`InjuryDetailView`, `InjuryViews.swift`; its dates were
+  done in 0.14.0). Start with screenshots, on a phone and an iPad. Today: a header of stacked
+  text with an "Over:" prefix, "Check in" and "It's over today" as plain rows, then the list.
+  To decide: the header's layout (name, place, how long, current or over), where the actions
+  go (toolbar, or a prominent button), how pain over time shows (a small chart from the
+  check-ins, like "Charts" under Apple Health), the empty state, and the same look in the
+  Profile tab's injury rows and Past injuries. All from the cache, so nothing the server
+  needs; an injury's course beside its activities is "An injury's course", under Profile.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -46,30 +36,13 @@ where it fails, how, since when, and what it covered. None at the moment.
   by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
   what "good" means for each kind, and whether the user sets their goal (losing, gaining,
   keeping) or the server knows it.
-- [ ] **A launch screen with the app's image**: today it's blank (`UILaunchScreen: {}` in
-  `project.yml`). Give it the robot from the app icon (`docs/design/app-icon.svg`) on a
-  background colour, light and dark, through `UILaunchScreen`'s `UIImageName` and
-  `UIColorName` (images in the asset catalog, no storyboard). To decide: the image's size and
-  whether it matches the icon's close-up or shows the whole robot; and it should look like
-  the first screen that follows, so the app seems to open at once.
 
 ### Notifications
 
-- [ ] **Send an activity's notifications again, from its page**: a button on an activity's
-  detail page that has the server send that activity's notifications again, for one that was
-  missed, dismissed or came before the app was set up. The server has it since its 0.53.0
-  ([terminator#69](https://github.com/jzucker2/terminator/pull/69), for
-  [terminator#68](https://github.com/jzucker2/terminator/issues/68); merged and deployed):
-  `POST /activities/{id}/notify`, `202` with a job (`already_queued` when one is waiting). They're
-  the activity's own notifications, not a sample, so their buttons change it, and they count as
-  the last one sent of each kind. They go to every phone of the user with a push token, for an
-  activity of any age, offering everything its sport gets, even with nothing missing, whatever
-  kinds are off and without `notify_new_activities`. Refusals: `422` for a sport without
-  notifications (show the button only for runs, workouts and yoga, as the web app's "Send
-  notification" does), `409` with no phone that has a push token or a workout with no presets
-  for its sport, `503` when the server can't send any, `404` for an activity that isn't the
-  user's. The app's side: the button (online only, like a sample), the server's `detail` as its
-  message, and the route with these codes in `FakeTerminatorServer`.
+- [ ] **The server's shoe notification controls, here too**: the server is going over a run's
+  shoes notification (an old pair offered and already set; a switch to always send for runs,
+  on its roadmap). Whatever comes of it goes in Settings and Gear too, beside the notification
+  switches, so it needn't wait for the web app. Waits on the server.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -249,11 +222,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Copy the server's example stretch reminder** (0.13.0): the server's docs have no example
-  payload for `terminator.run.stretch` yet, so `ServerPayloadTests.runStretch` and
-  `docs/samples/run-stretch.apns` are built from the fields they describe. Asked for in
-  [terminator#78](https://github.com/jzucker2/terminator/issues/78); once it's in the server's
-  `docs/push-notifications.md`, copy it into both as it is, and close this.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
@@ -278,18 +246,17 @@ logs directly from the Collector.
   retries a launch failure once (`scripts/retry-launch-failures.sh`), so these no longer fail CI. Watch
   the shards' warnings: if forgiven retries pass about one run in five, find the cause (each
   costs a few minutes).
-- [ ] **Show the phone's and the server's time zones** in Settings, perhaps in About, perhaps
-  only when they differ (where it goes is still to decide). The server works in its own
-  `TIMEZONE`: weekly and monthly periods, check-in dates, and a time sent without an offset
-  follow it, so a phone in another zone can see a day's totals split differently than expected.
-  The phone's zone is `TimeZone.current`. The server's is `timezone` on `GET /home` asked
-  without `tz` (its 0.52.0). Since 0.10.0 the app sends its own zone there, so the rotation
-  follows the phone's days, and the difference matters less (check-in dates and
-  `GET /activities` filters still follow the server's).
-- [ ] **Measurement and daily total labels from the server's kinds lists**
-  (`/apple-health/kinds`, `/apple-health/daily/kinds`), checked by a test as the icons are.
-  They agree today; the app's are built in.
-- [ ] **Words for notification kinds** to match the server's, once Settings shows them by kind.
+- [ ] **The server's words from `GET /labels`** (its 0.60.0): the web app's sport types, gear
+  kinds, default presets' icons and kinds of notification, with their labels and icon names.
+  The app's are built in, and `ServerIconTests` holds a copy of the icon tables; to decide:
+  copy `GET /labels`' lists into a test the same way, or read it at launch (cached) so new
+  words arrive without a release. Its notification kinds' labels differed from Settings' in
+  two, the app's "A yoga session's name" (the server's "Yoga's name") and "Stretch after a run"
+  (its "Post-run stretch"): the app's wording was kept, and the server asked to match it
+  ([terminator#80](https://github.com/jzucker2/terminator/issues/80)). Once it has, a test
+  holding its labels would agree with Settings.
+  Measurement and daily total labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`,
+  which agree with the app's today.
 - [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
   simulator can run it without Health permission: the upload stopped by a log out, running
   steps from workouts, and an upload that fails halfway keeping its anchors.
@@ -306,6 +273,26 @@ logs directly from the Collector.
   latest check-in changes, since a pull doesn't fetch those injuries' check-ins otherwise.
 
 ## Done
+
+- [x] **Send an activity's notifications again** (0.14.0, the server's 0.53.0): a button on a
+  run's, workout's or yoga session's page has the server send its own notifications again (not
+  a sample: their buttons change it), for one missed or from before the app was set up. Online
+  only, like a sample; the server's refusals (no phone with notifications, no presets for a
+  workout's sport) are shown in its words.
+- [x] **Dates on injuries and check-ins** (0.14.0): a year only when it isn't this one,
+  "Yesterday" as well as "Today", each check-in's day of the injury ("day 6"), and the injury's
+  day while current ("Since Dec 10 · day 7") or how long it lasted ("Dec 1 – Dec 20 · 20 days").
+  The page itself is "An injury's page cleaned up".
+- [x] **A launch screen with the app's image** (0.14.0): the server web app's whole robot,
+  96 points, on the grey Home's list sits on (black in dark mode), so the app seems to open
+  straight onto Home.
+- [x] **The phone's and the server's time zones** in Settings › About, with a note when they
+  differ saying what follows which (0.14.0). The server's comes from `GET /home` asked without
+  `tz`, its only answer that says it.
+- [x] **The server's example notifications, every kind** (0.14.0, the server's 0.60.0,
+  [terminator#78](https://github.com/jzucker2/terminator/issues/78)): `ServerPayloadTests`
+  holds its docs' examples as they are (a run's shoes, name and stretch reminder, a workout,
+  yoga, a sample and the test), and `docs/samples/` match them, with `yoga.apns` added.
 
 - [x] **The post-run stretch** (0.13.0, [#17](https://github.com/jzucker2/terminator-iOS/issues/17),
   the server's 0.56.0): a run missing its stretch says "Needs a stretch" on Home and in
