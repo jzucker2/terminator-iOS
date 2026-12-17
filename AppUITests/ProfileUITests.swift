@@ -20,6 +20,9 @@ final class ProfileUITests: UITestCase {
         // day of the injury it is.
         let today = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Today · day '")).firstMatch
         XCTAssertTrue(today.waitForExistence(timeout: 10))
+        // The header shows today's pain, and with two days of pain, the chart shows.
+        XCTAssertTrue(app.descendants(matching: .any)["injury.latestPain"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["injury.painChart"].waitForExistence(timeout: 10))
     }
 
     func testMakingShoesTheDefault() throws {
