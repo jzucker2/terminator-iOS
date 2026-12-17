@@ -39,10 +39,12 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Notifications
 
-- [ ] **The server's shoe notification controls, here too**: the server is going over a run's
-  shoes notification (an old pair offered and already set; a switch to always send for runs,
-  on its roadmap). Whatever comes of it goes in Settings and Gear too, beside the notification
-  switches, so it needn't wait for the web app. Waits on the server.
+- [ ] **The default pair on the Gear screen** (the server's 0.61.0): the "old pair" a run's
+  shoes notification offered was Strava's default, which Strava sets on every new run, so a
+  run with it counts as having no shoes. The server's web app now says which pair is the
+  default (its `is_default`, which `GearDTO` already reads) and that runs get it until changed;
+  Gear could say the same, with a note on what it means for the notification. To decide: a
+  badge on the pair's row, a footer, or both. The "For every run" switch shipped (0.14.0).
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -250,11 +252,13 @@ logs directly from the Collector.
   kinds, default presets' icons and kinds of notification, with their labels and icon names.
   The app's are built in, and `ServerIconTests` holds a copy of the icon tables; to decide:
   copy `GET /labels`' lists into a test the same way, or read it at launch (cached) so new
-  words arrive without a release. Its notification kinds' labels differed from Settings' in
-  two, the app's "A yoga session's name" (the server's "Yoga's name") and "Stretch after a run"
-  (its "Post-run stretch"): the app's wording was kept, and the server asked to match it
-  ([terminator#80](https://github.com/jzucker2/terminator/issues/80)). Once it has, a test
-  holding its labels would agree with Settings.
+  words arrive without a release. Its notification kinds' labels now agree with Settings' (the
+  server took the app's two, [terminator#80](https://github.com/jzucker2/terminator/issues/80),
+  in its 0.61.0), and `ServerWordingTests` checks them against its "Wording" table.
+- [ ] **The server's roadmap catching up** ([terminator#82](https://github.com/jzucker2/terminator/issues/82)):
+  its roadmap and `ios-app.md` still listed as to do the post-run stretch and the name tidying
+  cases (both the app's 0.13.0) and "For every run" (0.14.0). Check it's closed; nothing to
+  do here meanwhile.
   Measurement and daily total labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`,
   which agree with the app's today.
 - [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
@@ -274,11 +278,24 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **"For every run"** (0.14.0, the server's 0.61.0): a switch in Settings › Notifications,
+  under "For every activity", sends a run's notifications for every run, not only when
+  something's missing, to check its shoes each time (workouts and yoga still only when
+  something's missing). Read live like the kinds' switches, so it isn't cached.
+- [x] **The oldest supported server is 0.61.0** (0.14.0): the README now lists the oldest
+  server for each release ("Which server each release needs"), and AGENTS.md says to add a row
+  whenever it goes up. Nothing in the app was there only for servers 0.56.0 to 0.60.0.
+- [x] **Notifications' words come from the server** (0.14.0,
+  [#29](https://github.com/jzucker2/terminator-iOS/issues/29), the server's 0.61.0): AGENTS.md
+  says each kind's name, title and body are the server's "Wording" table, changed there first;
+  `ServerWordingTests` holds the table, as it is, and checks Settings' names and the server's
+  example notifications against it.
 - [x] **Send an activity's notifications again** (0.14.0, the server's 0.53.0): a button on a
   run's, workout's or yoga session's page has the server send its own notifications again (not
   a sample: their buttons change it), for one missed or from before the app was set up. Online
   only, like a sample; the server's refusals (no phone with notifications, no presets for a
-  workout's sport) are shown in its words.
+  workout's sport) are shown in its words. How it went is kept by activity, so leaving the
+  page while one is on its way neither loses it nor lets it be sent twice.
 - [x] **Dates on injuries and check-ins** (0.14.0): a year only when it isn't this one,
   "Yesterday" as well as "Today", each check-in's day of the injury ("day 6"), and the injury's
   day while current ("Since Dec 10 · day 7") or how long it lasted ("Dec 1 – Dec 20 · 20 days").

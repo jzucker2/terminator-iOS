@@ -9,6 +9,9 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var timeFormat: String
     public var notifyNewActivities: Bool
     public var notifyAlways: Bool
+    /// The same for runs only (the server's 0.61.0): every run gets its notifications, even
+    /// with nothing missing. Read live with the kinds' switches, like them not cached.
+    public var notifyRunAlways: Bool = false
     public var dailyStepGoal: Int?
     // Each kind of notification on its own, and when one was last sent (nil: never).
     public var notifyRunShoes: Bool
@@ -34,6 +37,7 @@ public struct UserDTO: Codable, Sendable, Equatable {
         case timeFormat = "time_format"
         case notifyNewActivities = "notify_new_activities"
         case notifyAlways = "notify_always"
+        case notifyRunAlways = "notify_run_always"
         case dailyStepGoal = "daily_step_goal"
         case notifyRunShoes = "notify_run_shoes"
         case notifyRunRename = "notify_run_rename"
@@ -54,6 +58,7 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
     public var units: String?
     public var notifyNewActivities: Bool?
     public var notifyAlways: Bool?
+    public var notifyRunAlways: Bool?
     /// `0` removes the goal.
     public var dailyStepGoal: Int?
     public var notifyRunShoes: Bool?
@@ -85,6 +90,13 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
         return update
     }
 
+    /// A run's notifications for every run, not only when something's missing (`notify_run_always`).
+    public static func everyRun(_ on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.notifyRunAlways = on
+        return update
+    }
+
     /// The post-run stretch on or off (``StretchSettings``): off, no run misses one either.
     public static func stretch(on: Bool) -> PreferencesUpdate {
         var update = PreferencesUpdate()
@@ -103,6 +115,7 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
         case units
         case notifyNewActivities = "notify_new_activities"
         case notifyAlways = "notify_always"
+        case notifyRunAlways = "notify_run_always"
         case dailyStepGoal = "daily_step_goal"
         case notifyRunShoes = "notify_run_shoes"
         case notifyRunRename = "notify_run_rename"

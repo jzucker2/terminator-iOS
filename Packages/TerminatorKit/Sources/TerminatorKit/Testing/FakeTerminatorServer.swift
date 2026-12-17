@@ -63,7 +63,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.59.0"
+        public var serverVersion = "0.61.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -208,6 +208,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let units = prefs["units"] as? String { state.user.units = units }
             if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
             if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
+            if let always = prefs["notify_run_always"] as? Bool { state.user.notifyRunAlways = always }
             if let on = prefs["notify_run_shoes"] as? Bool { state.user.notifyRunShoes = on }
             if let on = prefs["notify_run_rename"] as? Bool { state.user.notifyRunRename = on }
             if let on = prefs["notify_workout"] as? Bool { state.user.notifyWorkout = on }

@@ -62,7 +62,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   workout's name preset, or rename it, straight from its notification (a Notification Content
   Extension builds the buttons), or tap to open it. Settings asks for notifications first (or,
   once refused, links to iOS Settings) and, once they're allowed, shows their switches (one for
-  each kind, with when one was last sent), a test notification, and samples of your newest
+  each kind, with when one was last sent, and "For every run" to get a run's every time, not
+  only when something's missing), a test notification, and samples of your newest
   run's, workout's or yoga's notifications, whose buttons ask the server what they would do and
   change nothing. A run's, workout's or yoga session's page can have the server send its own
   notifications again, for one missed or from before the app was set up.
@@ -87,7 +88,20 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (part of `make bootstrap`) puts them in `.tools/`, checked against their release checksums,
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
-- A terminator server: [run one locally](#run-the-backend-locally), or use one you've deployed.
+- A terminator server, **0.61.0 or later**: [run one locally](#run-the-backend-locally), or use
+  one you've deployed. The app supports the server's current version; older servers aren't
+  supported, and what they lack may fail with the server's error.
+
+#### Which server each release needs
+
+The oldest server each release of the app supports. A release not listed needs what the one
+above it does.
+
+| App | Oldest server | Why |
+| --- | --- | --- |
+| 0.14.0 | 0.61.0 | Settings' "For every run" (`notify_run_always`) |
+| 0.13.0 | 0.56.0 | The post-run stretch's settings and reminders |
+| 0.12.0 | 0.54.0 | Sending a bug report to the server |
 
 ### Build and run in the simulator
 

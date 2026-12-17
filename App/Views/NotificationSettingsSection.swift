@@ -16,6 +16,9 @@ struct NotificationSettingsSection: View {
     @State private var permission: PushPermission?
     /// Each kind's switch, read from the server (nil: not yet, or offline).
     @State private var kinds: [NotificationKindSetting]?
+    /// "For every run" (`notify_run_always`), read with the kinds (nil: not yet, or offline).
+    @State private var everyRun: Bool?
+    @State private var savingEveryRun = false
     /// Goes up with each switch changed, so a read that started before one is dropped.
     @State private var kindChanges = 0
 
@@ -59,8 +62,27 @@ struct NotificationSettingsSection: View {
     /// is older than that change.
     private func readKinds() async {
         let changesBefore = kindChanges
-        guard let read = try? await model.notificationKinds(), !Task.isCancelled, kindChanges == changesBefore else { return }
-        kinds = read
+        guard let read = try? await model.notificationSwitches(), !Task.isCancelled, kindChanges == changesBefore else { return }
+        kinds = read.kinds
+        everyRun = read.everyRun
+    }
+
+    /// Shown at once; put back, with the server's error, if it refuses.
+    private func setEveryRun(_ on: Bool) {
+        guard !savingEveryRun else { return }
+        savingEveryRun = true
+        kindChanges += 1  // a read already on its way is older than this
+        let before = everyRun
+        everyRun = on
+        Task {
+            defer { savingEveryRun = false }
+            do {
+                everyRun = try await model.setNotifyEveryRun(on)
+            } catch {
+                everyRun = before
+                message = error.localizedDescription
+            }
+        }
     }
 
     @ViewBuilder private var switches: some View {
@@ -86,6 +108,12 @@ struct NotificationSettingsSection: View {
             }
         ))
         .disabled(profile?.notifyNewActivities != true)
+        if let everyRun {
+            // Runs only; with "For every activity" on it changes nothing, so it waits.
+            Toggle("For every run", isOn: Binding(get: { everyRun }, set: { setEveryRun($0) }))
+                .disabled(profile?.notifyNewActivities != true || profile?.notifyAlways == true || savingEveryRun)
+                .accessibilityIdentifier("settings.notifications.everyRun")
+        }
         NotificationKindSwitches(
             enabled: profile?.notifyNewActivities == true, kinds: $kinds, changes: $kindChanges, message: $message
         )
@@ -122,7 +150,8 @@ struct NotificationSettingsSection: View {
             "Notifications are off for Terminator in iOS Settings. Turn them on there to choose which ones you get."
         case .allowed, nil:
             "When a run, workout or yoga session arrives: pick its shoes or rename it from the notification. "
-                + "Off “For every activity”, only when something is missing. Each kind can be turned off on its own. "
+                + "Off “For every activity”, only when something is missing; “For every run” sends a run's "
+                + "every time, so you can check its shoes. Each kind can be turned off on its own. "
                 + "A sample sends your newest one's "
                 + "notifications, every button offered, to try them: the server says what one would do, "
                 + "and nothing changes. Needs the network."

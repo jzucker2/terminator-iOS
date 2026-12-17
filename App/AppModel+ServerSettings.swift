@@ -9,9 +9,15 @@ extension AppModel {
         try await engine?.store.applyProfile(user)
     }
 
-    /// Each kind's switch and when one was last sent, read live (not cached).
-    func notificationKinds() async throws -> [NotificationKindSetting] {
-        try await api.send(API.me()).notificationKinds
+    /// Each kind's switch and when one was last sent, and "for every run", read live (not cached).
+    func notificationSwitches() async throws -> NotificationSwitches {
+        try await api.send(API.me()).notificationSwitches
+    }
+
+    /// A run's notifications for every run, or only when something's missing; what the server
+    /// says it is now. Not cached, like the kinds' switches.
+    func setNotifyEveryRun(_ on: Bool) async throws -> Bool {
+        try await api.send(API.updatePreferences(.everyRun(on))).notifyRunAlways
     }
 
     /// One kind of notification on or off; what the server says they all are now.
@@ -51,10 +57,30 @@ extension AppModel {
     }
 
     /// Has the server send an activity's own notifications again (not a sample: their buttons
-    /// change it). Online only, on a tap, like a sample: nothing is stored, so it isn't queued.
-    func notifyAgain(_ activityID: UUID) async throws -> JobAccepted {
-        try await api.send(API.notifyAgain(activityID))
+    /// change it), and says how it went in ``notifyAgain``. Online only, on a tap, like a sample:
+    /// nothing is stored, so it isn't queued. One already on its way isn't sent again.
+    func sendNotificationsAgain(_ activityID: UUID) async {
+        guard notifyAgain[activityID]?.sending != true else { return }
+        let session = sessionNumber
+        notifyAgain[activityID] = NotifyAgainState(sending: true, message: nil)
+        let message: String
+        do {
+            let job = try await api.send(API.notifyAgain(activityID))
+            message = job.alreadyQueued
+                ? "They're already on their way."
+                : "Sent to your phones: they should arrive in a moment."
+        } catch {
+            message = error.localizedDescription
+        }
+        guard session == sessionNumber else { return }  // logged out meanwhile
+        notifyAgain[activityID] = NotifyAgainState(sending: false, message: message)
     }
+}
+
+/// An activity's "send its notifications again": on its way, and what came of the last.
+struct NotifyAgainState: Equatable {
+    var sending: Bool
+    var message: String?
 }
 
 /// What the last Health upload did, for Settings.

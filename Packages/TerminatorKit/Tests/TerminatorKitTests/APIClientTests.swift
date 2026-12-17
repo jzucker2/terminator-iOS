@@ -93,7 +93,7 @@ struct APIClientTests {
          "daily_step_goal": null, "notify_run_shoes": false, "notify_run_rename": true, "notify_workout": true,
          "notify_yoga": true, "run_shoes_notified_at": "2026-12-14T15:42:00.123456Z", "run_rename_notified_at": null,
          "workout_notified_at": null, "yoga_notified_at": null, "stretch_reminders": true, "stretch_window_h": 4,
-         "run_stretch_notified_at": "2026-12-15T08:10:00Z"}
+         "notify_run_always": true, "run_stretch_notified_at": "2026-12-15T08:10:00Z"}
         """
         let user = try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(json.utf8))
         let kinds = user.notificationKinds
@@ -102,6 +102,7 @@ struct APIClientTests {
         #expect(kinds[0].lastSent == ServerDate.parse("2026-12-14T15:42:00.123456Z"))
         #expect(kinds[1].lastSent == nil)  // never sent
         #expect(user.stretch == StretchSettings(isOn: true, windowHours: 4, lastSent: ServerDate.parse("2026-12-15T08:10:00Z")))
+        #expect(user.notificationSwitches.everyRun)  // the server's 0.61.0
 
         // Turning one off sends only it.
         let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.notifications(.workout, on: false))
@@ -111,6 +112,11 @@ struct APIClientTests {
         let changed = try await api.send(API.updatePreferences(.notifications(.runShoes, on: false)))
         #expect(changed.notificationKinds.first { $0.kind == .runShoes }?.isOn == false)
         #expect(changed.notificationKinds.first { $0.kind == .runRename }?.isOn == true)  // the rest stay
+
+        // For every run, not only when something's missing.
+        let everyRun = try JSONCoding.makeEncoder().encode(PreferencesUpdate.everyRun(true))
+        #expect(String(data: everyRun, encoding: .utf8) == #"{"notify_run_always":true}"#)
+        #expect(try await api.send(API.updatePreferences(.everyRun(true))).notifyRunAlways)
     }
 
     @Test func thePostRunStretchIsTurnedOffAndItsWindowChanged() async throws {
@@ -167,7 +173,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.59.0")
+        #expect(version.version == "0.61.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -179,7 +185,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.59.0")
+        #expect(version.version == "0.61.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }

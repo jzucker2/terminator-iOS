@@ -33,10 +33,20 @@ add a case only on the app's side: send it to the server's file). If the server'
 disagree, or the app needs something the server doesn't have, say so rather than guessing: the
 fix may belong in the server.
 
+**Notifications' words come from the server.** Each kind's name (Settings' switches), and the
+titles and bodies its notifications show, are the server's "Wording" table in
+`push-notifications.md` and its `GET /labels`; never choose them here. `ServerWordingTests`
+holds that table, copied as it is, and checks the app's names against it: when the server
+changes it, copy the new table there. To change a name or a title, change the server first
+(open an issue or pull request on its repo), then copy it. The words on a notification's
+buttons and the app's own screens stay the app's.
+
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is 0.56.0 (the
-post-run stretch, whose settings `GET /users/me` must send). Keep what the app calls matched to what the server has:
+The app supports the server's current version only; the oldest it supports is **0.61.0** (the
+"For every run" switch, `notify_run_always`, which `GET /users/me` must send). The README's
+"Which server each release needs" lists the oldest server for each of the app's releases; keep
+it true. Keep what the app calls matched to what the server has:
 
 - **When touching an endpoint**, check which server version added it and what it answered
   before. Don't add a check or fallback for a server older than the oldest supported; take out
@@ -52,7 +62,9 @@ post-run stretch, whose settings `GET /users/me` must send). Keep what the app c
   that the server no longer has, what changed shape, and what's new that a planned item could
   use. Put what's left to do on the roadmap.
 - **When the oldest supported version goes up** (the server's change is one every client must
-  have), raise it here and take out what it makes dead, as for a new minimum iOS.
+  have, or the user decides so), raise it here, add a row to the README's "Which server each
+  release needs" with the app's new version, raise `FakeTerminatorServer`'s `serverVersion` to
+  match, and take out what it makes dead, as for a new minimum iOS.
 
 ## Commands
 

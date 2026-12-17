@@ -40,8 +40,25 @@ public extension UserDTO {
         ]
     }
 
+    /// What Settings › Notifications reads live: each kind's switch, and runs' "for every run".
+    var notificationSwitches: NotificationSwitches {
+        NotificationSwitches(kinds: notificationKinds, everyRun: notifyRunAlways)
+    }
+
     var stretch: StretchSettings {
         StretchSettings(isOn: stretchReminders, windowHours: stretchWindowHours, lastSent: runStretchNotifiedAt)
+    }
+}
+
+/// The notification switches Settings reads from the server rather than the cache.
+public struct NotificationSwitches: Sendable, Equatable {
+    public var kinds: [NotificationKindSetting]
+    /// `notify_run_always`: a run's notifications for every run, not only when something's missing.
+    public var everyRun: Bool
+
+    public init(kinds: [NotificationKindSetting], everyRun: Bool) {
+        self.kinds = kinds
+        self.everyRun = everyRun
     }
 }
 
@@ -49,6 +66,9 @@ public extension UserDTO {
 /// starting within `windowHours` of its end is missing one, and gets a reminder about an hour
 /// after it ends. Off, no run misses one and no reminders go.
 public struct StretchSettings: Sendable, Equatable {
+    /// The reminder's name, as the server words it (its "Wording" table): Settings' switch.
+    public static let title = "Stretch after a run"
+
     public var isOn: Bool
     /// 1 to 12 (``UserDTO/stretchWindowRange``).
     public var windowHours: Int

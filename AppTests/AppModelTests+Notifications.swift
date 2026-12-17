@@ -8,13 +8,18 @@ extension AppModelTests {
     @Test func eachKindOfNotificationIsReadAndSwitchedOnTheServer() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        let kinds = try await model.notificationKinds()
+        let switches = try await model.notificationSwitches()
+        let kinds = switches.kinds
         #expect(kinds.allSatisfy { $0.isOn })
+        #expect(!switches.everyRun)  // off until turned on
         let shoes = kinds.first { $0.kind == .runShoes }
         #expect(shoes?.lastSent != nil)  // the fake server sent one
         let changed = try await model.setNotifications(.yoga, on: false)
         #expect(changed.first { $0.kind == .yoga }?.isOn == false)
         #expect(server.withState { $0.user.notifyYoga } == false)
+        #expect(try await model.setNotifyEveryRun(true))
+        #expect(server.withState { $0.user.notifyRunAlways })
+        #expect(try await model.notificationSwitches().everyRun)
     }
 
     @Test func thePostRunStretchIsReadAndChangedOnTheServer() async throws {
@@ -25,6 +30,34 @@ extension AppModelTests {
         let off = try await model.setStretch(.stretch(on: false))
         #expect(off == StretchSettings(isOn: false, windowHours: 6, lastSent: nil))
         #expect(server.withState { $0.user.stretchReminders } == false)
+    }
+
+    @Test func anActivitysNotificationsSentAgainAreKeptByActivityAndNotSentTwice() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        server.withState { $0.devices[0].hasPushToken = true }
+        let (run, yoga) = server.withState { state in
+            (state.activities.first { $0.sportType == "Run" }!.id, state.activities.first { $0.sportType == "Yoga" }!.id)
+        }
+        let route = "POST activities/\(run.uuidString.lowercased())/notify"
+        server.gate.hold(route)
+        let sending = Task { await model.sendNotificationsAgain(run) }
+        await server.gate.arrival(of: route)
+        // On its way, whatever page shows it: a second tap sends nothing, and the other activity is untouched.
+        #expect(model.notifyAgain[run]?.sending == true)
+        #expect(model.notifyAgain[yoga] == nil)
+        await model.sendNotificationsAgain(run)
+        server.gate.release(route)
+        await sending.value
+        #expect(server.withState { $0.notifiedAgain } == [run])
+        #expect(model.notifyAgain[run] == NotifyAgainState(sending: false, message: "Sent to your phones: they should arrive in a moment."))
+
+        // A refusal is shown in the server's words, and logging out forgets them all.
+        server.withState { $0.sendsNotifications = false }
+        await model.sendNotificationsAgain(yoga)
+        #expect(model.notifyAgain[yoga]?.message == "This server isn't sending notifications.")
+        await model.logOut()
+        #expect(model.notifyAgain.isEmpty)
     }
 
     @Test func aTappedStretchReminderOpensTheRun() async throws {
