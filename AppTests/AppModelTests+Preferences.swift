@@ -17,12 +17,16 @@ extension AppModelTests {
         try await model.setPreferences(PreferencesUpdate(units: "imperial"))
         try await model.setPreferences(PreferencesUpdate(weekStart: "sunday"))
         try await model.setPreferences(PreferencesUpdate(dailyStepGoal: 12_500))
+        // Each save starts a sync, and one that read the profile before a later save could
+        // still be writing it: this waits for a sync started after them all.
+        await model.refresh()
         #expect(server.withState { ($0.user.units, $0.user.weekStart, $0.user.dailyStepGoal) } == ("imperial", "sunday", 12_500))
         #expect(try profile()?.unitSystem == .imperial)
         #expect(try profile()?.firstWeekday == 1)
         #expect(try profile()?.dailyStepGoal == 12_500)
         // 0 removes the goal.
         try await model.setPreferences(PreferencesUpdate(dailyStepGoal: 0))
+        await model.refresh()
         #expect(try profile()?.dailyStepGoal == nil)
     }
 
@@ -76,7 +80,8 @@ extension AppModelTests {
 
 extension AppModelTests {
     /// A refresh's read of the presets, on its way when they're changed, doesn't put back the
-    /// old ones.
+    /// old ones. The change is made as `changeNamePresets` makes it, without the sync it starts:
+    /// that sync reads the presets again, so it can't tell an old answer from a new one here.
     @Test func aPresetReadFromBeforeAChangeIsDropped() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
@@ -85,13 +90,14 @@ extension AppModelTests {
         let model = model
         let reading = Task { await model.loadNamePresets() }
         await server.gate.arrival(of: route)
-        try await model.setNamePresets(sport: "Run", names: ["Tempo"])
-        // The held read answers with what was there before the change, as one the server
-        // answered first but that arrived after would.
-        server.withState { $0.namePresets = nil }
+        // A change answered while the read waits; the read then answers with the server's old
+        // presets, as one answered first but arriving after would.
+        let changed = NamePresets(presets: ["Run": ["Tempo"]], defaults: false)
+        model.namePresetsChanges += 1
+        model.namePresets = changed
         server.gate.release(route)
         await reading.value
-        #expect(model.namePresets?.forSport("Run") == ["Tempo"])
+        #expect(model.namePresets == changed)
     }
 
     /// Logging out ends the old login's request (`APIClient`'s sessions), and `setPreferences`
