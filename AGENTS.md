@@ -337,14 +337,16 @@ through the screens. In a UI test:
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.
 - **The one exception: the simulator not launching the app.** Sometimes the iOS simulator on
-  CI's runners fails a test before the test runs: "Timed out while launching application", or
-  the app launches but XCTest never gets its process ("does not have a process ID"). That's the
-  simulator's problem (Apple's, on a small virtual Mac), not the test's, and nothing in the app
-  or the test can fix it. So when every failure in a shard is one of those launch messages,
-  `scripts/retry-launch-failures.sh` runs just those tests once more, and the shard passes if
-  they do; any other failure fails the shard at once, with no retry. Retries show as warnings in
-  the shard's log. (Not xcodebuild's `-retry-tests-on-failure`: a launch failure restarts the
-  test runner, and xcodebuild then skips the retry.)
+  CI's runners fails a test before the test runs: "Timed out while launching application", the
+  app launches but XCTest never gets its process ("does not have a process ID"), or the app left
+  by the test before is killed but XCTest never sees it go ("Failed to terminate
+  com.jzucker2.terminator"). That's the simulator's problem (Apple's, on a small virtual Mac),
+  not the test's, and nothing in the app or the test can fix it. So when every failure in a
+  shard is one of those launch messages, `scripts/retry-launch-failures.sh` runs just those
+  tests once more, and the shard passes if they do; any other failure fails the shard at once,
+  with no retry. Retries show as warnings in the shard's log. (Not xcodebuild's
+  `-retry-tests-on-failure`: a launch failure restarts the test runner, and xcodebuild then
+  skips the retry.)
   - Add a message to the script's `LAUNCH_FAILURES` only for a failure that happens before the test's
     own code runs, with the evidence (the session log, the result bundle) in
     `docs/testing.md`'s "Known flakes". Never add a failure from a query, a tap or an
