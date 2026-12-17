@@ -199,6 +199,12 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Read the server's dates in the Gregorian calendar** (found in 0.21.0): `DayKey` reads and
+  writes the server's `yyyy-MM-dd` with whatever calendar it's given, by default the phone's
+  (`Calendar.current`). On a phone set to another calendar (Buddhist, Japanese, Hebrew…) every
+  server date the app shows is misread: injuries and check-ins, Home, steps, the course, and
+  totals' period titles. Fix it in `DayKey` (a Gregorian calendar in the given calendar's time
+  zone), with tests run under a non-Gregorian `Calendar.current`.
 - [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
   (`by_preset`) as well as by sport; Totals only offers sports.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
