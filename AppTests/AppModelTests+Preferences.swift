@@ -112,7 +112,6 @@ extension AppModelTests {
         await server.gate.arrival(of: route)
         await model.logOut()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        server.withState { $0.user.units = "metric" }  // as if changed back elsewhere
         server.gate.release(route)
         _ = try? await saving.value
         let cached = try model.container.mainContext.fetch(FetchDescriptor<CachedProfile>()).first
