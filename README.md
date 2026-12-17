@@ -48,8 +48,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
   better or worse, a note); its check-ins say which day of it they were. Set up the workout rotation: a day for each of your name presets,
   workouts paused for a while, and whether Home shows it.
-  See each pair of shoes' or bike's distance and use, make it your default, retire it, or mark
-  it for runs. All of it works offline.
+  See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
+  own), make it your default, retire it, or mark it for runs. All of it works offline.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
   edits, deletes, gear settings, injuries and check-ins, the rotation) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. See [Architecture](docs/architecture.md#offline-mode).

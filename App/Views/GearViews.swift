@@ -25,12 +25,15 @@ struct GearRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if gear.isDefault {
-                Text("Default")
+            if let kind = gear.defaultKind {
+                // Whose default, as the web app tags it: Strava's replaced by the user's own is
+                // shown plainly, since it isn't the default here.
+                Text(kind.tag)
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(.tint.opacity(0.15), in: .capsule)
+                    .background(kind == .stravaReplaced ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.tint.opacity(0.15)), in: .capsule)
+                    .accessibilityIdentifier("gear.defaultTag")
             }
         }
         .accessibilityElement(children: .combine)
@@ -52,6 +55,23 @@ enum GearWords {
         case "bike": "Bike"
         default: "Gear"
         }
+    }
+
+    /// Under Gear's Shoes: why an old pair turns up on new runs (the server's push notification
+    /// docs). The server counts Strava's default and the user's own alike as no shoes
+    /// (`push.default_gear`), so only Strava can stop it.
+    static let shoesFooter = "Strava puts its default shoes on every new run by itself, so a run with them, or with "
+        + "your own default, still asks which you wore. If an old pair keeps turning up, change the default "
+        + "on Strava, or retire the pair there."
+
+    /// Under a pair's settings.
+    static func settingsFooter(kind: String) -> String {
+        var text = "Kept on your server, for it and this app: Strava's own default doesn't change. Gear not in use "
+            + "isn't offered when editing an activity. Shoes for runs that are in use are a new run's notification buttons."
+        if kind == "shoe" {
+            text += " A run with the default shoes, Strava's or yours, still asks which you wore."
+        }
+        return text
     }
 
     /// "your default shoes".
@@ -133,12 +153,19 @@ struct GearDetailView: View {
     private var settings: some View {
         Section {
             if gear.isDefault {
-                Label("Your \(GearWords.defaultName(gear.kind))", systemImage: "checkmark.circle.fill")
-                    .accessibilityIdentifier("gear.isDefault")
+                Label(
+                    gear.localDefault ? "Your \(GearWords.defaultName(gear.kind))" : "Strava's \(GearWords.defaultName(gear.kind))",
+                    systemImage: "checkmark.circle.fill"
+                )
+                .accessibilityIdentifier("gear.isDefault")
                 if gear.localDefault {
                     Button("Use Strava's default instead") { change(.localDefault(false)) }
                 }
             } else {
+                if gear.defaultKind == .stravaReplaced {
+                    Label("Strava's \(GearWords.defaultName(gear.kind)), replaced here by yours", systemImage: "circle.dashed")
+                        .foregroundStyle(.secondary)
+                }
                 Button("Make it your \(GearWords.defaultName(gear.kind))") { change(.localDefault(true)) }
                     .accessibilityIdentifier("gear.makeDefault")
             }
@@ -154,8 +181,7 @@ struct GearDetailView: View {
         } header: {
             Text("Settings")
         } footer: {
-            Text("Kept on your server, for it and this app: Strava's own default doesn't change. Gear not in use "
-                + "isn't offered when editing an activity. Shoes for runs that are in use are a new run's notification buttons.")
+            Text(GearWords.settingsFooter(kind: gear.kind))
         }
     }
 
@@ -188,7 +214,7 @@ struct GearListView: View {
     var body: some View {
         let inUse = GearOrder.sorted(gear.filter(\.active))
         List {
-            section("Shoes", inUse.filter { $0.kind == "shoe" })
+            section("Shoes", inUse.filter { $0.kind == "shoe" }, footer: GearWords.shoesFooter)
             section("Bikes", inUse.filter { $0.kind == "bike" })
             section("Other", inUse.filter { $0.kind != "shoe" && $0.kind != "bike" })
             section("Not in use", GearOrder.sorted(gear.filter { !$0.active }))
@@ -207,9 +233,9 @@ struct GearListView: View {
         .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
     }
 
-    @ViewBuilder private func section(_ title: String, _ items: [CachedGear]) -> some View {
+    @ViewBuilder private func section(_ title: String, _ items: [CachedGear], footer: String? = nil) -> some View {
         if !items.isEmpty {
-            Section(title) {
+            Section {
                 ForEach(items) { item in
                     NavigationLink {
                         GearDetailView(gear: item)
@@ -218,6 +244,10 @@ struct GearListView: View {
                     }
                     .accessibilityIdentifier("gear.row")
                 }
+            } header: {
+                Text(title)
+            } footer: {
+                if let footer { Text(footer).accessibilityIdentifier("gear.shoesFooter") }
             }
         }
     }
