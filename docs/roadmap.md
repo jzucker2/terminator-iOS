@@ -131,7 +131,9 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
   renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
   `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
-  so one sent again after a lost answer isn't stored twice.
+  so one sent again after a lost answer isn't stored twice. The endpoint, its body and its fake
+  server route were taken out in 0.13.0 while nothing called them: add them back with it, and a
+  row in architecture.md's "Sending again safely".
 - [ ] **Charts** of each measurement over time, and of daily totals with the step goal.
 - [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
   both places.
@@ -157,8 +159,12 @@ where it fails, how, since when, and what it covered. None at the moment.
     check the alert and Start Over through the screens.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
-- [ ] **Incremental pulls** once the server can list what changed since a time (and what was
-  deleted), rather than pulling the newest N each time.
+- [ ] **Incremental pulls** with the server's `GET /changes?since=` (its 0.55.0, its
+  `docs/changes.md`): activities, measurements and days changed or deleted since the last pull,
+  gear and injuries whole if they changed, and a `cursor` for next time, rather than pulling the
+  newest N each time. Needs: where to keep the cursor (a stored property, so a schema version),
+  `refetch_activities` (set by a change to the post-run stretch's switch or window) answered with
+  a full pull, and a run sent again when a workout near it changed (its stretch).
 - [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
   up on after five tries; waiting longer between them would spare a struggling server.
 
@@ -241,26 +247,6 @@ logs directly from the Collector.
   since a push's topic is the bundle id (the server's `APNS_TOPIC` names one app, so it may
   need to know which app a device registered from, or a sandbox and production split).
 
-- [ ] **Take out what's there for servers older than 0.54.0, and endpoints the app no longer
-  uses** (AGENTS.md, "Which endpoints and versions the app supports"). No older server is
-  supported or running, so these fallbacks are dead code, and tests that keep them working cost
-  time. Found so far (check each against the server's code first: some 404s mean "nothing
-  there", not "an older server"):
-  - `GET /client-config`'s 404 (before 0.46.0, `AppModel+ClientConfig.swift`) and the fake
-    server's way of answering it.
-  - `GET /home`'s 404 (before 0.52.0) and its retry without `tz` on a 422 (`SyncEngine`'s
-    `pullHome`), with the fake server's `home = nil`.
-  - `GET /rotation/rules`'s 404 (`pullRotation`), if a server without the rotation is all it
-    covers.
-  - The notification switches' nil "from a server older than 0.51.0" (`NotificationKind`,
-    `NotificationSettingsSection`, `AppModel+ServerSettings`) and Try's "sends nothing" path
-    (`SampleTry`).
-  - What `Models.swift` keeps nil "from a server before 0.47.0", when the server always sends it
-    now (a stored property: changing it needs a new schema version).
-  - architecture.md's notes on servers older than 0.51.0 and 0.52.0.
-  - Endpoints in `API/` nothing calls any more, and their fake server routes.
-  Deletes that treat a 404 as already gone stay: that's not about versions.
-
 ### Smaller follow-ups
 
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
@@ -316,6 +302,28 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The post-run stretch** (0.13.0, [#17](https://github.com/jzucker2/terminator-iOS/issues/17),
+  the server's 0.56.0): a run missing its stretch says "Needs a stretch" on Home and in
+  Activities, and a tap on it in Home opens the run (a stretch is another activity), unless the
+  run is missing something it can fix. Its reminder (`terminator.run.stretch`) has no buttons
+  and opens the run. Settings › Post-run stretch turns it off (then no run misses one) and sets
+  how long the stretch can wait, 1 to 12 hours, read and changed live like the notification
+  switches; the app pulls again after a change, since it changes old runs too. The server's
+  docs have no example of the reminder yet, so `ServerPayloadTests` builds one from what they
+  say it carries. `GET /changes` isn't used by the app (see "Incremental pulls").
+- [x] **The server's name tidying cases** (0.13.0, [#20](https://github.com/jzucker2/terminator-iOS/issues/20),
+  the server's 0.57.0): `ServerNameTidyingTests` reads the server's `tests/name_cases.json`,
+  copied into the package's test resources as it is, in place of the hand-copied list (50
+  cases, all passing).
+- [x] **Nothing for servers older than 0.56.0** (0.13.0): the oldest supported server is now
+  0.56.0, and what was there for older ones is gone: the 404s from `GET /client-config` (before
+  0.46.0), `GET /home` (before 0.52.0) and `GET /rotation/rules`, the notification switches
+  being optional (before 0.51.0), Try asking the server's version first (`dry_run` before
+  0.51.0), and the fake server's ways of being an older server. `POST
+  /apple-health/measurements`, which nothing called, went too (see "Add measurements by
+  hand"). Checked against the server's code first: Home's retry without `tz` stays, since a
+  current server answers 422 for a zone its time zone data doesn't know, and deletes still take
+  a 404 as already gone.
 - [x] **Bug reports sent to the server** (0.12.0,
   [#12](https://github.com/jzucker2/terminator-iOS/issues/12)): logged in, Report a bug has a
   Send button beside Share, for the server's admins to read on Admin › Bug reports (its 0.54.0,

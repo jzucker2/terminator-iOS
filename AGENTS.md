@@ -27,14 +27,16 @@ to match it and support only the current version, unless a change is meant to ke
 working (the oldest supported is below). A change to its notifications also means copying its
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
 sport labels (`app/web/icons.py`, `static/icons.svg`, `charts.sport_label`) means copying its
-tables into `ServerIconTests` and its SVGs into `ServerIcon/`. If the server's docs and code
+tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
+means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is (never
+add a case only on the app's side: send it to the server's file). If the server's docs and code
 disagree, or the app needs something the server doesn't have, say so rather than guessing: the
 fix may belong in the server.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is 0.54.0 (bug
-reports). Keep what the app calls matched to what the server has:
+The app supports the server's current version only; the oldest it supports is 0.56.0 (the
+post-run stretch, whose settings `GET /users/me` must send). Keep what the app calls matched to what the server has:
 
 - **When touching an endpoint**, check which server version added it and what it answered
   before. Don't add a check or fallback for a server older than the oldest supported; take out
@@ -144,9 +146,9 @@ team, tell the user to set it there.
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
 - `docs/`: `architecture.md` (read it before changing sync), `testing.md` (read it before
-  changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`,
-  and `samples/` (`run-shoes.apns`, `run-rename.apns`, `workout.apns`: notifications for the
-  simulator, as the server sends them).
+  changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`, and
+  `samples/` (`run-shoes.apns`, `run-rename.apns`, `workout.apns`, `run-stretch.apns`:
+  notifications for the simulator, as the server sends them).
 
 ## Conventions
 

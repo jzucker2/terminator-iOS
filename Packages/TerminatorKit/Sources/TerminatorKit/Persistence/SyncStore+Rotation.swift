@@ -7,16 +7,11 @@ import SwiftData
 extension SyncStore {
     /// Stores the server's rules, with a change still queued shown on top. Nil (a server without
     /// them) forgets them, unless a change is queued.
-    public func applyRotation(_ rules: RotationRules?) throws {
-        let row = try rotationRow()
-        if let rules {
-            if let row {
-                row.serverRules = rules
-            } else {
-                modelContext.insert(CachedRotation(server: rules))
-            }
-        } else if let row, row.syncState == .synced {
-            modelContext.delete(row)
+    public func applyRotation(_ rules: RotationRules) throws {
+        if let row = try rotationRow() {
+            row.serverRules = rules
+        } else {
+            modelContext.insert(CachedRotation(server: rules))
         }
         try showQueuedRotation()
         try modelContext.save()

@@ -146,10 +146,6 @@ public enum API {
         Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))])
     }
 
-    public static func addMeasurement(_ body: MeasurementCreate) -> Endpoint<MeasurementDTO> {
-        Endpoint(.post, "apple-health/measurements", json: body)
-    }
-
     public static func deleteMeasurement(_ id: UUID) -> Endpoint<EmptyResponse> {
         Endpoint(.delete, "apple-health/measurements/\(id.uuidString.lowercased())")
     }

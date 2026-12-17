@@ -63,8 +63,15 @@ struct HomeView: View {
         Section("Needs doing") {
             ForEach(unfinished) { activity in
                 Button {
-                    // What fixes the first thing missing: shoes are picked in Edit, the rest in Rename.
-                    if activity.missing.first == .shoes { editing = activity } else { renaming = activity }
+                    // What fixes the first thing missing: shoes are picked in Edit, a name or preset in
+                    // Rename; a stretch is another activity, so the run's page opens.
+                    switch ActivityGap.fix(for: activity.missing) {
+                    case .edit: editing = activity
+                    case .rename: renaming = activity
+                    case .open:
+                        model.selectedActivityID = activity.remoteID
+                        model.selectedTab = .activities
+                    }
                 } label: {
                     LabeledContent {
                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)

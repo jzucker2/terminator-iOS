@@ -45,7 +45,7 @@ public final class CachedActivity {
     public var isGenericName: Bool
     public var syncStateRaw: String
     /// What it's missing (``ActivityGap``), comma-separated as predicates need plain values;
-    /// nil from a server before 0.47.0.
+    /// nil when it's missing nothing.
     public var missingRaw: String?
 
     public var syncState: SyncState {

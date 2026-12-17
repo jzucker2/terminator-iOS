@@ -8,6 +8,17 @@ struct NeedsDoingTests {
     @Test func gapsReadAsWords() {
         #expect(ActivityGap.summary([.shoes, .name]) == "Needs shoes and a name")
         #expect(ActivityGap.summary([.preset]) == "Needs a preset")
+        #expect(ActivityGap.summary([.shoes, .stretch]) == "Needs shoes and a stretch")
+    }
+
+    @Test func aTapOnHomeGoesWhereTheFirstGapCanBeFixed() {
+        #expect(ActivityGap.fix(for: [.shoes, .name]) == .edit)
+        #expect(ActivityGap.fix(for: [.name, .shoes]) == .rename)
+        #expect(ActivityGap.fix(for: [.preset]) == .rename)
+        // A stretch is another activity: a gap the run itself can fix comes first, else its page.
+        #expect(ActivityGap.fix(for: [.stretch, .shoes]) == .edit)
+        #expect(ActivityGap.fix(for: [.stretch]) == .open)
+        #expect(ActivityGap.fix(for: []) == .open)
     }
 
     @Test func activitiesReadWhatTheyreMissing() throws {

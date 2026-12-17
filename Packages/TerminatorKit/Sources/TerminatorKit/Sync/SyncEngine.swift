@@ -367,7 +367,7 @@ public actor SyncEngine {
         try Task.checkCancellation()
         try await store.applyInjuries(injuries, checkIns: checkIns)
 
-        let rotation = try await pullRotation()
+        let rotation = try await api.send(API.rotationRules())
         try Task.checkCancellation()
         try await store.applyRotation(rotation)
 
@@ -376,29 +376,15 @@ public actor SyncEngine {
         try await store.applyHome(home)
     }
 
-    /// The rotation's rules, or nil from a server without them (a 404).
-    private func pullRotation() async throws -> RotationRules? {
+    /// `GET /home` in the phone's time zone, so the rotation's today is the phone's. A zone the
+    /// server doesn't know (a `422`, its time zone data older than the phone's) asks again
+    /// without one: the rotation then follows the server's days, which can be a day off near
+    /// midnight, rather than not showing at all.
+    private func pullHome() async throws -> HomeDTO {
         do {
-            return try await api.send(API.rotationRules())
-        } catch APIError.http(status: 404, _) {
-            return nil
-        }
-    }
-
-    /// `GET /home` in the phone's time zone, so the rotation's today is the phone's; or nil from
-    /// a server older than its 0.52.0, which answers 404: Home then shows nothing from it, rather
-    /// than the sync failing. A zone the server doesn't know (a `422`, its time zone data older
-    /// than the phone's) asks again without one: the rotation then follows the server's days,
-    /// which can be a day off near midnight, rather than not showing at all.
-    private func pullHome() async throws -> HomeDTO? {
-        do {
-            do {
-                return try await api.send(API.home(timeZone: TimeZone.current.identifier))
-            } catch APIError.http(status: 422, _) {
-                return try await api.send(API.home(timeZone: nil))
-            }
-        } catch APIError.http(status: 404, _) {
-            return nil
+            return try await api.send(API.home(timeZone: TimeZone.current.identifier))
+        } catch APIError.http(status: 422, _) {
+            return try await api.send(API.home(timeZone: nil))
         }
     }
 }

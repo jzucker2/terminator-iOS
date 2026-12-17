@@ -72,6 +72,27 @@ struct ServerPayloadTests {
         }
         """
 
+    /// A run's stretch reminder (the server's 0.56.0). Its docs have no example of this one, so
+    /// it's built from what `push-notifications.md` and `post-run-stretch.md` say it carries:
+    /// copy their example in its place once they have one.
+    static let runStretch = """
+        {
+          "aps": {
+            "alert": {"title": "Morning Run", "body": "Time for your post-run stretch."},
+            "category": "terminator.run.stretch",
+            "sound": "default",
+            "thread-id": "terminator.activities"
+          },
+          "terminator": {
+            "v": 2,
+            "event": "activity.stretch",
+            "activity_id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f",
+            "sport_type": "Run",
+            "missing": ["stretch"]
+          }
+        }
+        """
+
     static let activityID = UUID(uuidString: "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f")!
 
     /// The whole notification as iOS hands it over (`userInfo`), and its category.
@@ -140,6 +161,17 @@ struct ServerPayloadTests {
         let payload = try #require(PushPayload.from(userInfo: userInfo))
         #expect(payload.event == "test")
         #expect(payload.activityID == nil)
+        #expect(payload.choices.isEmpty)
+        #expect(PushAction(identifier: "com.apple.UNNotificationDefaultActionIdentifier", text: nil, payload: payload) == .open)
+    }
+
+    @Test func aRunsStretchReminderHasNoButtonsAndOpensTheRun() throws {
+        let (userInfo, category) = try notification(Self.runStretch)
+        #expect(category == PushCategory.runStretch)
+        let payload = try #require(PushPayload.from(userInfo: userInfo))
+        #expect(payload.event == "activity.stretch")
+        #expect(payload.activityID == Self.activityID)
+        #expect(payload.missing.compactMap(ActivityGap.init(rawValue:)) == [.stretch])
         #expect(payload.choices.isEmpty)
         #expect(PushAction(identifier: "com.apple.UNNotificationDefaultActionIdentifier", text: nil, payload: payload) == .open)
     }

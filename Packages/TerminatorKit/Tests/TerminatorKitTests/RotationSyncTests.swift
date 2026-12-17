@@ -47,14 +47,6 @@ extension StoreSuites {
             #expect(kept.syncState == .synced)
         }
 
-        @Test func aServerWithoutRulesLeavesNoneAndTheSyncStillSucceeds() async throws {
-            let engine = try await makeEngine()
-            await engine.sync()
-            server.withState { $0.rotationRules = nil }  // answers 404
-            #expect(await engine.sync().outcome == .succeeded)
-            #expect(try rotation().isEmpty)
-        }
-
         @Test func aChangeOfflineShowsAtOnceAndIsSentLater() async throws {
             let engine = try await makeEngine()
             await engine.sync()

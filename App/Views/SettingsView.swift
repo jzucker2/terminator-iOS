@@ -21,6 +21,7 @@ struct SettingsView: View {
             accountSection
             syncSection
             NotificationSettingsSection(message: $message)
+            StretchSettingsSection(message: $message)
             healthSection
             Section {
                 NavigationLink("Devices") { DevicesView() }

@@ -1,0 +1,114 @@
+import Foundation
+
+public struct UserDTO: Codable, Sendable, Equatable {
+    public var id: UUID
+    public var email: String
+    public var fullName: String?
+    public var units: String
+    public var weekStart: String
+    public var timeFormat: String
+    public var notifyNewActivities: Bool
+    public var notifyAlways: Bool
+    public var dailyStepGoal: Int?
+    // Each kind of notification on its own, and when one was last sent (nil: never).
+    public var notifyRunShoes: Bool
+    public var notifyRunRename: Bool
+    public var notifyWorkout: Bool
+    public var notifyYoga: Bool
+    /// The post-run stretch (the server's 0.56.0): off, no run misses one and no reminders go.
+    public var stretchReminders: Bool
+    /// How many hours after a run's end a stretch can start and still count, 1 to 12.
+    public var stretchWindowHours: Int
+    public var runShoesNotifiedAt: Date?
+    public var runRenameNotifiedAt: Date?
+    public var workoutNotifiedAt: Date?
+    public var yogaNotifiedAt: Date?
+    public var runStretchNotifiedAt: Date?
+
+    public static let stretchWindowRange = 1...12
+
+    private enum CodingKeys: String, CodingKey {
+        case id, email, units
+        case fullName = "full_name"
+        case weekStart = "week_start"
+        case timeFormat = "time_format"
+        case notifyNewActivities = "notify_new_activities"
+        case notifyAlways = "notify_always"
+        case dailyStepGoal = "daily_step_goal"
+        case notifyRunShoes = "notify_run_shoes"
+        case notifyRunRename = "notify_run_rename"
+        case notifyWorkout = "notify_workout"
+        case notifyYoga = "notify_yoga"
+        case stretchReminders = "stretch_reminders"
+        case stretchWindowHours = "stretch_window_h"
+        case runShoesNotifiedAt = "run_shoes_notified_at"
+        case runRenameNotifiedAt = "run_rename_notified_at"
+        case workoutNotifiedAt = "workout_notified_at"
+        case yogaNotifiedAt = "yoga_notified_at"
+        case runStretchNotifiedAt = "run_stretch_notified_at"
+    }
+}
+
+/// `PATCH /users/me/preferences`: only the fields set are sent.
+public struct PreferencesUpdate: Encodable, Sendable, Equatable {
+    public var units: String?
+    public var notifyNewActivities: Bool?
+    public var notifyAlways: Bool?
+    /// `0` removes the goal.
+    public var dailyStepGoal: Int?
+    public var notifyRunShoes: Bool?
+    public var notifyRunRename: Bool?
+    public var notifyWorkout: Bool?
+    public var notifyYoga: Bool?
+    public var stretchReminders: Bool?
+    public var stretchWindowHours: Int?
+
+    public init(
+        units: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
+        dailyStepGoal: Int? = nil
+    ) {
+        self.units = units
+        self.notifyNewActivities = notifyNewActivities
+        self.notifyAlways = notifyAlways
+        self.dailyStepGoal = dailyStepGoal
+    }
+
+    /// One kind of notification on or off; the rest stay as they are.
+    public static func notifications(_ kind: NotificationKind, on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        switch kind {
+        case .runShoes: update.notifyRunShoes = on
+        case .runRename: update.notifyRunRename = on
+        case .workout: update.notifyWorkout = on
+        case .yoga: update.notifyYoga = on
+        }
+        return update
+    }
+
+    /// The post-run stretch on or off (``StretchSettings``): off, no run misses one either.
+    public static func stretch(on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.stretchReminders = on
+        return update
+    }
+
+    /// How long after a run a stretch can wait, in hours (``UserDTO/stretchWindowRange``).
+    public static func stretchWindow(hours: Int) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.stretchWindowHours = hours
+        return update
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case units
+        case notifyNewActivities = "notify_new_activities"
+        case notifyAlways = "notify_always"
+        case dailyStepGoal = "daily_step_goal"
+        case notifyRunShoes = "notify_run_shoes"
+        case notifyRunRename = "notify_run_rename"
+        case notifyWorkout = "notify_workout"
+        case notifyYoga = "notify_yoga"
+        case stretchReminders = "stretch_reminders"
+        case stretchWindowHours = "stretch_window_h"
+    }
+}

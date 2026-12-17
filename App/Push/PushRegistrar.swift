@@ -68,6 +68,7 @@ enum PushRegistrar {
             UNNotificationCategory(identifier: PushCategory.yoga, actions: renaming, intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.runShoes, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.workout, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.runStretch, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.test, actions: [], intentIdentifiers: [])
         ]
         if !actionsOn {

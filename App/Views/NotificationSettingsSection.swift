@@ -14,7 +14,7 @@ struct NotificationSettingsSection: View {
     @Binding var message: String?
     /// Nil while it's being read.
     @State private var permission: PushPermission?
-    /// Each kind's switch, read from the server (nil: not yet, offline, or a server before 0.51.0).
+    /// Each kind's switch, read from the server (nil: not yet, or offline).
     @State private var kinds: [NotificationKindSetting]?
     /// Goes up with each switch changed, so a read that started before one is dropped.
     @State private var kindChanges = 0
@@ -155,8 +155,8 @@ struct NotificationSettingsSection: View {
 }
 
 /// A switch for each kind of notification (a run's shoes, its name, a workout's preset, yoga's
-/// name), each saying when one was last sent. Read from the server as they show (the server's
-/// 0.51.0): with an older one, or offline, there are none.
+/// name), each saying when one was last sent. Read from the server as they show: offline, there
+/// are none.
 private struct NotificationKindSwitches: View {
     @Environment(AppModel.self) private var model
     let enabled: Bool
@@ -190,7 +190,7 @@ private struct NotificationKindSwitches: View {
         Task {
             defer { saving = false }
             do {
-                kinds = try await model.setNotifications(kind, on: on) ?? kinds
+                kinds = try await model.setNotifications(kind, on: on)
             } catch {
                 kinds = before
                 message = error.localizedDescription

@@ -50,18 +50,16 @@ struct APIClientTests {
          "week_start": "monday", "time_format": "24h", "notify_new_activities": true, "notify_always": false,
          "daily_step_goal": null, "notify_run_shoes": false, "notify_run_rename": true, "notify_workout": true,
          "notify_yoga": true, "run_shoes_notified_at": "2026-12-14T15:42:00.123456Z", "run_rename_notified_at": null,
-         "workout_notified_at": null, "yoga_notified_at": null}
+         "workout_notified_at": null, "yoga_notified_at": null, "stretch_reminders": true, "stretch_window_h": 4,
+         "run_stretch_notified_at": "2026-12-15T08:10:00Z"}
         """
         let user = try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(json.utf8))
-        let kinds = try #require(user.notificationKinds)
+        let kinds = user.notificationKinds
         #expect(kinds.map(\.kind) == NotificationKind.allCases)
         #expect(kinds.map(\.isOn) == [false, true, true, true])
         #expect(kinds[0].lastSent == ServerDate.parse("2026-12-14T15:42:00.123456Z"))
         #expect(kinds[1].lastSent == nil)  // never sent
-
-        // A server older than 0.51.0 sends none of them: no switches, and nothing breaks.
-        let older = json.replacingOccurrences(of: #""notify_run_shoes": false"#, with: #""x": 0"#)
-        #expect(try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(older.utf8)).notificationKinds == nil)
+        #expect(user.stretch == StretchSettings(isOn: true, windowHours: 4, lastSent: ServerDate.parse("2026-12-15T08:10:00Z")))
 
         // Turning one off sends only it.
         let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.notifications(.workout, on: false))
@@ -69,8 +67,22 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let changed = try await api.send(API.updatePreferences(.notifications(.runShoes, on: false)))
-        #expect(changed.notificationKinds?.first { $0.kind == .runShoes }?.isOn == false)
-        #expect(changed.notificationKinds?.first { $0.kind == .runRename }?.isOn == true)  // the rest stay
+        #expect(changed.notificationKinds.first { $0.kind == .runShoes }?.isOn == false)
+        #expect(changed.notificationKinds.first { $0.kind == .runRename }?.isOn == true)  // the rest stay
+    }
+
+    @Test func thePostRunStretchIsTurnedOffAndItsWindowChanged() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        #expect(try await api.send(API.me()).stretch == StretchSettings(isOn: true, windowHours: 3, lastSent: nil))
+        let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.stretchWindow(hours: 5))
+        #expect(String(data: body, encoding: .utf8) == #"{"stretch_window_h":5}"#)
+        #expect(try await api.send(API.updatePreferences(.stretchWindow(hours: 5))).stretch.windowHours == 5)
+        let off = try await api.send(API.updatePreferences(.stretch(on: false))).stretch
+        #expect(off == StretchSettings(isOn: false, windowHours: 5, lastSent: nil))  // the window stays
+        await #expect(throws: APIError.http(status: 422, detail: "Input should be between 1 and 12")) {
+            try await api.send(API.updatePreferences(.stretchWindow(hours: 13)))
+        }
     }
 
     @Test func aSamplesButtonIsADryRunThatChangesNothing() async throws {
@@ -95,21 +107,6 @@ struct APIClientTests {
         let refused = await SampleTry.run(.shoes(gearID: "g67890"), activityID: activity.id, payload: payload, api: api)
         #expect(refused == "The server would refuse it: That isn't one of your shoes or bikes. Nothing changed: it was a sample.")
 
-        // A server older than 0.51.0 would ignore dry_run and make the change: it's sent nothing.
-        server.withState { $0.serverVersion = "0.49.0" }
-        let old = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
-        #expect(old == "This would rename it to “Hill repeats”. Nothing changed: it was a sample.")
-        #expect(server.withState { $0.activities.first { $0.id == activity.id } } == activity)
-        #expect(SampleTry.serverDoesDryRuns("0.51.0") && SampleTry.serverDoesDryRuns("0.100.2"))
-        #expect(!SampleTry.serverDoesDryRuns("0.50.9") && !SampleTry.serverDoesDryRuns(nil))
-
-        // The version check failing isn't the server refusing the button, which wasn't sent.
-        server.withState { $0.serverVersion = "0.51.0"; $0.versionIsDown = true }
-        let down = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
-        #expect(down?.hasPrefix("Couldn't ask the server:") == true)
-        #expect(server.withState { $0.dryRuns } == 1)  // still only the first
-        server.withState { $0.versionIsDown = false }
-
         // Offline, it says it couldn't ask.
         server.isOffline = true
         let offline = await SampleTry.run(.rename("Hill repeats"), activityID: activity.id, payload: payload, api: api)
@@ -128,7 +125,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.51.0")
+        #expect(version.version == "0.59.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -140,7 +137,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.51.0")
+        #expect(version.version == "0.59.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }
