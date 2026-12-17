@@ -9,6 +9,8 @@ struct StretchSettingsSection: View {
     @Binding var message: String?
     /// Nil while it's being read, or offline.
     @State private var settings: StretchSettings?
+    /// Whether a read has finished (or failed): until then it's loading, not offline.
+    @State private var readOnce = false
     /// Goes up with each change, so a read that started before one is dropped.
     @State private var changes = 0
     /// A change is on its way: the controls wait for it, so answers can't arrive out of order.
@@ -38,9 +40,11 @@ struct StretchSettingsSection: View {
                 }
                 .disabled(saving || !settings.isOn)
                 .accessibilityIdentifier("settings.stretch.window")
-            } else {
+            } else if readOnce {
                 Text("Needs the network.")
                     .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
             }
         } header: {
             Text("Post-run stretch")
@@ -54,7 +58,10 @@ struct StretchSettingsSection: View {
 
     private func read() async {
         let changesBefore = changes
-        guard let read = try? await model.stretchSettings(), !Task.isCancelled, changes == changesBefore else { return }
+        let read = try? await model.stretchSettings()
+        guard !Task.isCancelled else { return }
+        readOnce = true
+        guard let read, changes == changesBefore else { return }
         settings = read
     }
 
