@@ -117,6 +117,13 @@ where it fails, how, since when, and what it covered. None at the moment.
     check the alert and Start Over through the screens.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
+- [ ] **Name presets offline**: left out of "Preferences offline" (0.22.0), which queues units,
+  the week's first day, the step goal and the notification switches. Name presets are read live
+  from the server and their edits (per sport: set, remove; reset to the defaults) need the
+  network. Offline would mean caching them (a new model, so a schema version) and queueing each
+  edit in the outbox. To decide: one operation per sport (a later edit replaces it) or the
+  whole set; and how a queued edit shows on activities' "Needs a name", which the server works
+  out from the presets (the next pull after it's sent brings the right badges, as now).
 
 ### Profile, settings and accounts
 
