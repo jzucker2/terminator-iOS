@@ -10,6 +10,10 @@ struct ActivitiesView: View {
     @State private var search = ""
     @State private var renaming: CachedActivity?
     @State private var editing: CachedActivity?
+    /// The cached gear, for the context menu's gear.
+    @Query private var gear: [CachedGear]
+    /// What a quick action in the context menu has to say (a refusal, or how a send went).
+    @State private var quickMessage: String?
 
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
 
@@ -38,11 +42,11 @@ struct ActivitiesView: View {
                         Button("Edit", systemImage: "slider.horizontal.3") { editing = activity }
                     }
                     .contextMenu {
-                        Button("Rename", systemImage: "pencil") { renaming = activity }
-                        Button("Edit", systemImage: "slider.horizontal.3") { editing = activity }
-                        Link(destination: StravaLink.activity(activity.stravaID)) {
-                            Label("View on Strava", systemImage: "arrow.up.right.square")
-                        }
+                        ActivityQuickMenu(
+                            activity: activity, gear: gear,
+                            onRename: { renaming = activity }, onEdit: { editing = activity },
+                            onMessage: { quickMessage = $0 }
+                        )
                     }
                 }
             }
@@ -75,6 +79,13 @@ struct ActivitiesView: View {
         }
         .sheet(item: $editing) { activity in
             EditActivitySheet(activity: activity)
+        }
+        .alert(
+            "Activity", isPresented: Binding(get: { quickMessage != nil }, set: { if !$0 { quickMessage = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(quickMessage ?? "")
         }
     }
 }
