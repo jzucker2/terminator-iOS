@@ -22,6 +22,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.
         public var samplesSent: [String] = []
+        /// Activities whose notifications were sent again, in order; `false` answers `503`.
+        public var notifiedAgain: [UUID] = []
+        public var sendsNotifications = true
         /// Requests sent with `?dry_run=true`, answered as the real ones but changing nothing.
         public var dryRuns = 0
         /// Each install's device, by the `client_id` its login sent.
@@ -34,6 +37,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// The `tz` each `GET /home` sent (nil: none), and the zones to answer `422` for as the
         /// server does for one its time zone data lacks (besides names no zone has).
         public var homeTimeZones: [String?] = []
+        /// The server's own time zone (its `TIMEZONE`), which `GET /home` answers without `tz`.
+        public var serverTimeZone = "UTC"
         /// The workout rotation's rules (`/rotation/rules`). Each `PUT` stored is counted.
         public var rotationRules = FakeTerminatorServer.sampleRotationRules
         public var rotationPuts = 0
@@ -58,7 +63,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.59.0"
+        public var serverVersion = "0.61.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -203,6 +208,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let units = prefs["units"] as? String { state.user.units = units }
             if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
             if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
+            if let always = prefs["notify_run_always"] as? Bool { state.user.notifyRunAlways = always }
             if let on = prefs["notify_run_shoes"] as? Bool { state.user.notifyRunShoes = on }
             if let on = prefs["notify_run_rename"] as? Bool { state.user.notifyRunRename = on }
             if let on = prefs["notify_workout"] as? Bool { state.user.notifyWorkout = on }
@@ -327,6 +333,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(result))
         case ("GET", "home"):
             return try routeHome(url: url, state: &state)
+        case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":
+            return try routeNotifyAgain(parts[1], state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):

@@ -3,6 +3,7 @@
   "aps": {
     "alert": {
       "title": "Morning Run",
+      "subtitle": "Garmin Forerunner 265",
       "body": "Time for your post-run stretch."
     },
     "category": "terminator.run.stretch",
@@ -14,6 +15,6 @@
     "event": "activity.stretch",
     "activity_id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f",
     "sport_type": "Run",
-    "missing": ["stretch"]
+    "missing": ["shoes", "name", "stretch"]
   }
 }

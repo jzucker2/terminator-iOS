@@ -108,6 +108,14 @@ public enum API {
         return Endpoint(.post, "devices/current/test-push", json: ["kind": sample.rawValue])
     }
 
+    /// Sends an activity's own notifications to the user's phones again, as a new one's: any age,
+    /// everything its sport gets offered, and their buttons change it (the server's 0.53.0).
+    /// `already_queued` while one for it waits; `422` for a sport that gets none, `409` with no
+    /// phone that has a push token or a workout with no presets, `503` when the server sends none.
+    public static func notifyAgain(_ id: UUID) -> Endpoint<JobAccepted> {
+        Endpoint(.post, "activities/\(id.uuidString.lowercased())/notify")
+    }
+
     public static func activities(limit: Int, offset: Int) -> Endpoint<ActivityPage> {
         Endpoint(.get, "activities", query: [
             URLQueryItem(name: "limit", value: String(limit)),

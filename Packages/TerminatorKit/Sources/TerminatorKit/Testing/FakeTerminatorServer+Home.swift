@@ -8,7 +8,9 @@ extension FakeTerminatorServer {
         if let zone, !zone.isEmpty, TimeZone(identifier: zone) == nil || state.unknownTimeZones.contains(zone) {
             return (422, try encoder.encode(["detail": "Unknown time zone"]))
         }
-        return (200, try encoder.encode(state.home))
+        var home = state.home
+        home.timeZone = zone ?? state.serverTimeZone  // as the server: the zone asked for, or its own
+        return (200, try encoder.encode(home))
     }
 
     /// The rotation `sampleHome` shows: a day for each sample preset.

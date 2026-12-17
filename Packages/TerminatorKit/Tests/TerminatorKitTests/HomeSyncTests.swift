@@ -152,5 +152,19 @@ extension StoreSuites {
         let home = try JSONCoding.makeDecoder().decode(HomeDTO.self, from: Data(answer.utf8))
         #expect(home.strava == nil)
         #expect(home.rotation == nil)
+        #expect(home.timeZone == "UTC")
+    }
+
+    @Test func homeAskedWithoutAZoneSaysTheServers() async throws {
+        let server = FakeTerminatorServer()
+        server.withState { $0.serverTimeZone = "Europe/Berlin" }
+        let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
+        try await api.logIn(
+            server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+            device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+        )
+        // What About shows; the sync's always asks with the phone's, and gets that back.
+        #expect(try await api.send(API.home(timeZone: nil)).timeZone == "Europe/Berlin")
+        #expect(try await api.send(API.home(timeZone: "America/New_York")).timeZone == "America/New_York")
     }
 }

@@ -79,7 +79,10 @@ targets:
         CFBundleDisplayName: Terminator
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        # The robot on the grey Home's list sits on (light and dark), from the asset catalog.
+        UILaunchScreen:
+          UIImageName: LaunchImage
+          UIColorName: LaunchBackground
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:

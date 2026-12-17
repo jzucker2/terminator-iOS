@@ -21,7 +21,7 @@ struct StretchSettingsSection: View {
             if let settings {
                 Toggle(isOn: Binding(get: { settings.isOn }, set: { on in change(.stretch(on: on)) { $0.isOn = on } })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Stretch after a run")
+                        Text(StretchSettings.title)
                         Text(settings.lastSent.map { "Last reminder \($0.formatted(date: .abbreviated, time: .shortened))" }
                             ?? "No reminder yet")
                             .font(.caption)

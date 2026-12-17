@@ -3,8 +3,8 @@ import Testing
 
 @testable import TerminatorKit
 
-/// The server web app's icon tables (`app/web/icons.py`) and sport labels (`charts.sport_label`,
-/// run on every sport type the app knows), as the server has them. When the server changes
+/// The server web app's icon tables and sport labels (`app/services/labels.py` from its 0.60.0,
+/// `sport_label` run on every sport type the app knows), as the server has them. When the server changes
 /// them, copy them here, then change `ServerIcon` and `SportType` to match (and copy any new SVG
 /// from its `static/icons.svg`).
 @Suite("The server's icons and words")

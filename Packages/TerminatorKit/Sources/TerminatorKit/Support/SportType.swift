@@ -24,7 +24,7 @@ public enum SportType {
     /// The ones most activities are, shown first when picking.
     public static let common: [String] = ["Run", "TrailRun", "Walk", "Hike", "Ride", "Swim", "WeightTraining", "Workout", "Yoga"]
 
-    /// "TrailRun" as "Trail Run", as the server's web app writes it (`charts.sport_label`): a
+    /// "TrailRun" as "Trail Run", as the server's web app writes it (`labels.sport_label`): a
     /// space between a lower-case letter and a capital, and before a capital that starts a word
     /// after capitals ("EBikeRide" as "E Bike Ride").
     public static func displayName(_ sport: String?) -> String {

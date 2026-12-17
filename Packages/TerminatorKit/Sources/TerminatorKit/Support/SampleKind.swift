@@ -15,4 +15,10 @@ public enum SampleKind: String, Sendable, CaseIterable, Identifiable {
         case .yoga: ["Yoga"]
         }
     }
+
+    /// Which of the three a sport type is, or nil for one that gets no notifications (the
+    /// server's `push.sport_for`): only these can have their notifications sent again.
+    public static func forSport(_ sportType: String?) -> SampleKind? {
+        allCases.first { $0.sportTypes.contains(sportType ?? "") }
+    }
 }

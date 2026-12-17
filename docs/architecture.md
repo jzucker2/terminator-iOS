@@ -289,6 +289,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
+| `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
 
 ## Logging in
 
@@ -377,7 +378,13 @@ says what came back.
 Each kind of notification has its own switch on the server (`notify_run_shoes`,
 `notify_run_rename`, `notify_workout`, `notify_yoga`, with when one of each was last sent).
 Settings reads them from `GET /users/me` as it shows them and changes them online, like the
-other notification settings. They aren't cached, so no schema change.
+other notification settings. They aren't cached, so no schema change. "For every run"
+(`notify_run_always`, the server's 0.61.0) is read and changed with them. Since a screen keeps
+these only while it's open, their saves (and the post-run stretch's below) run one after
+another on `AppModel` (`savingSettings`), and a read waits for every save still on its way,
+those started while it waits too: Settings left mid-save and opened again reads what was saved,
+not what was there before. A save still waiting when its login ends is dropped, never sent with
+the next login's.
 
 The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, read and
 changed the same way (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its
@@ -398,7 +405,7 @@ for a workout's or yoga's.
 To try a notification in the simulator without a server:
 
 ```bash
-xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, workout.apns
+xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, run-stretch.apns, workout.apns, yoga.apns
 ```
 
 ## Feature switches

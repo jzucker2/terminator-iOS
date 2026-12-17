@@ -16,8 +16,10 @@ final class ProfileUITests: UITestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         XCTAssertTrue(save.isEnabled)  // a pain score is on to start with
         save.tap()
-        // Today's check-in, at the top of the list (the sample's is from two days ago).
-        XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 10))
+        // Today's check-in, at the top of the list (the sample's is from two days ago), with which
+        // day of the injury it is.
+        let today = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Today · day '")).firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 10))
     }
 
     func testMakingShoesTheDefault() throws {

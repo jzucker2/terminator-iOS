@@ -12,12 +12,18 @@ extension AppModel {
         return try? await api.send(API.serverVersion()).version
     }
 
+    /// The server's own time zone, for About: the one thing only `GET /home` asked without `tz`
+    /// says (the sync always sends the phone's). Nil offline, or logged out.
+    func serverTimeZone() async -> String? {
+        try? await api.send(API.home(timeZone: nil)).timeZone
+    }
+
     /// Sends the report to the server for its admins to read (`POST /bug-reports`, its 0.54.0):
     /// online and logged in only, so not through the outbox. `shared` is the text as the screen
     /// would share it, already redacted: sent as it is when it fits the server's limit, otherwise
     /// made again to fit (off the main thread: redacting the logs is slow). `clientID` is the
     /// screen's, the same on every try of the same report, so one whose answer was lost is stored
-    /// once. Every supported server has bug reports (from 0.54.0; the oldest supported is 0.56.0).
+    /// once. Every supported server has bug reports (from 0.54.0; the oldest supported is 0.61.0).
     func sendBugReport(_ report: BugReport, shared: String, includingLogs: Bool, clientID: UUID) async throws {
         let text = shared.utf8.count <= BugReportUpload.reportMaxBytes
             ? shared

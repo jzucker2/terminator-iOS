@@ -2,7 +2,7 @@ import Foundation
 
 /// The server web app's own icons (its `static/icons.svg`, copied into the app's asset catalog
 /// under `ServerIcon/`), and which one each sport type, gear kind and name preset gets: a copy
-/// of its `app/web/icons.py`, so the app and the web app look alike. `ServerIconTests` holds the
+/// of its `app/services/labels.py`, so the app and the web app look alike. `ServerIconTests` holds the
 /// server's tables; when they change, change these and copy the new SVGs.
 ///
 /// Icons are decorative: the sport type or gear kind is always written beside them, so views
