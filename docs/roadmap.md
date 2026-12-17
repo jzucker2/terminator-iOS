@@ -167,12 +167,11 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Change password**, and the rest of Settings: units, week start, step goal, name presets.
-- [ ] **Setting up the workout rotation** in the Profile tab (`GET`/`PUT /rotation/rules`): its
-  days, whether Home shows it (`show_on_home`), and pausing workouts (`paused`), which a current
-  injury's page could suggest, as the server's web app does. Offline like injuries: rules
-  cached, a change queued. Home already shows yesterday, today and tomorrow (0.10.0, from
-  `GET /home`). Since the server's 0.59.0 `GET /rotation` takes `tz` as `/home` does: send the
-  phone's zone there too (falling back without it on a `422`), so its days are the phone's.
+- [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
+  current injury's page offers to pause rotation workouts (opening the rotation's editor, or a
+  short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
+  "Dates in an injury's check-ins, and its page cleaned up". To decide: whether it suggests
+  which workouts (by the injury's body part) or lists them all.
 - [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
   activities, narrowed to a sport or a preset, as on the server's injury page. Online only
   unless the activities it needs are cached (the newest 600 may not reach back far enough).
@@ -185,8 +184,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   use, from real phones, at no cost to the app. Collect them and send them with the rest, and
   put the latest crash in bug reports (today a crash is covered only by the logs saved when the
   app last went to the background).
-- [ ] **Send bug reports to the server** (a `POST /api/v1/bug-reports` for admins to read),
-  beside sharing them, once the server has somewhere to keep them.
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
   (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
   sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
@@ -244,8 +241,32 @@ logs directly from the Collector.
   since a push's topic is the bundle id (the server's `APNS_TOPIC` names one app, so it may
   need to know which app a device registered from, or a sandbox and production split).
 
+- [ ] **Take out what's there for servers older than 0.54.0, and endpoints the app no longer
+  uses** (AGENTS.md, "Which endpoints and versions the app supports"). No older server is
+  supported or running, so these fallbacks are dead code, and tests that keep them working cost
+  time. Found so far (check each against the server's code first: some 404s mean "nothing
+  there", not "an older server"):
+  - `GET /client-config`'s 404 (before 0.46.0, `AppModel+ClientConfig.swift`) and the fake
+    server's way of answering it.
+  - `GET /home`'s 404 (before 0.52.0) and its retry without `tz` on a 422 (`SyncEngine`'s
+    `pullHome`), with the fake server's `home = nil`.
+  - `GET /rotation/rules`'s 404 (`pullRotation`), if a server without the rotation is all it
+    covers.
+  - The notification switches' nil "from a server older than 0.51.0" (`NotificationKind`,
+    `NotificationSettingsSection`, `AppModel+ServerSettings`) and Try's "sends nothing" path
+    (`SampleTry`).
+  - What `Models.swift` keeps nil "from a server before 0.47.0", when the server always sends it
+    now (a stored property: changing it needs a new schema version).
+  - architecture.md's notes on servers older than 0.51.0 and 0.52.0.
+  - Endpoints in `API/` nothing calls any more, and their fake server routes.
+  Deletes that treat a 404 as already gone stay: that's not about versions.
+
 ### Smaller follow-ups
 
+- [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
+  tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
+  only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
+  change is queued, or say it's out of date? Nothing's wrong meanwhile, only behind.
 - [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
   a store planted on disk; no phone has a store no version matches any more. The setting
@@ -295,13 +316,30 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Bug reports sent to the server** (0.12.0,
+  [#12](https://github.com/jzucker2/terminator-iOS/issues/12)): logged in, Report a bug has a
+  Send button beside Share, for the server's admins to read on Admin › Bug reports (its 0.54.0,
+  `POST /bug-reports`). Online only, not queued. The same report keeps its `client_id`, so a
+  second tap after a lost answer stores it once, and an edited one gets a new one, so the edit is
+  stored too. A report over the server's 400,000 bytes leaves out the launch before's logs, then
+  this launch's oldest lines, saying so. The server's refusals (10 a day, 20 waiting to be read)
+  show in its words. Servers older than 0.54.0 aren't supported, so Send doesn't check for them.
+  From the login screen it stays share-only.
+- [x] **Setting up the workout rotation** (0.12.0): Profile's Workout rotation row opens an
+  editor like the server's web page: a day for each name preset (and anything already in the
+  rotation), the workouts paused for now, Show on Home, and Clear rotation. Offline like gear:
+  the rules are saved on the phone (`CachedRotation`, SchemaV7), a change shows at once and is
+  sent as one `PUT /rotation/rules` (a newer one replaces it), and a refused one gives the
+  server's back with a sync issue. What the server would refuse for its shape (one day, a gap
+  in the days, more than 10 workouts a day) is refused before it's queued, saying why.
 - [x] **The rotation's time zone, settled on the server's side** (0.11.0): the server's 0.59.0
   ([terminator#76](https://github.com/jzucker2/terminator/issues/76), fixed by its pull request
   77) now documents what the app already relied on since 0.10.0: the rotation's dates are in
   the `tz` a request names, or the server's `TIMEZONE` without one, and a client naming them
   from its own calendar should always send `tz`. The app's comments and
   [Architecture](architecture.md) say the same; nothing in the app changed. `GET /rotation`
-  took `tz` too, noted in "Setting up the workout rotation".
+  took `tz` too; the app doesn't call it (Home's rotation comes from `/home`, the editor's rules
+  from `/rotation/rules`, which have no dates).
 - [x] **Home says why today has nothing** (0.11.0): in place of "Nothing from Apple Health
   today yet", the first reason that applies: Health not on the device, not connected (tap to
   connect), sync switched off, the last upload failed (tap to retry), or nothing found all week

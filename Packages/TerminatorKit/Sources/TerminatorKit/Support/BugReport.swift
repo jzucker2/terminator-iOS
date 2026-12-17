@@ -60,12 +60,21 @@ public struct BugReport: Sendable {
     /// The logs as shared, redacted. The slow part of the report (thousands of lines): a screen
     /// that shows the report as it's edited works this out once, not on every change.
     public var logsText: String {
-        var out = "\n## Logs, this launch (\(recentLogs.count) lines, oldest first)\n\n"
-        // Redacted in one go rather than line by line: the rules are made for each call.
-        out += Redaction.redact(recentLogs.map(\.formatted).joined(separator: "\n")) + "\n"
-        if let earlierLogs, !earlierLogs.isEmpty {
-            out += "\n## Logs, the launch before\n\n"
-            out += Redaction.redact(earlierLogs) + "\n"
+        let logs = redactedLogs
+        return Self.logsText(recent: logs.recent, count: recentLogs.count, earlier: logs.earlier)
+    }
+
+    /// This launch's logs and the launch before's, redacted: the slow part. Redacted in one go
+    /// rather than line by line, since the rules are made for each call.
+    var redactedLogs: (recent: String, earlier: String?) {
+        let earlier = earlierLogs.flatMap { $0.isEmpty ? nil : Redaction.redact($0) }
+        return (Redaction.redact(recentLogs.map(\.formatted).joined(separator: "\n")), earlier)
+    }
+
+    static func logsText(recent: String, count: Int, earlier: String?) -> String {
+        var out = "\n## Logs, this launch (\(count) lines, oldest first)\n\n" + recent + "\n"
+        if let earlier {
+            out += "\n## Logs, the launch before\n\n" + earlier + "\n"
         }
         return out
     }

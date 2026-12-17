@@ -24,12 +24,33 @@ says, and follow it over this repo's code, docs or memory:
 
 When the server changes (a new payload version, a split category, a new field), change the app
 to match it and support only the current version, unless a change is meant to keep old ones
-working. A change to its notifications also means copying its docs' new examples into
-`ServerPayloadTests`, as they are; a change to its web app's icons or sport labels
-(`app/web/icons.py`, `static/icons.svg`, `charts.sport_label`) means copying its tables into
-`ServerIconTests` and its SVGs into `ServerIcon/`. If the server's docs and code disagree, or the app needs
-something the server doesn't have, say so rather than guessing: the fix may belong in the
-server.
+working (the oldest supported is below). A change to its notifications also means copying its
+docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
+sport labels (`app/web/icons.py`, `static/icons.svg`, `charts.sport_label`) means copying its
+tables into `ServerIconTests` and its SVGs into `ServerIcon/`. If the server's docs and code
+disagree, or the app needs something the server doesn't have, say so rather than guessing: the
+fix may belong in the server.
+
+### Which endpoints and versions the app supports
+
+The app supports the server's current version only; the oldest it supports is 0.54.0 (bug
+reports). Keep what the app calls matched to what the server has:
+
+- **When touching an endpoint**, check which server version added it and what it answered
+  before. Don't add a check or fallback for a server older than the oldest supported; take out
+  one you find for such a server (a 404 read as "an older server", a retry without a parameter
+  an older one refused, a value kept optional only because an older one didn't send it), with
+  its fake server path and tests. A 404 that means "nothing there" (a delete of something already
+  gone) is not a version fallback: keep it.
+- **When the server drops or renames an endpoint**, or the app stops calling one, take it out of
+  `API/`, `FakeTerminatorServer` and the tests in the same change.
+- **Regularly** (with each new server release the app adapts to, and at least when the monthly
+  "Staying current" issue comes round), compare the endpoints in `API/` with the server's
+  routes (`app/api/routes/` on its latest `master`, or its `/openapi.json`): what the app calls
+  that the server no longer has, what changed shape, and what's new that a planned item could
+  use. Put what's left to do on the roadmap.
+- **When the oldest supported version goes up** (the server's change is one every client must
+  have), raise it here and take out what it makes dead, as for a new minimum iOS.
 
 ## Commands
 

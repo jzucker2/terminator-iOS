@@ -27,5 +27,5 @@ public struct NamePresets: Codable, Sendable, Equatable {
     }
 
     /// What makes two names the same preset: spacing and case don't count (the server's `key`).
-    static func key(_ name: String) -> String { ActivityName.tidy(name).lowercased() }
+    public static func key(_ name: String) -> String { ActivityName.tidy(name).lowercased() }
 }

@@ -80,7 +80,8 @@ and a migration stage rather than a wipe. A model that changed keeps its old sha
 in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
 and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start); the rest are
 shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and check-ins;
-SchemaV6, 0.10.0's `CachedHome`) freezes nothing. `SyncTests` and `ProfileSyncTests` migrate stores of each older shape on disk.
+SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes nothing. `SyncTests`, `ProfileSyncTests`,
+`HomeSyncTests` and `RotationSyncTests` migrate stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
 (`TerminatorStore.makeAppContainer`), and the file as it is, until one of the cases below
@@ -172,6 +173,19 @@ it is when its turn comes (`SyncStore.beginSending` returns it), not as it was w
 was read. A refused delete takes back
 what was dropped with it (check-ins made here go, ones deleted here come back). Injuries are health information: a refusal's `SyncIssue` and a bug report's
 outbox lines say what kind of change it was, never what it was about.
+
+The workout rotation's rules (`GET`/`PUT /rotation/rules`: its days, the workouts paused, and
+whether Home shows it) are one row, `CachedRotation`, kept as JSON (lists of lists, only shown
+and replaced whole). Each pull fetches them before `/home`; a server without them (a `404`)
+leaves no row, and Profile shows no rotation. A change is the whole rules, so a newer one
+replaces any queued before it (`setRotation`, keyed `rotation:rules`), except one being sent,
+which the newer waits beside. The row keeps the server's rules beside the shown ones, and shows
+the newest queued change, or else the server's (`SyncStore.showQueuedRotation`), so a refused
+change gives the server's back. Before a change is queued it's checked as the server checks it
+(`RotationRulesCheck`: two to 7 days, at most 10 workouts a day, each in one day); whether each
+workout is a name preset is the server's to say, since the presets aren't cached. Home's
+rotation still comes from `/home`, so it shows the old rules until the change is sent and the
+same sync pulls Home again.
 
 ### The outbox
 
@@ -272,6 +286,8 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
+| `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
+| `POST /bug-reports` (no server older than 0.54.0 is supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
 

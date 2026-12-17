@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Profile tab: gear and injuries, each opening where it's changed.
+/// The Profile tab: gear, injuries and the workout rotation, each opening where it's changed.
 final class ProfileUITests: UITestCase {
     func testCheckingInOnAnInjuryShowsTheCheckIn() throws {
         waitForHome()
@@ -41,5 +41,31 @@ final class ProfileUITests: UITestCase {
         makeDefault.tap()
         XCTAssertTrue(app.staticTexts["gear.isDefault"].waitForExistence(timeout: 10)
             || app.otherElements["gear.isDefault"].waitForExistence(timeout: 2))
+    }
+
+    func testMovingAWorkoutToAnotherDayOfTheRotation() throws {
+        waitForHome()
+        openTab("Profile")
+        // The fake server's rotation: a day each for Leg day, Upper body and Full body.
+        let row = app.buttons["profile.rotation"]
+        scrollTo(row)
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertTrue(row.label.contains("3 days"), row.label)
+        row.tap()
+        let fullBody = app.buttons["rotation.day.Full body"]
+        XCTAssertTrue(fullBody.waitForExistence(timeout: 10))
+        let save = app.buttons["rotation.save"]
+        XCTAssertFalse(save.isEnabled)  // nothing changed yet
+        fullBody.tap()
+        let dayOne = app.buttons["Day 1"]
+        XCTAssertTrue(dayOne.waitForExistence(timeout: 10))
+        dayOne.tap()
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: save)
+        waitForExpectations(timeout: 10)  // the pick took
+        save.tap()
+        // Leg day and Full body on day 1, Upper body on day 2.
+        let twoDays = NSPredicate(format: "label CONTAINS '2 days'")
+        expectation(for: twoDays, evaluatedWith: row)
+        waitForExpectations(timeout: 10)
     }
 }
