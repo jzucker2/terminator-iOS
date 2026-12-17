@@ -51,6 +51,7 @@ struct PreferencesSection: View {
                 }
                 .accessibilityIdentifier("settings.stepGoal.save")
             }
+            if profile?.syncState == .pendingUpdate { NotSentYetLabel() }
             NavigationLink("Name presets") { NamePresetsView() }
                 .accessibilityIdentifier("settings.namePresets")
         } header: {
@@ -82,5 +83,15 @@ struct PreferencesSection: View {
                 message = error.localizedDescription
             }
         }
+    }
+}
+
+/// Shown in Settings while a preference changed here waits in the outbox, as gear's settings do.
+struct NotSentYetLabel: View {
+    var body: some View {
+        Label("Settings changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("settings.notSentYet")
     }
 }

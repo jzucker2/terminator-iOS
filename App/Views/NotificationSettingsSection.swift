@@ -59,6 +59,7 @@ struct NotificationSettingsSection: View {
                 }
             }
         ))
+        .disabled(profile == nil)  // not pulled yet: there's nothing to change
         .accessibilityIdentifier("settings.notifications.newActivities")
         Toggle("For every activity", isOn: Binding(
             get: { profile?.notifyAlways ?? false },
@@ -83,6 +84,7 @@ struct NotificationSettingsSection: View {
             .disabled(profile?.notifyNewActivities != true)
             .accessibilityIdentifier("settings.notifications.\(setting.kind.rawValue)")
         }
+        if profile?.syncState == .pendingUpdate { NotSentYetLabel() }
         Button("Send a test notification") { send(nil) }
         // A real activity's notifications, every button offered, to try them without a new one.
         Menu("Send a sample") {
