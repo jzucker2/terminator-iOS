@@ -138,9 +138,8 @@ public actor SyncStore {
     /// else is touched: unlike a full pull, an answer never says what's missing.
     ///
     /// A deleted row with a change still queued keeps it, as in any pull. The change is then
-    /// sent and refused as gone (a delete of it counts as done, and the row goes); after a
-    /// refusal the engine pulls everything, which removes the row, since the deletion isn't
-    /// listed again.
+    /// sent and refused as gone (a `404`), and that removes the row (``fail(_:message:activityGone:)``;
+    /// a delete of it counts as done), since the deletion isn't listed again.
     public func applyChanges(_ changes: ChangesDTO) throws {
         let activityIDs = Set(changes.deleted.activities)
         for row in try modelContext.fetch(FetchDescriptor<CachedActivity>())
@@ -363,7 +362,9 @@ public actor SyncStore {
     }
 
     /// The server refused it for good: undo it here, drop it, and say so in a ``SyncIssue``.
-    public func fail(_ operationID: UUID, message: String) throws {
+    /// `activityGone`: the server has no such activity (a `404`): a rename or edit of it removes
+    /// the row rather than putting it back.
+    public func fail(_ operationID: UUID, message: String, activityGone: Bool = false) throws {
         let target = operationID
         guard let row = try modelContext.fetch(
             FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })
@@ -372,10 +373,10 @@ public actor SyncStore {
         modelContext.delete(row)
         switch operation {
         case let .renameActivity(activityID, name, _, _):
-            try settle(activityID)
+            try settle(activityID, gone: activityGone)
             modelContext.insert(SyncIssue(message: "Couldn't rename to “\(name)”: \(message)"))
         case let .editActivity(activityID, _):
-            try settle(activityID)
+            try settle(activityID, gone: activityGone)
             modelContext.insert(SyncIssue(message: "Couldn't change an activity: \(message)"))
         case let .deleteMeasurement(localID, _):
             if let measurement = try measurement(localID: localID) {
@@ -401,8 +402,13 @@ public actor SyncStore {
 
     /// After a refused change: the row waits only for what's still queued for it. Once nothing
     /// is, the next pull puts the server's values back.
-    private func settle(_ activityID: UUID) throws {
+    /// `gone`: the server has no such activity, so the row goes.
+    private func settle(_ activityID: UUID, gone: Bool = false) throws {
         guard let row = try activity(activityID) else { return }
+        if gone {
+            modelContext.delete(row)
+            return
+        }
         let queued = try queuedActivityChanges()[activityID] ?? []
         row.syncState = queued.isEmpty ? .synced : .pendingUpdate
     }

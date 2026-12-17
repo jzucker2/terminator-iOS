@@ -155,8 +155,8 @@ extension StoreSuites {
             await engine.sync()
             // A pull never loses a change still queued.
             #expect(try fetch(CachedActivity.self).first { $0.remoteID == id }?.displayName == "Hill repeats")
-            // The rename is sent and refused as gone, says so, and the full pull after a refusal
-            // removes the row, though the deletion isn't listed again.
+            // The rename is sent and refused as gone (a 404), says so, and that removes the row,
+            // though the deletion isn't listed again.
             server.withState { $0.failingRoutes = [:] }
             await engine.sync()
             #expect(try fetch(PendingOperation.self).isEmpty)
@@ -219,6 +219,41 @@ extension StoreSuites {
             await engine.sync()
             // The failed sync's cursor (cursor-2) was never kept: asked from cursor-1 both times.
             #expect(server.withState { $0.changesAsked } == [nil, "cursor-1", "cursor-1"])
+        }
+
+        @Test func anOldActivityDeletedElsewhereGoesAfterARestart() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            let id = try #require(server.withState { $0.activities.last?.id })
+            server.withState { $0.failingRoutes["POST activities"] = 503 }
+            // Queued through the store, so no send starts in the background: a second engine
+            // below stands for the app after a restart, and two must not send at once.
+            try await engine.store.renameActivity(id, to: "Hill repeats", onStrava: true)
+            server.withState { _ = $0.activities.removeLast() }
+            await engine.sync()
+            // The app quits, and the activity is older than any full pull would cover: the
+            // rename's 404 alone removes it.
+            server.withState { $0.failingRoutes = [:] }
+            let again = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: cursors)
+            await again.sync(pull: false)
+            #expect(try !fetch(CachedActivity.self).contains { $0.remoteID == id })
+            #expect(try fetch(SyncIssue.self).count == 1)
+        }
+
+        @Test func aRefusalIsRememberedAfterARestart() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            let id = try #require(server.withState { $0.activities.first?.id })
+            server.withState { $0.failingRoutes["POST activities"] = 422 }
+            try await engine.store.renameActivity(id, to: "Nope", onStrava: true)
+            await engine.sync(pull: false)
+            server.withState { $0.failingRoutes = [:] }
+            // A new engine (the app restarted) with the same kept cursors: the refusal forgot the
+            // cursor, so its first pull is everything and puts the name back.
+            let again = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: cursors)
+            let sent = await requests { await again.sync() }
+            #expect(sent.contains("GET activities"))
+            #expect(try fetch(CachedActivity.self).first { $0.remoteID == id }?.displayName == "Morning Run")
         }
 
         @Test func aRefusalIsRememberedWhenTheSameSendThenFails() async throws {

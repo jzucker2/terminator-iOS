@@ -59,9 +59,6 @@ public actor SyncEngine {
     /// The sync that callers arriving while one runs share (see ``sync(_:)``).
     private var followUp: Task<SyncReport, Never>?
     private var followUpPull = Pull.none
-    /// The server refused a change since the last pull: the next pulls everything (see
-    /// ``syncOnce(pull:)``).
-    private var pullEverythingNext = false
 
     /// `cursors`: where the `/changes` cursor is kept (the app's UserDefaults; in memory for tests).
     public init(api: APIClient, store: SyncStore, limits: Limits = Limits(), cursors: ChangesCursors = .inMemory()) {
@@ -209,13 +206,8 @@ public actor SyncEngine {
                 // overwrites a change still queued, and the app should show fresh data.
                 outcome = .failed(stuck.localizedDescription)
             }
-            // A refused change is undone here only as far as the cache knows; the server's values
-            // come back with a pull of it, and nothing changed there for `/changes` to send.
-            // Refusals are rare: the next pull, now or later, pulls everything.
-            // (`sendQueued` sets it at each refusal, so a push that throws later keeps it.)
             if pull != .none {
-                try await pullAll(everything: pull == .everything || pullEverythingNext)
-                pullEverythingNext = false
+                try await pullAll(everything: pull == .everything)
             }
         } catch is CancellationError {
             outcome = .cancelled
@@ -263,7 +255,11 @@ public actor SyncEngine {
 
     /// Each operation is marked as being sent (``SyncStore/beginSending(_:)``) until the next one
     /// is, or the push ends.
-    /// A change refused for good, or given up on, sets ``pullEverythingNext`` at once.
+    ///
+    /// A change refused for good, or given up on, is undone here only as far as the cache knows:
+    /// the server's values come back with a pull of it, and nothing changed there for `/changes`
+    /// to send. So each refusal forgets the cursor at once, and the next pull, in this sync or
+    /// after a restart, is a `reset`, which pulls everything. Refusals are rare.
     private func sendQueued() async throws -> PushResult {
         var sent = 0
         for queued in try await store.pendingOperations() {
@@ -280,7 +276,7 @@ public actor SyncEngine {
                     try await store.fail(
                         queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))"
                     )
-                    pullEverythingNext = true
+                    cursors.forgetAll()
                     continue
                 }
                 try await store.recordAttempt(queued.id, error: error.localizedDescription)
@@ -288,11 +284,19 @@ public actor SyncEngine {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                try await store.fail(queued.id, message: error.localizedDescription)
-                pullEverythingNext = true
+                // A rename or edit of an activity the server no longer has (deleted on Strava or
+                // the web): the row goes now. A pull keeps it while the change is queued, and
+                // `/changes` lists a deletion only once, so nothing else would remove it.
+                try await store.fail(queued.id, message: error.localizedDescription, activityGone: Self.isNotFound(error))
+                cursors.forgetAll()
             }
         }
         return PushResult(sent: sent, error: nil)
+    }
+
+    private static func isNotFound(_ error: any Error) -> Bool {
+        if case APIError.http(status: 404, _) = error { return true }
+        return false
     }
 
     private func send(_ operation: OutboxOperation) async throws -> OperationOutcome {

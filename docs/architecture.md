@@ -246,8 +246,8 @@ the queue but before its turn is skipped.
   is sent. If its add is being sent right then, the delete is queued after it instead.
 - **Deleted on the server** (or in another app): a pull of what changed lists it in `deleted`,
   and the row goes unless a change is still queued for it. Such a change is sent and refused as
-  gone, and says so (a delete of it counts as done, and the row goes); the full pull after a
-  refusal removes the row, since the deletion isn't listed again. A pull of everything is the server's
+  gone (a `404`), says so, and that removes the row (a delete of it counts as done), since the
+  deletion isn't listed again; the change is in the outbox, so this holds across a restart. A pull of everything is the server's
   newest N rows: any cached row in the range it covers that the server didn't send, and that
   has no change queued, is deleted, and when it was the whole list, every such row is.
 - **Deleted in Apple Health:** the anchored query reports it and the upload sends its id in
@@ -281,7 +281,8 @@ costs one full pull.
 - when the cache is new (no profile for the user: started over, or Reset local data) while a
   cursor is still kept, since changes alone would leave it empty;
 - after the server refuses a change (see below): nothing changed on the server, so `/changes`
-  wouldn't bring back its values. The engine remembers the refusal until its next pull;
+  wouldn't bring back its values. A refusal forgets the kept cursor at once, so the next pull,
+  in the same sync or after a restart, is a `reset`;
 - on pull to refresh, as the way to put right anything the cache has wrong.
 
 A full pull fetches the newest activities (pages of 200, up to 600), measurements (500), daily
