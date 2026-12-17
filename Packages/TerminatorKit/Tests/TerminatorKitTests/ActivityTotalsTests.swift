@@ -118,6 +118,23 @@ struct ActivityTotalsTests {
         #expect(flats.buckets.isEmpty)  // empty periods are left out
     }
 
+    @Test func aChartsWeeksAreTheAnswersNotTheLocales() throws {
+        var mondayLocale = calendar
+        mondayLocale.firstWeekday = 2
+        let sunday = ActivityTotalsDTO(period: .week, weekStart: "sunday", buckets: [], total: .init())
+        let weeks = sunday.calendar(mondayLocale)
+        #expect(weeks.firstWeekday == 1)
+        #expect(weeks.timeZone == calendar.timeZone)
+        // A Sunday bucket is its own week's start, not the end of the locale's Monday week.
+        let start = try day("2026-12-13")
+        #expect(weeks.dateInterval(of: .weekOfYear, for: start)?.start == start)
+        #expect(mondayLocale.dateInterval(of: .weekOfYear, for: start)?.start != start)
+        var sundayLocale = calendar
+        sundayLocale.firstWeekday = 1
+        let monday = ActivityTotalsDTO(period: .week, weekStart: "monday", buckets: [], total: .init())
+        #expect(monday.calendar(sundayLocale).firstWeekday == 2)
+    }
+
     @Test func weeksStartOnTheUsersPreference() async throws {
         try await logIn()
         server.withState { $0.user.weekStart = "sunday" }

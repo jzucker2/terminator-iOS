@@ -116,6 +116,16 @@ public struct ActivityTotalsDTO: Codable, Sendable, Equatable {
         case garminDevices = "garmin_devices"
     }
 
+    /// The calendar its periods follow: `calendar` (the server's time zone, as far as the app
+    /// knows: the phone's) with weeks starting on the answer's `week_start`, which may differ
+    /// from the phone's locale. A chart binning by week must use it, or a bucket can fall in
+    /// the neighbouring week.
+    public func calendar(_ calendar: Calendar = .current) -> Calendar {
+        var calendar = calendar
+        calendar.firstWeekday = weekStart == "sunday" ? 1 : 2
+        return calendar
+    }
+
     /// One sum per period, its sports added together, oldest first: what a by-sport answer adds
     /// up to per week, month or year.
     public var periods: [(start: DayKey, sums: Sums)] {

@@ -95,21 +95,24 @@ struct ActivityTotalsView: View {
     }
 
     private func chart(_ totals: ActivityTotalsDTO) -> some View {
-        Chart(totals.buckets, id: \.self) { bucket in
-            let start = bucket.start.date() ?? .distantPast
+        // The server's weeks, not the locale's: each bar in the week its rows below say.
+        let calendar = totals.calendar()
+        return Chart(totals.buckets, id: \.self) { bucket in
+            let start = bucket.start.date(calendar: calendar) ?? .distantPast
             if totals.buckets.contains(where: { $0.sportType != nil }) {
                 BarMark(
-                    x: .value("Period", start, unit: Self.unit(totals.period)),
+                    x: .value("Period", start, unit: Self.unit(totals.period), calendar: calendar),
                     y: .value(measure.rawValue, amount(bucket.sums))
                 )
                 .foregroundStyle(by: .value("Sport", ActivityFilterMenu.sportName(bucket.sportType ?? ActivityFilter.noSport)))
             } else {
                 BarMark(
-                    x: .value("Period", start, unit: Self.unit(totals.period)),
+                    x: .value("Period", start, unit: Self.unit(totals.period), calendar: calendar),
                     y: .value(measure.rawValue, amount(bucket.sums))
                 )
             }
         }
+        .environment(\.calendar, calendar)
         .chartYAxisLabel(axisLabel)
     }
 

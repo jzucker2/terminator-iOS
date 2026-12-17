@@ -30,8 +30,7 @@ extension FakeTerminatorServer {
     static func totals(
         of activities: [ActivityDTO], period: ActivityTotalsDTO.Period, bySport: Bool, weekStart: String
     ) -> ActivityTotalsDTO {
-        var calendar = Calendar.current
-        calendar.firstWeekday = weekStart == "sunday" ? 1 : 2
+        let calendar = ActivityTotalsDTO(period: period, weekStart: weekStart, buckets: [], total: .init()).calendar()
         let component: Calendar.Component = switch period {
         case .week: .weekOfYear
         case .month: .month
