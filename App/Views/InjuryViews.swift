@@ -1,3 +1,4 @@
+import Charts
 import SwiftData
 import SwiftUI
 import TerminatorKit
@@ -15,6 +16,11 @@ enum InjuryWords {
         guard let day = checkIn.day else { return checkIn.checkedOn }
         let into = injuryStart.flatMap { InjuryDates.dayOfInjury(day, startedOn: $0) }
         return [InjuryDates.day(day), into.map { "day \($0)" }].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// The check-ins as the pain chart reads them (``PainTrend``).
+    static func painPoints(_ checkIns: [CachedCheckIn]) -> [PainTrend.Point] {
+        PainTrend.points(checkIns.map { PainTrend.CheckIn(day: $0.day, pain: $0.pain, createdAt: $0.createdAt) })
     }
 
     /// "Pain 3/10 · Better · Today".
@@ -40,6 +46,8 @@ struct InjuryRow: View {
             HStack(spacing: 6) {
                 Text(injury.name)
                 NotSentIcon(state: injury.rowState(checkIns: checkIns))
+                Spacer(minLength: 4)
+                InjuryBadge(isCurrent: injury.isCurrent)
             }
             Text([injury.place, InjuryWords.dates(injury)].compactMap(\.self).joined(separator: " · "))
                 .font(.caption)
@@ -54,7 +62,23 @@ struct InjuryRow: View {
     }
 }
 
-/// An injury: its details, a check-in button, and its check-ins, newest first.
+/// "Current" or "Over", as a small capsule: the same on an injury's page and in every list of them.
+struct InjuryBadge: View {
+    let isCurrent: Bool
+
+    var body: some View {
+        Text(isCurrent ? "Current" : "Over")
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .foregroundStyle(isCurrent ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            .background(isCurrent ? AnyShapeStyle(.orange.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .capsule)
+            .accessibilityIdentifier("injury.status")
+    }
+}
+
+/// An injury: a header card (name, place, dates, whether it's current, the latest pain), the
+/// check-in buttons, its pain over time, and its check-ins, newest first.
 struct InjuryDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -83,29 +107,9 @@ struct InjuryDetailView: View {
 
     private var details: some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(injury.name).font(.title2.bold())
-                    if let place = injury.place { Text(place).foregroundStyle(.secondary) }
-                    Text(injury.isCurrent ? InjuryWords.dates(injury) : "Over: " + InjuryWords.dates(injury))
-                        .foregroundStyle(.secondary)
-                }
-                if let note = injury.note { Text(note) }
-                if injury.syncState != .synced {
-                    Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Section {
-                Button("Check in", systemImage: "plus.circle.fill") { checkingIn = true }
-                    .accessibilityIdentifier("injury.checkIn")
-                if injury.isCurrent {
-                    Button("It's over today", systemImage: "checkmark.circle") { endToday() }
-                        .accessibilityIdentifier("injury.overToday")
-                }
-                if let message { Text(message).foregroundStyle(.red) }
-            }
+            Section { header }
+            actions
+            painChart
             Section("Check-ins") {
                 ForEach(checkIns) { checkIn in
                     CheckInRow(checkIn: checkIn, injuryStart: injury.startDay)
@@ -115,7 +119,7 @@ struct InjuryDetailView: View {
                     Task { for id in ids { try? await model.deleteCheckIn(id) } }
                 }
                 if checkIns.isEmpty {
-                    Text("No check-ins yet.").foregroundStyle(.secondary)
+                    Text("No check-ins yet. Check in to keep track of how it's going.").foregroundStyle(.secondary)
                 }
             }
         }
@@ -134,6 +138,83 @@ struct InjuryDetailView: View {
             Button("Delete", role: .destructive) { delete() }
         } message: {
             Text("Its check-ins go with it.")
+        }
+    }
+
+    /// Name, place, dates and status, the latest pain, and the note.
+    @ViewBuilder private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(injury.name).font(.title2.bold())
+                Spacer(minLength: 8)
+                InjuryBadge(isCurrent: injury.isCurrent)
+            }
+            if let place = injury.place { Text(place).foregroundStyle(.secondary) }
+            Text(InjuryWords.dates(injury)).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        if let latest = checkIns.first(where: { $0.pain != nil }), let pain = latest.pain {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(pain)").font(.largeTitle.bold()).monospacedDigit()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("out of 10 pain").font(.subheadline)
+                    Text([latest.feeling?.rawValue.capitalized, latest.day.map { InjuryDates.day($0) }].compactMap(\.self)
+                        .joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("injury.latestPain")
+        }
+        if let note = injury.note { Text(note) }
+        if injury.syncState != .synced {
+            Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Check in, and while it's current, end it today: buttons under the header, not rows.
+    private var actions: some View {
+        Section {
+            HStack(spacing: 12) {
+                Button { checkingIn = true } label: {
+                    Text("Check in").lineLimit(1).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("injury.checkIn")
+                if injury.isCurrent {
+                    Button { endToday() } label: {
+                        Text("It's over today").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("injury.overToday")
+                }
+            }
+            .controlSize(.large)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            if let message { Text(message).foregroundStyle(.red) }
+        }
+    }
+
+    /// Pain by day, once two days have one (``PainTrend``).
+    @ViewBuilder private var painChart: some View {
+        let points = InjuryWords.painPoints(checkIns)
+        if PainTrend.showsChart(points) {
+            Section("Pain") {
+                Chart(points) { point in
+                    let day = point.day.date() ?? .now
+                    LineMark(x: .value("Day", day, unit: .day), y: .value("Pain", point.pain))
+                    PointMark(x: .value("Day", day, unit: .day), y: .value("Pain", point.pain))
+                }
+                .chartYScale(domain: 0...10)
+                .chartYAxis { AxisMarks(values: [0, 5, 10]) }
+                .frame(height: 140)
+                .accessibilityLabel("Pain over time")
+                .accessibilityIdentifier("injury.painChart")
+            }
         }
     }
 
@@ -183,6 +264,14 @@ struct PastInjuriesView: View {
                 InjuryDetailView(injury: injury)
             } label: {
                 InjuryRow(injury: injury, checkIns: checkIns.filter { $0.injuryLocalID == injury.localID })
+            }
+        }
+        .overlay {
+            if past.isEmpty {
+                ContentUnavailableView(
+                    "No past injuries", systemImage: "bandage",
+                    description: Text("An injury you mark as over moves here.")
+                )
             }
         }
         .navigationTitle("Past injuries")

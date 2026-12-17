@@ -16,14 +16,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   header, the stat grid, the gear row, and how they read there. (0.10.0 fixed its two known
   causes, the icon that grew to fill the page and the sport's icon shown over a preset's; it
   now looks right on an iPhone 18 Pro.)
-- [ ] **An injury's page cleaned up** (`InjuryDetailView`, `InjuryViews.swift`; its dates were
-  done in 0.14.0). Start with screenshots, on a phone and an iPad. Today: a header of stacked
-  text with an "Over:" prefix, "Check in" and "It's over today" as plain rows, then the list.
-  To decide: the header's layout (name, place, how long, current or over), where the actions
-  go (toolbar, or a prominent button), how pain over time shows (a small chart from the
-  check-ins, like "Charts" under Apple Health), the empty state, and the same look in the
-  Profile tab's injury rows and Past injuries. All from the cache, so nothing the server
-  needs; an injury's course beside its activities is "An injury's course", under Profile.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
@@ -264,6 +256,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **An injury's page cleaned up** (0.17.0): a header card with the name, place and dates, a
+  "Current" or "Over" badge in place of the "Over:" prefix, and the latest pain as a big number
+  with its feeling and day; "Check in" and "It's over today" as buttons under it; a small chart
+  of pain by day (Swift Charts, the day's latest check-in with a pain, `PainTrend`), shown once
+  two days have one. Profile's injury rows and Past injuries carry the same badge, and Past
+  injuries has an empty state. All from the cache.
 - [x] **Pulling only what changed** (0.16.0, [#14](https://github.com/jzucker2/terminator-iOS/issues/14),
   the server's `GET /changes?since=`, its 0.55.0): a sync pulls the profile, the rotation, Home
   and what changed since the last pull (activities, measurements and days changed or deleted,
