@@ -249,6 +249,11 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Copy the server's example stretch reminder** (0.13.0): the server's docs have no example
+  payload for `terminator.run.stretch` yet, so `ServerPayloadTests.runStretch` and
+  `docs/samples/run-stretch.apns` are built from the fields they describe. Asked for in
+  [terminator#78](https://github.com/jzucker2/terminator/issues/78); once it's in the server's
+  `docs/push-notifications.md`, copy it into both as it is, and close this.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a

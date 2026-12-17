@@ -74,7 +74,7 @@ struct ServerPayloadTests {
 
     /// A run's stretch reminder (the server's 0.56.0). Its docs have no example of this one, so
     /// it's built from what `push-notifications.md` and `post-run-stretch.md` say it carries:
-    /// copy their example in its place once they have one.
+    /// copy their example in its place once they have one (terminator#78, on the roadmap).
     static let runStretch = """
         {
           "aps": {
