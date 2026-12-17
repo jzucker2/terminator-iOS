@@ -6,14 +6,37 @@ import TerminatorKit
 /// and name presets from the toolbar. Read from the server as it shows: online only.
 struct InjuryCourseView: View {
     @Environment(AppModel.self) private var model
+    /// Observed: a sync that gives it its server id starts a read. One that removes it while
+    /// this shows leaves it deleted, so it's checked before reading it (as the injury's page does).
     let injury: CachedInjury
     @State private var days: [CourseDayDTO]?
     @State private var error: String?
     @State private var filter = CourseFilter()
     /// Every sport the course has shown, so a sport filtered out can be picked again.
     @State private var sportsSeen: Set<String> = []
+    /// Counts the reads started (by the filter, the injury reaching the server, or a pull to
+    /// refresh): only the latest one's answer is shown, whichever comes back last.
+    @State private var reads = 0
+
+    /// What a read depends on: a new one starts when either changes.
+    private struct Request: Equatable {
+        var remoteID: UUID?
+        var filter: CourseFilter
+    }
+
+    private func request(_ injury: CachedInjury) -> Request {
+        Request(remoteID: injury.remoteID, filter: filter)
+    }
 
     var body: some View {
+        if injury.isDeleted || injury.modelContext == nil {
+            ContentUnavailableView("This injury is gone", systemImage: "bandage")
+        } else {
+            course(injury)
+        }
+    }
+
+    private func course(_ injury: CachedInjury) -> some View {
         List {
             if let days {
                 if days.isEmpty {
@@ -25,7 +48,7 @@ struct InjuryCourseView: View {
                     )
                 }
                 ForEach(days) { day in
-                    Section { dayContent(day) } header: { Text(heading(day.date)) }
+                    Section { dayContent(day) } header: { Text(heading(day.date, start: injury.startDay)) }
                 }
             } else if let error {
                 ContentUnavailableView("Can't show its course", systemImage: "wifi.slash", description: Text(error))
@@ -37,8 +60,8 @@ struct InjuryCourseView: View {
         .navigationTitle("Course")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { filterMenu }
-        .refreshable { await load() }
-        .task(id: filter) { await load() }
+        .refreshable { await load(request(injury)) }
+        .task(id: request(injury)) { await load(request(injury)) }
     }
 
     @ViewBuilder private func dayContent(_ day: CourseDayDTO) -> some View {
@@ -104,11 +127,12 @@ struct InjuryCourseView: View {
         )
     }
 
-    private func load() async {
-        let asked = filter
+    private func load(_ request: Request) async {
+        reads += 1
+        let read = reads
         do {
-            let answer = try await model.injuryCourse(injury.remoteID, filter: asked)
-            guard asked == filter else { return }  // a newer filter's read is on its way
+            let answer = try await model.injuryCourse(request.remoteID, filter: request.filter)
+            guard read == reads else { return }  // a newer read is on its way
             days = answer
             error = nil
             // "unknown" is the server's word for no sport: an activity without one is sent as it.
@@ -116,15 +140,15 @@ struct InjuryCourseView: View {
         } catch is CancellationError {
             return
         } catch {
-            guard asked == filter else { return }
+            guard read == reads else { return }
             self.error = error.localizedDescription
             days = nil
         }
     }
 
     /// "Today · day 6": the day, and which day of the injury it was.
-    private func heading(_ day: DayKey) -> String {
-        let into = injury.startDay.flatMap { InjuryDates.dayOfInjury(day, startedOn: $0) }
+    private func heading(_ day: DayKey, start: DayKey?) -> String {
+        let into = start.flatMap { InjuryDates.dayOfInjury(day, startedOn: $0) }
         return [InjuryDates.day(day), into.map { "day \($0)" }].compactMap(\.self).joined(separator: " · ")
     }
 
