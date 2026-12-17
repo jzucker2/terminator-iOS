@@ -229,7 +229,7 @@ struct GearListView: View {
             }
         }
         .navigationTitle("Gear")
-        .refreshable { await model.refresh() }
+        .refreshable { await model.refresh(everything: true) }
         .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
     }
 

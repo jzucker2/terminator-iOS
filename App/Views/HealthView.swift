@@ -79,7 +79,7 @@ struct HealthView: View {
                 if model.health?.isConnected == true {
                     await model.uploadHealth()
                 } else {
-                    await model.refresh()
+                    await model.refresh(everything: true)
                 }
             }
             .navigationTitle("Health")

@@ -52,7 +52,7 @@ struct HomeView: View {
             }
             .navigationTitle("Home")
             .accessibilityIdentifier("home.list")
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(everything: true) }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
             .sheet(item: $renaming) { RenameActivitySheet(activity: $0) }
             .sheet(item: $editing) { EditActivitySheet(activity: $0) }

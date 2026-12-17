@@ -40,6 +40,18 @@ public actor SyncStore {
     /// row was deleted there. Otherwise only rows as new as the oldest one sent are checked.
     /// Rows with a change still queued keep it.
     public func applyActivities(_ dtos: [ActivityDTO], complete: Bool) throws {
+        let byID = try upsertActivities(dtos)
+        let oldest = dtos.compactMap(\.startDate).min()
+        for row in byID.values where row.syncState == .synced {
+            if complete || Self.isWithinWindow(row.startDate, oldest: oldest) {
+                modelContext.delete(row)
+            }
+        }
+        try modelContext.save()
+    }
+
+    /// Stores these as the server has them, and returns the cached rows that weren't among them.
+    private func upsertActivities(_ dtos: [ActivityDTO]) throws -> [UUID: CachedActivity] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedActivity>())
         var byID = Dictionary(existing.map { ($0.remoteID, $0) }, uniquingKeysWith: { first, _ in first })
         let queued = try queuedActivityChanges()
@@ -56,16 +68,21 @@ public actor SyncStore {
                 modelContext.insert(row)
             }
         }
-        let oldest = dtos.compactMap(\.startDate).min()
-        for row in byID.values where row.syncState == .synced {
-            if complete || Self.isWithinWindow(row.startDate, oldest: oldest) {
+        return byID
+    }
+
+    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool) throws {
+        let byRemoteID = try upsertMeasurements(dtos)
+        let oldest = dtos.map(\.measuredAt).min()
+        for row in byRemoteID.values where row.syncState == .synced {
+            if complete || Self.isWithinWindow(row.measuredAt, oldest: oldest) {
                 modelContext.delete(row)
             }
         }
         try modelContext.save()
     }
 
-    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool) throws {
+    private func upsertMeasurements(_ dtos: [MeasurementDTO]) throws -> [UUID: CachedMeasurement] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedMeasurement>())
         var byRemoteID: [UUID: CachedMeasurement] = [:]
         for row in existing {
@@ -80,16 +97,21 @@ public actor SyncStore {
                 modelContext.insert(CachedMeasurement(dto: dto))
             }
         }
-        let oldest = dtos.map(\.measuredAt).min()
-        for row in byRemoteID.values where row.syncState == .synced {
-            if complete || Self.isWithinWindow(row.measuredAt, oldest: oldest) {
+        return byRemoteID
+    }
+
+    public func applyDays(_ dtos: [DayDTO], complete: Bool) throws {
+        let byKey = try upsertDays(dtos)
+        let oldest = dtos.map(\.day).min()
+        for row in byKey.values where row.syncState == .synced {
+            if complete || (oldest.map { row.dayKey >= $0.rawValue } ?? false) {
                 modelContext.delete(row)
             }
         }
         try modelContext.save()
     }
 
-    public func applyDays(_ dtos: [DayDTO], complete: Bool) throws {
+    private func upsertDays(_ dtos: [DayDTO]) throws -> [String: CachedDay] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedDay>())
         var byKey = Dictionary(existing.map { ($0.dayKey, $0) }, uniquingKeysWith: { first, _ in first })
         for dto in dtos {
@@ -101,12 +123,41 @@ public actor SyncStore {
                 modelContext.insert(CachedDay(dto: dto, calendar: calendar))
             }
         }
-        let oldest = dtos.map(\.day).min()
-        for row in byKey.values where row.syncState == .synced {
-            if complete || (oldest.map { row.dayKey >= $0.rawValue } ?? false) {
+        return byKey
+    }
+
+    /// Whether this user's profile is cached: if not, the cache is new (logged in again, or
+    /// started over) and a `/changes` cursor kept from before would leave it empty.
+    public func hasProfile(_ userID: UUID) throws -> Bool {
+        let target = userID
+        return try modelContext.fetchCount(FetchDescriptor<CachedProfile>(predicate: #Predicate { $0.userID == target })) > 0
+    }
+
+    /// Stores a `/changes` answer's activities, measurements and days, in one save: what was
+    /// deleted first (a day deleted and sent again since is in both), then what changed. Nothing
+    /// else is touched: unlike a full pull, an answer never says what's missing.
+    ///
+    /// A deleted row goes whatever its state: a change still queued for it stays queued, and the
+    /// server refuses it as gone (a delete of it counts as done). Otherwise the row would stay,
+    /// since the deletion isn't sent again.
+    public func applyChanges(_ changes: ChangesDTO) throws {
+        let activityIDs = Set(changes.deleted.activities)
+        for row in try modelContext.fetch(FetchDescriptor<CachedActivity>()) where activityIDs.contains(row.remoteID) {
+            modelContext.delete(row)
+        }
+        let measurementIDs = Set(changes.deleted.measurements)
+        for row in try modelContext.fetch(FetchDescriptor<CachedMeasurement>()) {
+            if let remoteID = row.remoteID, measurementIDs.contains(remoteID) {
                 modelContext.delete(row)
             }
         }
+        let dayKeys = Set(changes.deleted.days.map(\.rawValue))
+        for row in try modelContext.fetch(FetchDescriptor<CachedDay>()) where dayKeys.contains(row.dayKey) {
+            modelContext.delete(row)
+        }
+        _ = try upsertActivities(changes.activities)
+        _ = try upsertMeasurements(changes.measurements)
+        _ = try upsertDays(changes.days)
         try modelContext.save()
     }
 

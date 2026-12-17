@@ -340,6 +340,26 @@ struct AppModelTests {
         }
     }
 
+    @Test func syncsPullWhatChangedPullToRefreshEverythingAndLogOutForgetsTheCursor() async throws {
+        var configuration = AppConfiguration.fake(server: server)
+        let cursors = ChangesCursors.inMemory()
+        configuration.changesCursors = cursors
+        let model = AppModel(configuration: configuration)
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.refresh()
+        await model.refresh(everything: true)
+        let asked = server.withState { $0.changesAsked }
+        #expect(asked.count == 3)
+        #expect(asked.first == .some(nil))  // the first sync after logging in: everything
+        #expect(asked[1] != nil)  // then only what changed
+        #expect(asked[2] == nil)  // and pull to refresh: everything
+        let server = try #require(URL(string: "http://localhost:8847"))
+        #expect(cursors.cursor(server: server, user: FakeTerminatorServer.sampleUserID) != nil)
+        await model.logOut()
+        #expect(cursors.cursor(server: server, user: FakeTerminatorServer.sampleUserID) == nil)
+    }
+
     @Test func settingsOpensOnTheProfileTabAndClosesAtLogOut() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

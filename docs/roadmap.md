@@ -128,12 +128,6 @@ where it fails, how, since when, and what it covered. None at the moment.
     check the alert and Start Over through the screens.
 - [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
   rather than needing the network.
-- [ ] **Incremental pulls** with the server's `GET /changes?since=` (its 0.55.0, its
-  `docs/changes.md`): activities, measurements and days changed or deleted since the last pull,
-  gear and injuries whole if they changed, and a `cursor` for next time, rather than pulling the
-  newest N each time. Needs: where to keep the cursor (a stored property, so a schema version),
-  `refetch_activities` (set by a change to the post-run stretch's switch or window) answered with
-  a full pull, and a run sent again when a workout near it changed (its stretch).
 - [ ] **Retry with backoff** for changes the server keeps failing (5xx). Today one is given
   up on after five tries; waiting longer between them would spare a struggling server.
 
@@ -249,10 +243,6 @@ logs directly from the Collector.
   words arrive without a release. Its notification kinds' labels now agree with Settings' (the
   server took the app's two, [terminator#80](https://github.com/jzucker2/terminator/issues/80),
   in its 0.61.0), and `ServerWordingTests` checks them against its "Wording" table.
-- [ ] **The server's roadmap catching up** ([terminator#82](https://github.com/jzucker2/terminator/issues/82)):
-  its roadmap and `ios-app.md` still listed as to do the post-run stretch and the name tidying
-  cases (both the app's 0.13.0) and "For every run" (0.14.0). Check it's closed; nothing to
-  do here meanwhile.
   Measurement and daily total labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`,
   which agree with the app's today.
 - [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
@@ -264,14 +254,28 @@ logs directly from the Collector.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
-- [ ] **Each injury's check-ins in `GET /injuries`** (an `include` the server would add): today a
-  pull fetches the check-ins of each current injury, and of any whose latest changed, one
-  request each. Few people have many injuries, but it's a request per current one each sync.
-- [ ] **Check-ins deleted on the web from an injury that's over** reach the app only when its
-  latest check-in changes, since a pull doesn't fetch those injuries' check-ins otherwise.
+- [ ] **The server's contract test and iOS page for `/changes`** ([terminator#84](https://github.com/jzucker2/terminator/issues/84)):
+  its `tests/test_mobile_app.py` and `ios-app.md` don't have the app's `GET /changes?since=`
+  yet (0.16.0). Nothing to do here; check it's closed, and copy any example its docs add.
+- [ ] **Each injury's check-ins in `/changes` or `GET /injuries`** (an `include` the server
+  would add): when anything in the injuries changed, a sync fetches the check-ins of every
+  injury that has any, one request each, since `/changes` doesn't say which injury's changed
+  (0.16.0). Rare, and few people have many injuries, but the server could send them.
 
 ## Done
 
+- [x] **Pulling only what changed** (0.16.0, [#14](https://github.com/jzucker2/terminator-iOS/issues/14),
+  the server's `GET /changes?since=`, its 0.55.0): a sync pulls the profile, the rotation, Home
+  and what changed since the last pull (activities, measurements and days changed or deleted,
+  and gear and injuries whole when they changed), rather than the newest 600 activities, 500
+  measurements, 366 days, all gear and all injuries every time. Everything is pulled the first
+  time after logging in, when the server says to (`reset`), when the cache is new (started
+  over), after the server refused a change (to put its values back), and on pull to refresh.
+  `refetch_activities` pulls activities again. The cursor is kept in UserDefaults by server
+  and account, only once everything it stands for is stored, and forgotten on log out; no
+  schema change. Check-ins deleted on the web from an injury that's over now reach the app too
+  (every injury's check-ins are fetched again when the injuries change). The server's docs
+  now list what the app has done (its 0.62.0, [terminator#82](https://github.com/jzucker2/terminator/issues/82)).
 - [x] **Whose default each pair is, on the Gear screen** (0.15.0, the server's 0.61.0): each
   row is tagged as the server's web app tags it, "Default" (Strava's), "Local default" (yours)
   or "Strava default" (Strava's, replaced by yours), and a pair's page says whose. Under Shoes,
@@ -322,7 +326,7 @@ logs directly from the Collector.
   how long the stretch can wait, 1 to 12 hours, read and changed live like the notification
   switches; the app pulls again after a change, since it changes old runs too. The server's
   docs have no example of the reminder yet, so `ServerPayloadTests` builds one from what they
-  say it carries. `GET /changes` isn't used by the app (see "Incremental pulls").
+  say it carries.
 - [x] **The server's name tidying cases** (0.13.0, [#20](https://github.com/jzucker2/terminator-iOS/issues/20),
   the server's 0.57.0): `ServerNameTidyingTests` reads the server's `tests/name_cases.json`,
   copied into the package's test resources as it is, in place of the hand-copied list (50

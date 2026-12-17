@@ -202,7 +202,7 @@ it) is given up on and reported, so it can't hold up the rest. A failed send doe
 pull after it: a pull never overwrites a change still queued.
 
 One sync runs at a time. Callers that arrive while one runs share a single follow-up sync,
-which pulls if any of them asked to. So a change queued after a sync started is always sent,
+which pulls the most any of them asked for (nothing, what changed, or everything). So a change queued after a sync started is always sent,
 and ten callers at once (each Health observer firing, say) cost two syncs, not ten. Syncs run:
 
 - right after each change (without the caller waiting),
@@ -244,20 +244,52 @@ the queue but before its turn is skipped.
 - **Deleted here, never sent** (an injury or check-in made offline): the row goes, with what's
   queued for it (an injury's check-ins too: their keys start with `injury:<id>:`), and nothing
   is sent. If its add is being sent right then, the delete is queued after it instead.
-- **Deleted on the server** (or in another app): pulls reconcile. Each pull is the server's
-  newest N rows. Any cached row in the range the pull covers that the server didn't send, and
-  that has no change queued, is deleted. When the pull was the whole list, every such row is.
+- **Deleted on the server** (or in another app): a pull of what changed lists it in `deleted`,
+  and the row goes whatever its state; a change still queued for it is sent and refused as
+  gone, and says so (a delete of it counts as done). A pull of everything is the server's
+  newest N rows: any cached row in the range it covers that the server didn't send, and that
+  has no change queued, is deleted, and when it was the whole list, every such row is.
 - **Deleted in Apple Health:** the anchored query reports it and the upload sends its id in
   `deleted`; the next pull removes it here.
 
 ### Pulling
 
-A pull fetches the profile, the newest activities (pages of 200, up to 600), measurements
-(500), daily totals (366 days), all the gear and all the injuries, and applies each with
-`SyncStore.apply…`. `GET /injuries` has each injury's latest check-in only, so the rest come one
-injury at a time (`GET /injuries/{id}`), for current ones and any whose latest check-in isn't
-the one cached (`SyncStore.injuriesNeedingCheckIns`); one without check-ins needs none. A row with a
-change queued keeps it until the change is sent. Activities do it by taking the server's values
+A pull fetches the profile, then what changed since the last pull (`GET /changes?since=`, the
+server's 0.55.0, its `docs/changes.md`), then the rotation and Home, which `/changes` doesn't
+cover. The answer has the activities, measurements and days changed since, whole, and those
+deleted; `SyncStore.applyChanges` removes the deleted first (a day deleted and sent again since
+is in both) and stores the rest by id, in one save, touching nothing else. Gear and injuries
+come whole when anything in them changed, and replace the cached lists. The answer doesn't say
+which injury's check-ins changed, so then every injury's that has any are fetched again
+(`GET /injuries/{id}`), ended ones too: a check-in deleted on the web from an injury that's over
+reaches the app. `refetch_activities` (a change to the name presets, the default gear or the
+post-run stretch, which change every activity's `missing`) pulls activities again.
+
+The answer's `cursor` is sent as `since` next time. It's kept (`ChangesCursors`, in
+UserDefaults, by server and account) only once everything the sync pulls is stored: a sync that
+fails or is cancelled partway asks again from the last one, and what comes twice is stored by id
+again. Log out forgets it. It isn't in the cache, so it needs no schema version, and losing it
+costs one full pull.
+
+**Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
+
+- the first time, with no cursor (after logging in), and when the server answers `reset` (a
+  cursor over 30 days old or another server's, or more than 1,000 of a kind changed, as after a
+  full Strava sync). Then `/changes` is asked without `since`, and its `reset` answer's cursor,
+  taken before the full pull, is kept after it, so nothing changed meanwhile is missed;
+- when the cache is new (no profile for the user: started over, or Reset local data) while a
+  cursor is still kept, since changes alone would leave it empty;
+- after the server refuses a change (see below): nothing changed on the server, so `/changes`
+  wouldn't bring back its values. The engine remembers the refusal until its next pull;
+- on pull to refresh, as the way to put right anything the cache has wrong.
+
+A full pull fetches the newest activities (pages of 200, up to 600), measurements (500), daily
+totals (366 days), all the gear and all the injuries, and applies each with `SyncStore.apply…`.
+`GET /injuries` has each injury's latest check-in only, so the rest come one injury at a time,
+for current ones and any whose latest check-in isn't the one cached
+(`SyncStore.injuriesNeedingCheckIns`); one without check-ins needs none.
+
+A row with a change queued keeps it until the change is sent, however it was pulled. Activities do it by taking the server's values
 and then showing every change still queued for them on top (`SyncStore.show`): so when one of
 two queued changes is refused, the next pull puts the server's value back for it while the
 other stays on show.
@@ -267,7 +299,7 @@ other stays on show.
 A `4xx` other than `401`, `408` or `429` won't work on a retry (a `422`, or a `403` for a rename
 or edit on Strava without write permission, or for removing gear while the server doesn't allow
 it). The operation is dropped, its change is undone here (a rename or edit is reverted by the
-next pull, a deleted measurement comes back), and a
+next pull, which pulls everything after a refusal; a deleted measurement comes back), and a
 `SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
 time the app is opened, not as a notification.
 
