@@ -136,63 +136,40 @@ struct ActivityNameTests {
     }
 }
 
-/// The server's own `services/names.tidy` (its 0.46.0, at 90c05ff), run on these names: what it answered,
-/// as it answered. Regenerate them from the server's code when it changes how it tidies.
+/// How the server tidies names, case by case: its `tests/name_cases.json` (the server's 0.57.0),
+/// copied into `Resources/` as it is. The server checks its `names.tidy` against every case; this
+/// checks `ActivityName.tidy`. When the server changes how it tidies it adds cases there and
+/// opens an issue here to copy the file again. Never add a case only here: send it to the
+/// server's file instead.
 @Suite("Activity names, as the server tidies them")
 struct ServerNameTidyingTests {
-    static let cases: [(String, String)] = [
-        ("Hill repeats", "Hill repeats"),
-        ("  Hill   repeats \u{A}", "Hill repeats"),
-        ("Hill\u{9}repeats", "Hill repeats"),
-        ("Hill\u{A0}repeats\u{2003}", "Hill repeats"),
-        ("", ""),
-        ("   ", ""),
-        ("\u{200B}", ""),
-        ("\u{FEFF}", ""),
-        ("\u{200B}\u{200B} ", ""),
-        (" \u{200B}Hill\u{200B} ", "Hill"),
-        ("\u{FEFF}Hill repeats\u{FEFF}", "Hill repeats"),
-        ("Hill\u{0} re\u{7}peats\u{7F}", "Hill repeats"),
-        ("\u{1C}Hill\u{1D}repeats\u{1F}", "Hill repeats"),
-        ("Hill\u{85}repeats", "Hill repeats"),
-        ("Family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "Family \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"),
-        ("\u{1F468}\u{200D}\u{1F469}\u{200D}", "\u{1F468}\u{200D}\u{1F469}"),
-        (
-            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
-            "Run \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
-        ),
-        ("Run \u{E0067}\u{E0062}\u{E007F}", "Run"),
-        (
-            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}",
-            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}"
-        ),
-        ("\u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E007F}", "\u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E007F}"),
-        ("Run \u{FE0F}\u{E0067}\u{E007F}", "Run \u{FE0F}"),
-        ("Run \u{1F3F4}\u{FE0F}", "Run \u{1F3F4}\u{FE0F}"),
-        ("Run \u{1F3F4}\u{FE0F}\u{FE0F}\u{E0067}\u{E007F}", "Run \u{1F3F4}\u{FE0F}\u{FE0F}"),
-        ("\u{202E}Run\u{202C}", "Run"),
-        ("Run\u{200E}", "Run"),
-        ("a\u{200B}b", "a\u{200B}b"),
-        ("Caf\u{E9} run", "Caf\u{E9} run"),
-        ("Cafe\u{301} run", "Cafe\u{301} run"),
-        ("\u{1F3C3} Long run \u{1F525}", "\u{1F3C3} Long run \u{1F525}"),
-        (  // Scotland's flag with a variation selector
-            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
-            "Run \u{1F3F4}\u{FE0F}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
-        ),
-        (  // the flag alone is a name
-            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
-            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"
-        ),
-        (  // tags after a heart: no flag
-            "Run \u{2764}\u{FE0F}\u{E0067}\u{E007F}",
-            "Run \u{2764}\u{FE0F}"
-        )
-    ]
+    struct Cases: Decodable {
+        struct Case: Decodable, CustomTestStringConvertible {
+            var name: String
+            var tidied: String
+            var note: String?
+
+            var testDescription: String { note ?? name.debugDescription }
+        }
+
+        var cases: [Case]
+    }
+
+    static let cases: [Cases.Case] = {
+        // A test fails below if the file is missing or doesn't read: there are no cases then.
+        guard let url = Bundle.module.url(forResource: "name_cases", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode(Cases.self, from: data).cases) ?? []
+    }()
+
+    @Test func theServersCasesAreThere() {
+        #expect(Self.cases.count >= 50)
+    }
 
     @Test("Each name tidies as the server's names.tidy does", arguments: cases)
-    func tidiesAsTheServer(name: String, tidied: String) {
-        #expect(ActivityName.tidy(name).unicodeScalars.map(\.value) == tidied.unicodeScalars.map(\.value))
-        #expect(ActivityName.isValid(name) == !tidied.isEmpty)
+    func tidiesAsTheServer(_ example: Cases.Case) {
+        // By Unicode scalars: equal Strings can differ in scalars (a composed é and e + accent).
+        #expect(ActivityName.tidy(example.name).unicodeScalars.map(\.value) == example.tidied.unicodeScalars.map(\.value))
+        #expect(ActivityName.isValid(example.name) == !example.tidied.isEmpty)
     }
 }
