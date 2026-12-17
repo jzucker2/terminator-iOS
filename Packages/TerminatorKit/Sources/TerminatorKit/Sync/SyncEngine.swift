@@ -212,7 +212,7 @@ public actor SyncEngine {
             // A refused change is undone here only as far as the cache knows; the server's values
             // come back with a pull of it, and nothing changed there for `/changes` to send.
             // Refusals are rare: the next pull, now or later, pulls everything.
-            pullEverythingNext = pullEverythingNext || push.refused
+            // (`sendQueued` sets it at each refusal, so a push that throws later keeps it.)
             if pull != .none {
                 try await pullAll(everything: pull == .everything || pullEverythingNext)
                 pullEverythingNext = false
@@ -259,15 +259,13 @@ public actor SyncEngine {
         var sent: Int
         /// What stopped it, when it may pass.
         var error: APIError?
-        /// The server refused one for good, or it was given up on.
-        var refused: Bool
     }
 
     /// Each operation is marked as being sent (``SyncStore/beginSending(_:)``) until the next one
     /// is, or the push ends.
+    /// A change refused for good, or given up on, sets ``pullEverythingNext`` at once.
     private func sendQueued() async throws -> PushResult {
         var sent = 0
-        var refused = false
         for queued in try await store.pendingOperations() {
             try Task.checkCancellation()
             guard let operation = try await store.beginSending(queued.id) else { continue }
@@ -282,19 +280,19 @@ public actor SyncEngine {
                     try await store.fail(
                         queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))"
                     )
-                    refused = true
+                    pullEverythingNext = true
                     continue
                 }
                 try await store.recordAttempt(queued.id, error: error.localizedDescription)
-                return PushResult(sent: sent, error: error, refused: refused)
+                return PushResult(sent: sent, error: error)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 try await store.fail(queued.id, message: error.localizedDescription)
-                refused = true
+                pullEverythingNext = true
             }
         }
-        return PushResult(sent: sent, error: nil, refused: refused)
+        return PushResult(sent: sent, error: nil)
     }
 
     private func send(_ operation: OutboxOperation) async throws -> OperationOutcome {

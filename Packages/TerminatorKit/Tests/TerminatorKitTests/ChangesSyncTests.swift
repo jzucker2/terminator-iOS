@@ -221,6 +221,28 @@ extension StoreSuites {
             #expect(server.withState { $0.changesAsked } == [nil, "cursor-1", "cursor-1"])
         }
 
+        @Test func aRefusalIsRememberedWhenTheSameSendThenFails() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            let id = try #require(server.withState { $0.activities.first?.id })
+            // A rename the server refuses, then a gear change that's under way when the phone
+            // goes offline: the push throws after the refusal.
+            server.withState { $0.failingRoutes["POST activities"] = 422 }
+            try await engine.renameActivity(id, to: "Nope", onStrava: true)
+            server.gate.hold("PATCH gear/g1002")
+            try await engine.changeGear("g1002", .running(true))
+            let sending = Task { await engine.sync(pull: false) }
+            await server.gate.arrival(of: "PATCH gear/g1002")
+            server.isOffline = true
+            server.gate.release("PATCH gear/g1002")
+            #expect(await sending.value.outcome == .offline)
+            server.withState { $0.failingRoutes = [:] }
+            server.isOffline = false
+            let sent = await requests { await engine.sync() }
+            #expect(sent.contains("GET activities"))
+            #expect(try fetch(CachedActivity.self).first { $0.remoteID == id }?.displayName == "Morning Run")
+        }
+
         @Test func aRefusedChangeBringsTheServersValuesBack() async throws {
             let engine = try await makeEngine()
             await engine.sync()
