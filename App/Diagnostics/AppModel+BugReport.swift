@@ -12,6 +12,12 @@ extension AppModel {
         return try? await api.send(API.serverVersion()).version
     }
 
+    /// The server's own time zone, for About: the one thing only `GET /home` asked without `tz`
+    /// says (the sync always sends the phone's). Nil offline, or logged out.
+    func serverTimeZone() async -> String? {
+        try? await api.send(API.home(timeZone: nil)).timeZone
+    }
+
     /// Sends the report to the server for its admins to read (`POST /bug-reports`, its 0.54.0):
     /// online and logged in only, so not through the outbox. `shared` is the text as the screen
     /// would share it, already redacted: sent as it is when it fits the server's limit, otherwise

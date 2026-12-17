@@ -6,6 +6,9 @@ struct AboutView: View {
     @Environment(AppModel.self) private var model
     @State private var serverVersion: String?
     @State private var serverUnreachable = false
+    @State private var serverTimeZone: String?
+    @State private var timeZoneRead = false
+    private let phoneTimeZone = TimeZone.current.identifier
 
     var body: some View {
         Form {
@@ -27,10 +30,29 @@ struct AboutView: View {
                     }
                 }
                 .accessibilityIdentifier("about.serverVersion")
+                LabeledContent("Time zone") {
+                    if let serverTimeZone {
+                        Text(serverTimeZone)
+                    } else if timeZoneRead {
+                        Text("Couldn't reach it")
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .accessibilityIdentifier("about.serverTimeZone")
             }
-            Section("This phone") {
+            Section {
                 LabeledContent("System", value: AppInfo.system)
                 LabeledContent("Model", value: AppInfo.deviceModel)
+                LabeledContent("Time zone", value: phoneTimeZone)
+                    .accessibilityIdentifier("about.phoneTimeZone")
+            } header: {
+                Text("This phone")
+            } footer: {
+                if let serverTimeZone, TimeZone(identifier: serverTimeZone) != TimeZone(identifier: phoneTimeZone) {
+                    Text("The server is in another time zone. Home, the rotation and check-ins follow this phone's days; "
+                        + "the server's weekly and monthly totals and its web pages follow its own.")
+                }
             }
             Section {
                 Link("What's new in \(AppInfo.version)", destination: AppInfo.releaseNotes)
@@ -40,8 +62,12 @@ struct AboutView: View {
         }
         .navigationTitle("About")
         .task {
-            serverVersion = await model.serverVersion()
+            async let version = model.serverVersion()
+            async let zone = model.serverTimeZone()
+            serverVersion = await version
             serverUnreachable = serverVersion == nil
+            serverTimeZone = await zone
+            timeZoneRead = true
         }
     }
 }

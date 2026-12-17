@@ -1,7 +1,8 @@
 import Foundation
 
 /// `GET /home` (the server's 0.52.0): its Home tab in one request. The app reads only what it
-/// can't work out from its cache: the Strava account's freshness and the workout rotation.
+/// can't work out from its cache: the Strava account's freshness, the workout rotation, and the
+/// time zone its days are in.
 /// The totals, the week's activities and what needs doing Home works out itself, from the cache,
 /// so they show offline and with changes still queued.
 public struct HomeDTO: Codable, Sendable, Equatable {
@@ -9,14 +10,19 @@ public struct HomeDTO: Codable, Sendable, Equatable {
     public var strava: StravaAccountDTO?
     /// The workout rotation, when one is set up and shown on Home; nil otherwise.
     public var rotation: RotationStatusDTO?
+    /// The time zone its days and weeks are in: the `tz` asked with, or else the server's own
+    /// (its `TIMEZONE`), which is how About learns the server's.
+    public var timeZone: String
 
-    public init(strava: StravaAccountDTO?, rotation: RotationStatusDTO?) {
+    public init(strava: StravaAccountDTO?, rotation: RotationStatusDTO?, timeZone: String = "UTC") {
         self.strava = strava
         self.rotation = rotation
+        self.timeZone = timeZone
     }
 
     private enum CodingKeys: String, CodingKey {
         case strava, rotation
+        case timeZone = "timezone"
     }
 }
 
