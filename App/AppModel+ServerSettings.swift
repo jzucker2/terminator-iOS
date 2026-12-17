@@ -14,20 +14,28 @@ extension AppModel {
     // still on its way: Settings left while one saves and opened again reads what it saved, not
     // what was there before.
 
-    /// Runs a save of the live switches after any before it.
+    /// Runs a save of the live switches after any before it. One still waiting when its login
+    /// ends is dropped, never sent with the next login's.
     func savingSettings<T: Sendable>(_ save: @escaping @MainActor () async throws -> T) async throws -> T {
         let before = lastSettingsSave
+        let session = sessionNumber
         let saving = Task { @MainActor in
             await before?.value
+            guard session == self.sessionNumber else { throw APIError.notLoggedIn }
             return try await save()
         }
         lastSettingsSave = Task { _ = try? await saving.value }
         return try await saving.value
     }
 
-    /// Reads the live switches once every save of them started so far has finished.
+    /// Reads the live switches once every save of them has finished, those started while it
+    /// waited too.
     private func readingSettings<T>(_ read: () async throws -> T) async throws -> T {
-        await lastSettingsSave?.value
+        var waited: Task<Void, Never>?
+        while let last = lastSettingsSave, last != waited {
+            await last.value
+            waited = last
+        }
         return try await read()
     }
 

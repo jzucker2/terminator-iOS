@@ -54,6 +54,52 @@ extension AppModelTests {
         #expect(!read.isOn)
     }
 
+    /// A read waiting for one save also waits for another started meanwhile.
+    @Test func aReadWaitsForASaveStartedWhileItWaited() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let route = "PATCH users/me/preferences"
+        server.gate.hold(route)
+        let model = model
+        let first = Task { try await model.setNotifyEveryRun(true) }
+        await server.gate.arrival(of: route)
+        let reading = Task { try await model.notificationSwitches() }
+        for _ in 0..<100 { await Task.yield() }  // the read is waiting for the first save
+        let second = Task { try await model.setNotifications(.yoga, on: false) }
+        for _ in 0..<100 { await Task.yield() }
+        // The first save goes; the second is held when it gets there, while the read, without
+        // waiting for it too, would be answered now.
+        server.gate.release(route)
+        server.gate.hold(route)
+        _ = try await first.value
+        for _ in 0..<100 { await Task.yield() }
+        server.gate.release(route)
+        _ = try await second.value
+        let read = try await reading.value
+        #expect(read.everyRun)
+        #expect(read.kinds.first { $0.kind == .yoga }?.isOn == false)
+    }
+
+    /// A save still waiting for another when its login ends is never sent, not with the next
+    /// login either.
+    @Test func aSaveStillWaitingWhenLoggingOutIsDropped() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let route = "PATCH users/me/preferences"
+        server.gate.hold(route)
+        let model = model
+        let first = Task { try await model.setNotifyEveryRun(true) }
+        await server.gate.arrival(of: route)
+        let waiting = Task { try await model.setNotifications(.yoga, on: false) }
+        for _ in 0..<100 { await Task.yield() }  // queued behind the first
+        await model.logOut()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        server.gate.release(route)
+        _ = try? await first.value
+        await #expect(throws: APIError.notLoggedIn) { try await waiting.value }
+        #expect(server.withState { $0.user.notifyYoga })
+    }
+
     /// Holds `save` at the server, starts `read` meanwhile, then lets the save go.
     private func readWhileSaving<Saved: Sendable, Read: Sendable>(
         save: @escaping @MainActor (AppModel) async throws -> Saved, read: @escaping @MainActor (AppModel) async throws -> Read

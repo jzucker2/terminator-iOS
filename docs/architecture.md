@@ -381,8 +381,10 @@ Settings reads them from `GET /users/me` as it shows them and changes them onlin
 other notification settings. They aren't cached, so no schema change. "For every run"
 (`notify_run_always`, the server's 0.61.0) is read and changed with them. Since a screen keeps
 these only while it's open, their saves (and the post-run stretch's below) run one after
-another on `AppModel` (`savingSettings`), and a read waits for any save still on its way:
-Settings left mid-save and opened again reads what was saved, not what was there before.
+another on `AppModel` (`savingSettings`), and a read waits for every save still on its way,
+those started while it waits too: Settings left mid-save and opened again reads what was saved,
+not what was there before. A save still waiting when its login ends is dropped, never sent with
+the next login's.
 
 The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, read and
 changed the same way (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its
