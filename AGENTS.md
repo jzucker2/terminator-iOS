@@ -429,6 +429,15 @@ even after a later commit removes it.
     decide and what the server would need.
   - Before opening or updating a pull request, read Planned and Done against the branch:
     nothing shipped still unchecked, nothing listed that the branch already does.
+  - Keep it matched to the server too, not only to this repo. When starting a release, with each
+    server release the app adapts to, and with the endpoint comparison in "Which endpoints and
+    versions the app supports", read the server's roadmap (its "The iOS app" and "For the iOS
+    app" sections, and what it plans for notifications, accounts and Health) and its open pull
+    requests. What it asks of the app, or adds that the app could use, gets an item here naming
+    the server's version and pull request; an item whose server side has shipped says so; and
+    one the server has finished asking for (its iOS page or contract test now covers it) comes
+    out. Judge "shipped" from the server's `master`, never from a branch or an open pull request:
+    an item waiting on one says it's open.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/testing.md` for how the tests run and their speed,
   `docs/device-setup.md` for signing, entitlements and push, and the
