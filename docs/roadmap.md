@@ -323,8 +323,9 @@ logs directly from the Collector.
 - [x] **Nothing for servers older than 0.56.0** (0.13.0): the oldest supported server is now
   0.56.0, and what was there for older ones is gone: the 404s from `GET /client-config` (before
   0.46.0), `GET /home` (before 0.52.0) and `GET /rotation/rules`, the notification switches
-  being optional (before 0.51.0), Try asking the server's version first (`dry_run` before
-  0.51.0), and the fake server's ways of being an older server. `POST
+  being optional (before 0.51.0), an activity's `missing` being optional (before 0.47.0),
+  Home's Strava `webhook` taken as off when absent, Try asking the server's version first
+  (`dry_run` before 0.51.0), and the fake server's ways of being an older server. `POST
   /apple-health/measurements`, which nothing called, went too (see "Add measurements by
   hand"). Checked against the server's code first: Home's retry without `tz` stays, since a
   current server answers 422 for a zone its time zone data doesn't know, and deletes still take

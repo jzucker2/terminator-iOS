@@ -45,14 +45,6 @@ public struct StravaAccountDTO: Codable, Sendable, Equatable {
         case lastEventAt = "last_event_at"
         case webhook
     }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        lastSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncedAt)
-        lastEventAt = try container.decodeIfPresent(Date.self, forKey: .lastEventAt)
-        // Absent from an older server: no webhook, the server's default.
-        webhook = try container.decodeIfPresent(Bool.self, forKey: .webhook) ?? false
-    }
 }
 
 /// Yesterday, today and tomorrow in the workout rotation. Its dates are in the time zone the

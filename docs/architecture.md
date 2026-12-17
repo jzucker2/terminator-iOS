@@ -286,7 +286,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
-| `POST /bug-reports` (no server older than 0.54.0 is supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
+| `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
 
@@ -408,10 +408,9 @@ the server's (`GET /client-config`), then the app's default. Both are kept in `U
 under separate keys, so the code checking a switch (`isEnabled()`) needn't know where it came
 from. The server's are read beside each sync (`AppModel.loadClientConfig`), and the answer
 replaces the last: a switch it leaves out goes back to the default, and features the app
-doesn't know are ignored. Offline or failing, what it said last stays; a 404 (a server from
-before 0.46.0) forgets it; and logging out forgets it, since the next server may differ. An
-answer that arrives after its session ended is dropped (`AppModel.sessionNumber`), so it can't
-bring back what logging out forgot. After each change, what's running is made to match: the
+doesn't know are ignored. Offline or failing, what it said last stays; logging out forgets it,
+since the next server may differ. An answer that arrives after its session ended is dropped
+(`AppModel.sessionNumber`), so it can't bring back what logging out forgot. After each change, what's running is made to match: the
 notification categories are registered again when they no longer match the actions switch
 (`PushRegistrar.registerCategoriesIfChanged`), and Health's observers are started if Health
 sync is on. Background refresh is read only at launch, so a change to it from the server takes

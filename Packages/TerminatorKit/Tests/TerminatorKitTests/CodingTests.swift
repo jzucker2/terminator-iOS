@@ -25,7 +25,7 @@ struct CodingTests {
         let json = Data("""
         {"id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f", "strava_id": 123, "name": "Morning Run",
          "local_name": "Hill repeats", "sport_type": "Run", "start_date": "2026-12-07T18:02:11.123456Z",
-         "distance_m": 8042.5, "moving_time_s": 2580, "generic_name": false, "attribution": null,
+         "distance_m": 8042.5, "moving_time_s": 2580, "generic_name": false, "attribution": null, "missing": [],
          "something_new": {"nested": true}}
         """.utf8)
         let activity = try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: json)

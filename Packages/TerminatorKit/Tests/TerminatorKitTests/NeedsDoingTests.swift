@@ -28,8 +28,9 @@ struct NeedsDoingTests {
         let cached = CachedActivity(dto: dto)
         #expect(cached.missing == [.shoes, .name])  // what the app doesn't know is left out
 
-        let older = #"{"id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f", "strava_id": 1}"#
-        #expect(CachedActivity(dto: try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: Data(older.utf8))).missing == [])
+        let none = #"{"id": "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f", "strava_id": 1, "missing": []}"#
+        let finished = CachedActivity(dto: try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: Data(none.utf8)))
+        #expect(finished.missing == [] && finished.missingRaw == nil)
     }
 
     @Test func aChangeHereClearsWhatItGives() throws {
