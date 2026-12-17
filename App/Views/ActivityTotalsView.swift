@@ -170,11 +170,14 @@ struct ActivityTotalsView: View {
         ].joined(separator: " · ")
     }
 
-    /// "Week of Dec 14", "December 2026", "2026".
-    static func periodTitle(_ start: DayKey, period: ActivityTotalsDTO.Period) -> String {
+    /// "Week of Dec 14" ("Week of Dec 15, 2025" in another year, so weeks of different years
+    /// never read alike), "December 2026", "2026".
+    static func periodTitle(_ start: DayKey, period: ActivityTotalsDTO.Period, now: Date = .now) -> String {
         guard let date = start.date() else { return start.rawValue }
+        let thisYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
         return switch period {
-        case .week: "Week of " + date.formatted(.dateTime.month(.abbreviated).day())
+        case .week where thisYear: "Week of " + date.formatted(.dateTime.month(.abbreviated).day())
+        case .week: "Week of " + date.formatted(.dateTime.month(.abbreviated).day().year())
         case .month: date.formatted(.dateTime.month(.wide).year())
         case .year: date.formatted(.dateTime.year())
         }

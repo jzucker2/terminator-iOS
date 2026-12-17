@@ -45,8 +45,13 @@ extension AppModelTests {
 @MainActor
 struct ActivityTotalsRowsTests {
     @Test func periodsAreTitled() throws {
+        let now = try #require(DayKey(rawValue: "2026-12-17")?.date())
         let day = try #require(DayKey(rawValue: "2026-12-14"))
-        #expect(ActivityTotalsView.periodTitle(day, period: .week).hasPrefix("Week of Dec"))
+        let thisYear = ActivityTotalsView.periodTitle(day, period: .week, now: now)
+        #expect(thisYear.hasPrefix("Week of Dec") && !thisYear.contains("2026"))
+        // A week of another year says which, so it can't read like this year's.
+        let lastYear = ActivityTotalsView.periodTitle(try #require(DayKey(rawValue: "2025-12-15")), period: .week, now: now)
+        #expect(lastYear.hasPrefix("Week of Dec") && lastYear.contains("2025"))
         #expect(ActivityTotalsView.periodTitle(try #require(DayKey(rawValue: "2026-12-01")), period: .month) == "December 2026")
         #expect(ActivityTotalsView.periodTitle(try #require(DayKey(rawValue: "2026-01-01")), period: .year) == "2026")
     }
