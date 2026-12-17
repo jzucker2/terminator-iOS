@@ -39,12 +39,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Notifications
 
-- [ ] **The default pair on the Gear screen** (the server's 0.61.0): the "old pair" a run's
-  shoes notification offered was Strava's default, which Strava sets on every new run, so a
-  run with it counts as having no shoes. The server's web app now says which pair is the
-  default (its `is_default`, which `GearDTO` already reads) and that runs get it until changed;
-  Gear could say the same, with a note on what it means for the notification. To decide: a
-  badge on the pair's row, a footer, or both. The "For every run" switch shipped (0.14.0).
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -278,6 +272,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Whose default each pair is, on the Gear screen** (0.15.0, the server's 0.61.0): each
+  row is tagged as the server's web app tags it, "Default" (Strava's), "Local default" (yours)
+  or "Strava default" (Strava's, replaced by yours), and a pair's page says whose. Under Shoes,
+  why an old pair keeps turning up on new runs: Strava puts its default on each one, and a run
+  with it, or with your own default, still asks which you wore (the server counts both as no
+  shoes), so the fix is on Strava.
 - [x] **"For every run"** (0.14.0, the server's 0.61.0): a switch in Settings › Notifications,
   under "For every activity", sends a run's notifications for every run, not only when
   something's missing, to check its shoes each time (workouts and yoga still only when

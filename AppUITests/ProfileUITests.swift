@@ -43,6 +43,16 @@ final class ProfileUITests: UITestCase {
         makeDefault.tap()
         XCTAssertTrue(app.staticTexts["gear.isDefault"].waitForExistence(timeout: 10)
             || app.otherElements["gear.isDefault"].waitForExistence(timeout: 2))
+
+        // Back on the list, each says whose default it is: the flats yours, the trainers Strava's.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let yours = app.buttons.matching(NSPredicate(format: "identifier == 'gear.row' AND label CONTAINS 'Race flats'")).firstMatch
+        XCTAssertTrue(yours.waitForExistence(timeout: 10))
+        XCTAssertTrue(yours.label.contains("Local default"), yours.label)
+        let stravas = app.buttons.matching(NSPredicate(format: "identifier == 'gear.row' AND label CONTAINS 'Daily trainers'")).firstMatch
+        XCTAssertTrue(stravas.waitForExistence(timeout: 10))
+        XCTAssertTrue(stravas.label.contains("Strava default"), stravas.label)
     }
 
     func testMovingAWorkoutToAnotherDayOfTheRotation() throws {
