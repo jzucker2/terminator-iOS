@@ -84,7 +84,7 @@ struct NotificationSettingsSection: View {
             .disabled(profile?.notifyNewActivities != true)
             .accessibilityIdentifier("settings.notifications.\(setting.kind.rawValue)")
         }
-        if profile?.waitsToBeSent(.notifications) == true { NotSentYetLabel() }
+        NotSentYetLabel(.notifications)
         Button("Send a test notification") { send(nil) }
         // A real activity's notifications, every button offered, to try them without a new one.
         Menu("Send a sample") {

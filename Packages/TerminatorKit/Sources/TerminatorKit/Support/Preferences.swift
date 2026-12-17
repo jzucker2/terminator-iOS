@@ -72,3 +72,36 @@ public extension PreferencesUpdate {
         return names.filter(\.1).map(\.0).joined(separator: ",")
     }
 }
+
+/// Settings' sections of preferences, each with its own "not sent yet" note.
+public enum PreferenceGroup: Sendable, CaseIterable {
+    /// Units, the week's first day and the daily step goal.
+    case general
+    case notifications
+    case stretch
+
+    /// How the outbox's key for a change to preferences starts (``OutboxOperation/updatePreferences(_:)``):
+    /// `preferences:` and the settings it changes, as ``PreferencesUpdate/fieldNames`` names them.
+    public static let keyPrefix = "preferences:"
+
+    /// Its settings, as the server names them.
+    public var fieldNames: Set<String> {
+        switch self {
+        case .general: ["units", "week_start", "daily_step_goal"]
+        case .notifications:
+            ["notify_new_activities", "notify_always", "notify_run_always", "notify_run_shoes", "notify_run_rename",
+             "notify_workout", "notify_yoga"]
+        case .stretch: ["stretch_reminders", "stretch_window_h"]
+        }
+    }
+
+    /// Whether a change to one of its settings waits in the outbox, from the queued operations'
+    /// keys. Read from the outbox rather than by comparing with the server's copy, which is empty
+    /// until the first pull after updating to 0.22.0 while changes can already be queued.
+    public func waits(amongKeys keys: some Sequence<String>) -> Bool {
+        keys.contains { key in
+            key.hasPrefix(Self.keyPrefix)
+                && key.dropFirst(Self.keyPrefix.count).split(separator: ",").contains { fieldNames.contains(String($0)) }
+        }
+    }
+}

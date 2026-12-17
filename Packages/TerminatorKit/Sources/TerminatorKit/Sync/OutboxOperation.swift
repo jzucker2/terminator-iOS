@@ -52,7 +52,7 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         case .setRotation:
             "rotation:rules"
         case let .updatePreferences(update):
-            "preferences:\(update.fieldNames)"
+            PreferenceGroup.keyPrefix + update.fieldNames
         }
     }
 

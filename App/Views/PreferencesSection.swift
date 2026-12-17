@@ -51,7 +51,7 @@ struct PreferencesSection: View {
                 }
                 .accessibilityIdentifier("settings.stepGoal.save")
             }
-            if profile?.waitsToBeSent(.general) == true { NotSentYetLabel() }
+            NotSentYetLabel(.general)
             NavigationLink("Name presets") { NamePresetsView() }
                 .accessibilityIdentifier("settings.namePresets")
         } header: {
@@ -86,13 +86,24 @@ struct PreferencesSection: View {
     }
 }
 
-/// Shown under a section of Settings while a change to one of its preferences waits in the outbox
-/// (``CachedProfile/waitsToBeSent(_:)``), as gear's settings do.
+/// Shown under a section of Settings while a change to one of its preferences waits in the outbox,
+/// as gear's settings do; nothing otherwise. Read from the outbox itself, so it shows before the
+/// first pull too.
 struct NotSentYetLabel: View {
+    @Query(filter: #Predicate<PendingOperation> { $0.entityKey.starts(with: "preferences:") })
+    private var queued: [PendingOperation]
+    let group: PreferenceGroup
+
+    init(_ group: PreferenceGroup) {
+        self.group = group
+    }
+
     var body: some View {
-        Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("settings.notSentYet")
+        if group.waits(amongKeys: queued.map(\.entityKey)) {
+            Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("settings.notSentYet")
+        }
     }
 }

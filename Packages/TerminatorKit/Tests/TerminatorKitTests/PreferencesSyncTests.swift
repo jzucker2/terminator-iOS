@@ -34,6 +34,10 @@ extension StoreSuites {
             try ModelContext(container).fetch(FetchDescriptor<PendingOperation>())
         }
 
+        func waits(_ group: PreferenceGroup) throws -> Bool {
+            try group.waits(amongKeys: pending().map(\.entityKey))
+        }
+
         func issues() throws -> [String] {
             try ModelContext(container).fetch(FetchDescriptor<SyncIssue>()).map(\.message)
         }
@@ -81,19 +85,32 @@ extension StoreSuites {
         @Test func onlyTheChangedSectionSaysItWaitsToBeSent() async throws {
             let engine = try await makeEngine()
             await engine.sync()
-            #expect(try !profile().waitsToBeSent(.general))
+            #expect(try !waits(.general))
             server.isOffline = true
             try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
-            #expect(try profile().waitsToBeSent(.general))
-            #expect(try !profile().waitsToBeSent(.notifications))
-            #expect(try !profile().waitsToBeSent(.stretch))
+            #expect(try waits(.general))
+            #expect(try !waits(.notifications))
+            #expect(try !waits(.stretch))
             try await engine.changePreferences(.stretchWindow(hours: 5))
-            #expect(try profile().waitsToBeSent(.stretch))
-            #expect(try !profile().waitsToBeSent(.notifications))
+            #expect(try waits(.stretch))
+            #expect(try !waits(.notifications))
             server.isOffline = false
             await engine.sync()
-            #expect(try !profile().waitsToBeSent(.general))
-            #expect(try !profile().waitsToBeSent(.stretch))
+            #expect(try !waits(.general))
+            #expect(try !waits(.stretch))
+        }
+
+        @Test func aChangeBeforeTheFirstPullSaysItWaitsToBeSent() async throws {
+            // After updating to 0.22.0 the server's copy is empty until a pull, and changes queue.
+            let engine = try await makeEngine()
+            await engine.sync()
+            let context = ModelContext(container)
+            try #require(try context.fetch(FetchDescriptor<CachedProfile>()).first).serverPreferencesData = nil
+            try context.save()
+            server.isOffline = true
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
+            #expect(try waits(.general))
+            #expect(try !waits(.notifications))
         }
 
         @Test func oneUpdateOfSeveralSettingsIsQueuedASettingAtATime() async throws {
@@ -247,6 +264,27 @@ struct PreferencesUpdatePartsTests {
         #expect(PreferencesUpdate.notifications(.yoga, on: false).fieldNames == "notify_yoga")
         #expect(PreferencesUpdate.stretchWindow(hours: 2).fieldNames == "stretch_window_h")
         #expect(PreferencesUpdate().parts.isEmpty)
+    }
+
+    /// Every setting is in exactly one section of Settings, so a new one can't miss its "not sent
+    /// yet" note.
+    @Test func eachSettingIsInOneSection() {
+        var every = PreferencesUpdate(units: "imperial", weekStart: "sunday", dailyStepGoal: 0)
+        every.notifyNewActivities = true
+        every.notifyAlways = true
+        every.notifyRunAlways = true
+        every.notifyRunShoes = true
+        every.notifyRunRename = true
+        every.notifyWorkout = true
+        every.notifyYoga = true
+        every.stretchReminders = true
+        every.stretchWindowHours = 2
+        #expect(every.parts.count == 12)
+        for part in every.parts {
+            let key = OutboxOperation.updatePreferences(part).entityKey
+            #expect(PreferenceGroup.allCases.filter { $0.waits(amongKeys: [key]) }.count == 1, "\(key)")
+        }
+        #expect(!PreferenceGroup.general.waits(amongKeys: ["gear:g1", "preferences:notify_yoga"]))
     }
 
     @Test func aQueuedChangeReadsBackAsItWasQueued() throws {
