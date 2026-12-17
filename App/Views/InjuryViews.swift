@@ -4,13 +4,17 @@ import TerminatorKit
 
 /// Words for injuries and check-ins.
 enum InjuryWords {
-    static let dayFormat = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
-
-    /// "Since Mon, Dec 9", or "Dec 1 – Dec 20" once it's over.
+    /// "Since Dec 10 · day 7", or "Dec 1 – Dec 20 · 20 days" once it's over (``InjuryDates``).
     static func dates(_ injury: CachedInjury) -> String {
-        let start = injury.startDay?.date().map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? injury.startedOn
-        guard let end = injury.endDay?.date() else { return "Since \(start)" }
-        return "\(start) – \(end.formatted(.dateTime.month(.abbreviated).day()))"
+        guard let start = injury.startDay else { return injury.startedOn }
+        return InjuryDates.span(start: start, end: injury.endDay)
+    }
+
+    /// A check-in's day ("Yesterday", "Wed, Dec 30, 2026"), with which day of the injury it was.
+    static func day(_ checkIn: CachedCheckIn, injuryStart: DayKey?) -> String {
+        guard let day = checkIn.day else { return checkIn.checkedOn }
+        let into = injuryStart.flatMap { InjuryDates.dayOfInjury(day, startedOn: $0) }
+        return [InjuryDates.day(day), into.map { "day \($0)" }].compactMap(\.self).joined(separator: " · ")
     }
 
     /// "Pain 3/10 · Better · Today".
@@ -18,7 +22,7 @@ enum InjuryWords {
         var parts: [String] = []
         if let pain = checkIn.pain { parts.append("Pain \(pain)/10") }
         if let feeling = checkIn.feeling { parts.append(feeling.rawValue.capitalized) }
-        if withDay, let date = checkIn.day?.date() { parts.append(DisplayFormat.day(date, format: dayFormat)) }
+        if withDay, let day = checkIn.day { parts.append(InjuryDates.day(day)) }
         return parts.joined(separator: " · ")
     }
 }
@@ -104,7 +108,7 @@ struct InjuryDetailView: View {
             }
             Section("Check-ins") {
                 ForEach(checkIns) { checkIn in
-                    CheckInRow(checkIn: checkIn)
+                    CheckInRow(checkIn: checkIn, injuryStart: injury.startDay)
                 }
                 .onDelete { offsets in
                     let ids = offsets.map { checkIns[$0].localID }
@@ -150,11 +154,12 @@ struct InjuryDetailView: View {
 
 struct CheckInRow: View {
     let checkIn: CachedCheckIn
+    let injuryStart: DayKey?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(checkIn.day?.date().map { DisplayFormat.day($0, format: InjuryWords.dayFormat) } ?? checkIn.checkedOn)
+                Text(InjuryWords.day(checkIn, injuryStart: injuryStart))
                 Spacer()
                 NotSentIcon(state: checkIn.syncState)
             }
