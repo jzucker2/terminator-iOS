@@ -281,7 +281,10 @@ logs directly from the Collector.
 - [x] **"For every run"** (0.14.0, the server's 0.61.0): a switch in Settings › Notifications,
   under "For every activity", sends a run's notifications for every run, not only when
   something's missing, to check its shoes each time (workouts and yoga still only when
-  something's missing). Read live like the kinds' switches, so it isn't cached.
+  something's missing). Read live like the kinds' switches, so it isn't cached. Settings' live
+  switches (the kinds, this one, the post-run stretch) now save one after another on the model,
+  and a read waits for any save on its way, so Settings left mid-save and opened again shows
+  what was saved, not what was there before.
 - [x] **The oldest supported server is 0.61.0** (0.14.0): the README now lists the oldest
   server for each release ("Which server each release needs"), and AGENTS.md says to add a row
   whenever it goes up. Nothing in the app was there only for servers 0.56.0 to 0.60.0.

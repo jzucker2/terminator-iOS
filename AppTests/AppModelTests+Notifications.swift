@@ -32,6 +32,49 @@ extension AppModelTests {
         #expect(server.withState { $0.user.stretchReminders } == false)
     }
 
+    // Settings left while a switch saves and opened again: its read waits for the save, so it
+    // shows what was saved, not what was there before. One test each: the gate remembers arrivals.
+
+    @Test func readingForEveryRunWaitsForItsSave() async throws {
+        let read = try await readWhileSaving(save: { try await $0.setNotifyEveryRun(true) }, read: { try await $0.notificationSwitches() })
+        #expect(read.everyRun)
+    }
+
+    @Test func readingTheKindsWaitsForASave() async throws {
+        let read = try await readWhileSaving(
+            save: { try await $0.setNotifications(.yoga, on: false) }, read: { try await $0.notificationSwitches() }
+        )
+        #expect(read.kinds.first { $0.kind == .yoga }?.isOn == false)
+    }
+
+    @Test func readingTheStretchWaitsForItsSave() async throws {
+        let read = try await readWhileSaving(
+            save: { try await $0.setStretch(.stretch(on: false)) }, read: { try await $0.stretchSettings() }
+        )
+        #expect(!read.isOn)
+    }
+
+    /// Holds `save` at the server, starts `read` meanwhile, then lets the save go.
+    private func readWhileSaving<Saved: Sendable, Read: Sendable>(
+        save: @escaping @MainActor (AppModel) async throws -> Saved, read: @escaping @MainActor (AppModel) async throws -> Read
+    ) async throws -> Read {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let route = "PATCH users/me/preferences"
+        server.gate.hold(route)
+        let model = model
+        let saving = Task { try await save(model) }
+        await server.gate.arrival(of: route)
+        let reading = Task { try await read(model) }
+        // Gives the read its turns while the save is held: without the wait for the save, it
+        // reaches the server now and is answered with what was there before. (Yields, not a
+        // sleep: they can only let this pass wrongly, never fail it wrongly.)
+        for _ in 0..<100 { await Task.yield() }
+        server.gate.release(route)
+        _ = try await saving.value
+        return try await reading.value
+    }
+
     @Test func anActivitysNotificationsSentAgainAreKeptByActivityAndNotSentTwice() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

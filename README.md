@@ -90,7 +90,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (the pre-commit hook's secret scan).
 - A terminator server, **0.61.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed. The app supports the server's current version; older servers aren't
-  supported, and what they lack may fail with the server's error.
+  supported, and with one older than a release needs it can't sync ("Unexpected answer from
+  the server"): update the server first.
 
 #### Which server each release needs
 

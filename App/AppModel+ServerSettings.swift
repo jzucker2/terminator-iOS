@@ -9,34 +9,58 @@ extension AppModel {
         try await engine?.store.applyProfile(user)
     }
 
+    // The switches below are read live, not cached, so a screen keeps them only while it's open.
+    // Their saves run one after another here, not on the screen, and a read waits for any save
+    // still on its way: Settings left while one saves and opened again reads what it saved, not
+    // what was there before.
+
+    /// Runs a save of the live switches after any before it.
+    func savingSettings<T: Sendable>(_ save: @escaping @MainActor () async throws -> T) async throws -> T {
+        let before = lastSettingsSave
+        let saving = Task { @MainActor in
+            await before?.value
+            return try await save()
+        }
+        lastSettingsSave = Task { _ = try? await saving.value }
+        return try await saving.value
+    }
+
+    /// Reads the live switches once every save of them started so far has finished.
+    private func readingSettings<T>(_ read: () async throws -> T) async throws -> T {
+        await lastSettingsSave?.value
+        return try await read()
+    }
+
     /// Each kind's switch and when one was last sent, and "for every run", read live (not cached).
     func notificationSwitches() async throws -> NotificationSwitches {
-        try await api.send(API.me()).notificationSwitches
+        try await readingSettings { try await api.send(API.me()).notificationSwitches }
     }
 
     /// A run's notifications for every run, or only when something's missing; what the server
     /// says it is now. Not cached, like the kinds' switches.
     func setNotifyEveryRun(_ on: Bool) async throws -> Bool {
-        try await api.send(API.updatePreferences(.everyRun(on))).notifyRunAlways
+        try await savingSettings { try await self.api.send(API.updatePreferences(.everyRun(on))).notifyRunAlways }
     }
 
     /// One kind of notification on or off; what the server says they all are now.
     func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting] {
         // Not written to the cache: the kinds aren't cached, and an answer arriving after a change
         // to the master switches would put those back.
-        try await api.send(API.updatePreferences(.notifications(kind, on: on))).notificationKinds
+        try await savingSettings {
+            try await self.api.send(API.updatePreferences(.notifications(kind, on: on))).notificationKinds
+        }
     }
 
     /// The post-run stretch's switch and window, read live (not cached), like the switches above.
     func stretchSettings() async throws -> StretchSettings {
-        try await api.send(API.me()).stretch
+        try await readingSettings { try await api.send(API.me()).stretch }
     }
 
     /// Changes the stretch's switch or window (``PreferencesUpdate/stretch(on:)``,
     /// ``PreferencesUpdate/stretchWindow(hours:)``); what the server says it is now. A change
     /// changes which runs miss a stretch, old ones too: the next pull brings them.
     func setStretch(_ update: PreferencesUpdate) async throws -> StretchSettings {
-        let settings = try await api.send(API.updatePreferences(update)).stretch
+        let settings = try await savingSettings { try await self.api.send(API.updatePreferences(update)).stretch }
         Task { await refresh() }  // not waited for: the switch answers at once
         return settings
     }
