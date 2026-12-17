@@ -12,6 +12,7 @@ extension StoreSuites {
         let credentials = InMemoryCredentialStore()
         let container: ModelContainer
         let api: APIClient
+        let clock = TestClock()
 
         init() throws {
             container = try TerminatorStore.makeContainer(inMemory: true)
@@ -23,7 +24,7 @@ extension StoreSuites {
                 server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
                 device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
             )
-            return SyncEngine(api: api, store: await SyncStore.make(container: container))
+            return SyncEngine(api: api, store: await SyncStore.make(container: container), now: clock.now)
         }
 
         /// Reads with a fresh context, as the UI's main context would see it after a merge.
@@ -219,6 +220,7 @@ extension StoreSuites {
             #expect(try fetch(CachedProfile.self).first?.fullName == "Ada Lovelace")
 
             for _ in 1..<SyncEngine.Limits().maxAttempts {
+                clock.passRetryWait()
                 await engine.sync(pull: false)
             }
             #expect(try await engine.store.pendingCount() == 0)
@@ -309,7 +311,7 @@ extension StoreSuites {
                 context.insert(SchemaV1.CachedActivity(
                     remoteID: id, stravaID: 42, displayName: "Morning Run", startDate: .now, gearID: "g1001"
                 ))
-                context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
+                context.insert(try SchemaV7.PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
                 try context.save()
             }
 
@@ -335,7 +337,8 @@ extension StoreSuites {
                 let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
                 let context = ModelContext(old)
                 context.insert(SchemaV2.CachedProfile(userID: user, email: "ada@example.com", units: "imperial"))
-                context.insert(try PendingOperation(operation: .renameActivity(activityID: activity, name: "Mine", onStrava: false)))
+                let rename = OutboxOperation.renameActivity(activityID: activity, name: "Mine", onStrava: false)
+                context.insert(try SchemaV7.PendingOperation(operation: rename))
                 try context.save()
             }
 
@@ -362,7 +365,7 @@ extension StoreSuites {
                 context.insert(SchemaV3.CachedActivity(
                     remoteID: id, stravaID: 42, displayName: "Morning Run", sportType: "Run", startDate: .now
                 ))
-                context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
+                context.insert(try SchemaV7.PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
                 try context.save()
             }
 
@@ -444,6 +447,7 @@ extension StoreSuites {
             #expect(try cached()?.displayName == "Squats")
 
             server.withState { $0.failingRoutes = [:] }
+            clock.passRetryWait()
             await engine.sync()
             #expect(server.withState { $0.activities[0].presetName } == nil)
             #expect(try cached()?.presetName == nil)

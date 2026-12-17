@@ -60,7 +60,7 @@ struct ActivitiesView: View {
             .searchable(text: $search, prompt: "Name or sport")
             .refreshable { await model.refresh(everything: true) }
             .navigationTitle("Activities")
-            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
         } detail: {
             if let id = model.selectedActivityID, let activity = activities.first(where: { $0.remoteID == id }) {
                 ActivityDetailView(

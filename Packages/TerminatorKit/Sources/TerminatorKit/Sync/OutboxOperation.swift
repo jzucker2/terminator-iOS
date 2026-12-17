@@ -83,6 +83,15 @@ public struct QueuedOperation: Sendable, Equatable {
     public var id: UUID
     public var operation: OutboxOperation
     public var attempts: Int
+    /// Not to be tried before then (it failed last time), unless the user asks (pull to refresh).
+    public var nextAttemptAt: Date?
+
+    public init(id: UUID, operation: OutboxOperation, attempts: Int, nextAttemptAt: Date? = nil) {
+        self.id = id
+        self.operation = operation
+        self.attempts = attempts
+        self.nextAttemptAt = nextAttemptAt
+    }
 }
 
 /// What the server said to a queued operation that worked.

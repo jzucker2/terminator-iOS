@@ -14,7 +14,7 @@ public enum SchemaV1: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [
             SchemaV1.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV2.CachedProfile.self,
-            PendingOperation.self, SyncIssue.self
+            SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
 
@@ -59,7 +59,7 @@ public enum SchemaV2: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [
             SchemaV3.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV2.CachedProfile.self,
-            PendingOperation.self, SyncIssue.self
+            SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
 
@@ -93,7 +93,7 @@ public enum SchemaV3: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [
             SchemaV3.CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
-            PendingOperation.self, SyncIssue.self
+            SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
 
@@ -141,7 +141,7 @@ public enum SchemaV4: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
-            PendingOperation.self, SyncIssue.self
+            SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
 }
@@ -174,30 +174,72 @@ public enum SchemaV7: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         SchemaV6.models + [CachedRotation.self]
     }
+
+    /// A queued change before 0.18.0: no `nextAttemptAt`. Don't change it: the migration reads
+    /// stores of this shape (SchemaV1's to SchemaV6's too).
+    @Model
+    public final class PendingOperation {
+        @Attribute(.unique) public var id: UUID
+        public var createdAt: Date
+        public var entityKey: String
+        public var payload: Data
+        public var attempts: Int
+        public var lastError: String?
+
+        init(operation: OutboxOperation, createdAt: Date = .now) throws {
+            id = UUID()
+            self.createdAt = createdAt
+            entityKey = operation.entityKey
+            payload = try JSONCoding.makeEncoder().encode(operation)
+            attempts = 0
+        }
+
+        var operation: OutboxOperation? {
+            try? JSONCoding.makeDecoder().decode(OutboxOperation.self, from: payload)
+        }
+    }
+}
+
+/// 0.18.0: a queued change the server keeps failing waits before its next try, and when that is
+/// is stored (``PendingOperation/nextAttemptAt``). Only that changed: the other models are
+/// SchemaV7's.
+public enum SchemaV8: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(8, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
+            CachedHome.self, CachedRotation.self
+        ]
+    }
 }
 
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
+         SchemaV8.self]
     }
 
     public static var stages: [MigrationStage] {
         // Each added only optional properties or new models, which a lightweight migration
-        // fills with nil or leaves empty; the next pull fills them in.
+        // fills with nil or leaves empty; the next pull fills them in. (SchemaV8's
+        // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
             .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
             .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
             .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
-            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self)
+            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
+            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self)
         ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV7
+    public typealias CurrentSchema = SchemaV8
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {

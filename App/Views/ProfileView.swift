@@ -35,7 +35,7 @@ struct ProfileView: View {
             }
             .navigationDestination(isPresented: $model.showsSettings) { SettingsView() }
             .refreshable { await model.refresh(everything: true) }
-            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
+            .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
             .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }
             .sheet(isPresented: $editingRotation) { RotationEditorSheet(current: rotations.first?.rules ?? .none) }
         }

@@ -31,9 +31,19 @@ public actor SyncEngine {
         public var activityPageSize = 200
         public var measurements = 500
         public var days = 366
-        /// Tries at a queued change that keeps failing (5xx) before giving up on it. Being
+        /// Tries at a queued change that keeps failing (5xx, 429) before giving up on it. Being
         /// offline doesn't count.
         public var maxAttempts = 5
+        /// How long a change waits after each failed try (the first, the second, ...; the last
+        /// for any after), so a struggling server isn't asked again at every sync: with five
+        /// tries, it's given up on about 2.5 hours after the first failed.
+        public var retryWaits: [TimeInterval] = [60, 5 * 60, 30 * 60, 2 * 60 * 60]
+
+        /// The wait after `failedTries` failed tries (1 or more).
+        func retryWait(afterFailedTries failedTries: Int) -> TimeInterval {
+            guard let last = retryWaits.last else { return 0 }
+            return failedTries - 1 < retryWaits.count ? retryWaits[max(failedTries - 1, 0)] : last
+        }
 
         public init() {}
     }
@@ -51,21 +61,29 @@ public actor SyncEngine {
         public static func < (lhs: Pull, rhs: Pull) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
-    private let api: APIClient
+    let api: APIClient
     nonisolated public let store: SyncStore
-    private let limits: Limits
-    private let cursors: ChangesCursors
+    let limits: Limits
+    let cursors: ChangesCursors
+    /// The time now: a fixed one in tests, which then don't wait for real.
+    let now: @Sendable () -> Date
+    /// A sync for when the oldest queued change's wait ends (``scheduleRetry(at:)``).
+    var retry: Task<Void, Never>?
     private var running: Task<SyncReport, Never>?
     /// The sync that callers arriving while one runs share (see ``sync(_:)``).
     private var followUp: Task<SyncReport, Never>?
     private var followUpPull = Pull.none
 
     /// `cursors`: where the `/changes` cursor is kept (the app's UserDefaults; in memory for tests).
-    public init(api: APIClient, store: SyncStore, limits: Limits = Limits(), cursors: ChangesCursors = .inMemory()) {
+    public init(
+        api: APIClient, store: SyncStore, limits: Limits = Limits(), cursors: ChangesCursors = .inMemory(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.api = api
         self.store = store
         self.limits = limits
         self.cursors = cursors
+        self.now = now
     }
 
     // MARK: Changes from the app (cache first, then the server)
@@ -186,6 +204,8 @@ public actor SyncEngine {
     /// Stops any sync that's running or waiting, and returns once they've ended. Before wiping
     /// the cache (log out), so a pull that was under way can't write the old data back.
     public func cancelSyncs() async {
+        retry?.cancel()
+        retry = nil
         let tasks = [running, followUp].compactMap(\.self)
         for task in tasks {
             task.cancel()
@@ -199,8 +219,11 @@ public actor SyncEngine {
         var outcome = SyncReport.Outcome.succeeded
         var sent = 0
         do {
-            let push = try await pushPending()
+            // Pull to refresh is the user asking to try now: a change waiting after a failed try
+            // goes too.
+            let push = try await pushPending(sendingWaiting: pull == .everything)
             sent = push.sent
+            if let next = push.nextTry { scheduleRetry(at: next) }
             if let stuck = push.error {
                 // Something failed but may work later. Pull all the same: a pull never
                 // overwrites a change still queued, and the app should show fresh data.
@@ -226,149 +249,6 @@ public actor SyncEngine {
     private func report(_ outcome: SyncReport.Outcome, sent: Int) async -> SyncReport {
         let pending = (try? await store.pendingCount()) ?? 0
         return SyncReport(outcome: outcome, sent: sent, pending: pending, finishedAt: .now)
-    }
-
-    /// Sends the outbox, oldest first, so changes reach the server in the order they were made.
-    ///
-    /// - Offline, or the login gone: stops, and throws.
-    /// - An error that may pass (a 5xx, a 429): stops, keeping the change for next time, and
-    ///   returns the error. After `maxAttempts` such failures the change is given up on, so one
-    ///   bad change can't hold up the rest forever.
-    /// - Refused for good (a 422): the change is undone and reported, and the rest are sent.
-    private func pushPending() async throws -> PushResult {
-        do {
-            let result = try await sendQueued()
-            await store.endSending()
-            return result
-        } catch {
-            await store.endSending()
-            throw error
-        }
-    }
-
-    /// How sending the outbox went.
-    private struct PushResult {
-        var sent: Int
-        /// What stopped it, when it may pass.
-        var error: APIError?
-    }
-
-    /// Each operation is marked as being sent (``SyncStore/beginSending(_:)``) until the next one
-    /// is, or the push ends.
-    ///
-    /// A change refused for good, or given up on, is undone here only as far as the cache knows:
-    /// the server's values come back with a pull of it, and nothing changed there for `/changes`
-    /// to send. So each refusal forgets the cursor at once, and the next pull, in this sync or
-    /// after a restart, is a `reset`, which pulls everything. Refusals are rare.
-    private func sendQueued() async throws -> PushResult {
-        var sent = 0
-        for queued in try await store.pendingOperations() {
-            try Task.checkCancellation()
-            guard let operation = try await store.beginSending(queued.id) else { continue }
-            do {
-                let outcome = try await send(operation)
-                try await store.complete(queued.id, outcome: outcome)
-                sent += 1
-            } catch let error as APIError where error.isOffline || error == .unauthorized || error == .notLoggedIn {
-                throw error
-            } catch let error as APIError where error.isRetryable {
-                if queued.attempts + 1 >= limits.maxAttempts {
-                    try await store.fail(
-                        queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))"
-                    )
-                    cursors.forgetAll()
-                    continue
-                }
-                try await store.recordAttempt(queued.id, error: error.localizedDescription)
-                return PushResult(sent: sent, error: error)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                // A rename or edit of an activity the server no longer has (deleted on Strava or
-                // the web): the row goes now. A pull keeps it while the change is queued, and
-                // `/changes` lists a deletion only once, so nothing else would remove it.
-                try await store.fail(queued.id, message: error.localizedDescription, activityGone: Self.isNotFound(error))
-                cursors.forgetAll()
-            }
-        }
-        return PushResult(sent: sent, error: nil)
-    }
-
-    private static func isNotFound(_ error: any Error) -> Bool {
-        if case APIError.http(status: 404, _) = error { return true }
-        return false
-    }
-
-    private func send(_ operation: OutboxOperation) async throws -> OperationOutcome {
-        switch operation {
-        case let .renameActivity(id, name, onStrava, preset):
-            let rename = ActivityRename(name: name, strava: onStrava, preset: preset ?? false)
-            let dto = try await api.send(API.renameActivity(id, rename))
-            return .renamed(dto)
-        case let .editActivity(id, edit):
-            return .edited(try await api.send(API.editActivity(id, edit)))
-        case let .deleteMeasurement(localID, remoteID):
-            do {
-                _ = try await api.send(API.deleteMeasurement(remoteID))
-            } catch APIError.http(status: 404, _) {
-                // Already gone there: that's what we wanted.
-            }
-            return .deletedMeasurement(localID: localID)
-        case let .deleteDay(day):
-            do {
-                _ = try await api.send(API.deleteDay(day))
-            } catch APIError.http(status: 404, _) {}
-            return .deletedDay(day)
-        case let .updateGear(id, change):
-            return .gearUpdated(try await api.send(API.updateGear(id, change)))
-        case let .setRotation(rules):
-            // It replaces the rules whole, so a second try after a lost answer stores the same.
-            return .rotationSet(try await api.send(API.setRotationRules(rules)))
-        default:
-            return try await sendInjury(operation)
-        }
-    }
-
-    /// A change to an injury or check-in. The server ids are looked up as it's sent: an injury
-    /// added offline has one only once its add has been sent, just before.
-    private func sendInjury(_ operation: OutboxOperation) async throws -> OperationOutcome {
-        switch operation {
-        case let .addInjury(localID, fields):
-            // Its local id is its client id: if an earlier try was stored and its answer lost,
-            // the server answers with that one rather than adding another.
-            return .injuryAdded(localID: localID, try await api.send(API.addInjury(fields, clientID: localID)))
-        case let .updateInjury(localID, fields):
-            guard let remote = try await store.injuryRemoteID(localID) else { return .skipped }
-            return .injuryUpdated(localID: localID, try await api.send(API.updateInjury(remote, fields)))
-        case let .deleteInjury(localID):
-            if let remote = try await store.injuryRemoteID(localID) {
-                do {
-                    _ = try await api.send(API.deleteInjury(remote))
-                } catch APIError.http(status: 404, _) {}
-            }
-            return .injuryDeleted(localID: localID)
-        default:
-            return try await sendCheckIn(operation)
-        }
-    }
-
-    private func sendCheckIn(_ operation: OutboxOperation) async throws -> OperationOutcome {
-        switch operation {
-        case let .addCheckIn(injuryLocalID, localID, fields):
-            guard let remote = try await store.injuryRemoteID(injuryLocalID) else {
-                throw InjuryRules.Problem(message: "its injury isn't on the server")
-            }
-            return .checkInAdded(localID: localID, try await api.send(API.addCheckIn(remote, fields, clientID: localID)))
-        case let .deleteCheckIn(injuryLocalID, localID):
-            if let injury = try await store.injuryRemoteID(injuryLocalID), let checkIn = try await store.checkInRemoteID(localID) {
-                do {
-                    _ = try await api.send(API.deleteCheckIn(injury, checkIn))
-                } catch APIError.http(status: 404, _) {}
-            }
-            return .checkInDeleted(localID: localID)
-        default:
-            return .skipped
-        }
     }
 
     /// Pulls the profile, what changed since the last pull (or everything), the rotation and Home.

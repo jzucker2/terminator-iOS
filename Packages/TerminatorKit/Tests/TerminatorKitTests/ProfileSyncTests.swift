@@ -296,7 +296,7 @@ extension StoreSuites {
                 let schema = Schema(versionedSchema: SchemaV4.self)
                 let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
                 let context = ModelContext(old)
-                context.insert(try PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
+                context.insert(try SchemaV7.PendingOperation(operation: .renameActivity(activityID: id, name: "Mine", onStrava: false)))
                 try context.save()
             }
             let migrated = ModelContext(try TerminatorStore.makeContainer(url: url))
