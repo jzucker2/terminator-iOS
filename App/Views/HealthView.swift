@@ -76,11 +76,12 @@ struct HealthView: View {
                 }
             }
             .refreshable {
+                // Sends what's new in Health first, then pulls everything, as pull to refresh
+                // does on every tab.
                 if model.health?.isConnected == true {
                     await model.uploadHealth()
-                } else {
-                    await model.refresh()
                 }
+                await model.refresh(everything: true)
             }
             .navigationTitle("Health")
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }

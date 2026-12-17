@@ -58,7 +58,7 @@ struct ActivitiesView: View {
                 }
             }
             .searchable(text: $search, prompt: "Name or sport")
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(everything: true) }
             .navigationTitle("Activities")
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pendingCount: pending.count) }
         } detail: {

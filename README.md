@@ -52,7 +52,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   own), make it your default, retire it, or mark it for runs. All of it works offline.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
   edits, deletes, gear settings, injuries and check-ins, the rotation) show at once, are queued, and are sent in order when the server can be
-  reached. Deletes go both ways. See [Architecture](docs/architecture.md#offline-mode).
+  reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
+  refresh pulls everything). See [Architecture](docs/architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
 - **Apple Health sync:** weight, waist, body fat, lean mass, BMI, height and daily totals
@@ -201,7 +202,7 @@ pull requests can't merge the same version.
 
 - **`Packages/TerminatorKit/Tests`** (Swift Testing, run on the Mac): decoding the server's
   JSON, the API client (token refresh shared between requests, logging out offline), and the
-  offline cache and outbox: renames and edits made offline, deletes both ways, queued changes merging, migrating the
+  offline cache and outbox: renames and edits made offline, deletes both ways, queued changes merging, pulling only what changed, migrating the
   cache's schema,
   refused changes undone, an expired login.
 - **`AppTests`** (Swift Testing, in the simulator): the app model's flows, such as logging in,

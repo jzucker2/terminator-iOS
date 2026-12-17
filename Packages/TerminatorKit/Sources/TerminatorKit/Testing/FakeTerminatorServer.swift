@@ -71,6 +71,13 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var inFlight = 0
         public var maxInFlight = 0
         public var uploads: [HealthUpload] = []
+        /// What each cursor `GET /changes` gave stood for, to answer what changed since.
+        var changesSnapshots: [String: ChangesSnapshot] = [:]
+        var changesCount = 0
+        /// The `since` each `GET /changes` sent (nil: none).
+        public var changesAsked: [String?] = []
+        /// Answer `reset` to every `GET /changes`, as the server does when too much changed.
+        public var changesResetsAlways = false
     }
 
     private let state: Mutex<State>
@@ -331,6 +338,8 @@ public final class FakeTerminatorServer: HTTPTransport {
                 daily: .init(stored: upload.daily.count, updated: 0, unchanged: 0, refused: [])
             )
             return (200, try encoder.encode(result))
+        case ("GET", "changes"):
+            return try routeChanges(url: url, state: &state)
         case ("GET", "home"):
             return try routeHome(url: url, state: &state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":

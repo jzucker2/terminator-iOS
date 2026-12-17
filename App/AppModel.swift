@@ -73,6 +73,7 @@ final class AppModel {
     /// Where the store is kept, when a test gives it; nil for the app's own place.
     let storeURL: URL?
     private let protectedData: ProtectedData
+    @ObservationIgnored private let changesCursors: ChangesCursors  // forgotten on log out
     /// A start over is under way (``startOverWithNewSavedData()``).
     private var isStartingOver = false
     let api: APIClient
@@ -98,6 +99,7 @@ final class AppModel {
     init(configuration: AppConfiguration = .current()) {
         storeURL = configuration.storeURL
         protectedData = configuration.protectedData
+        changesCursors = configuration.changesCursors
         let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore, at: configuration.storeURL)
         container = opened.container
         storeProblem = opened.problem
@@ -149,7 +151,7 @@ final class AppModel {
         // would have taken Health as not connected and its switch as the default.
         readHealthState()
         let store = await SyncStore.make(container: container)
-        engine = SyncEngine(api: api, store: store)
+        engine = SyncEngine(api: api, store: store, cursors: changesCursors)
         network.start { [weak self] in
             Task { await self?.refresh() }
         }
@@ -330,7 +332,7 @@ final class AppModel {
         storeCouldNotOpen = false
         selectedActivityID = nil
         if engine != nil {
-            engine = SyncEngine(api: api, store: await SyncStore.make(container: container))
+            engine = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: changesCursors)
         }
         Log.app.notice("Started over with new saved data; the unreadable copy is set aside")
         await refresh()
@@ -350,6 +352,7 @@ final class AppModel {
         // Stop any sync first: a pull under way would write the old account's data back.
         await engine?.cancelSyncs()
         try? await engine?.store.wipe()
+        changesCursors.forgetAll()
         await health?.reset()
         lastReport = nil
         lastHealthUpload = nil
@@ -388,14 +391,16 @@ final class AppModel {
 
     // MARK: Syncing
 
-    func refresh() async {
+    /// Sends queued changes and pulls what changed. `everything`: pulls it all whatever changed
+    /// (pull to refresh, the way to put right anything the cache has wrong).
+    func refresh(everything: Bool = false) async {
         guard phase == .loggedIn, let engine else { return }
         syncsRunning += 1
         defer { syncsRunning -= 1 }
         // Beside the sync: neither waits for the other.
         async let config: Void = loadClientConfig()
         async let presets: Void = loadNamePresets()
-        let report = await engine.sync()
+        let report = await engine.sync(everything ? .everything : .changes)
         await config
         await presets
         lastReport = .newest(lastReport, report)

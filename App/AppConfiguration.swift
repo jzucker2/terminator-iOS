@@ -14,6 +14,9 @@ struct AppConfiguration {
     var storeURL: URL?
     /// A wait until the phone's protected data (the store's file) can be read.
     var protectedData = ProtectedData.device
+    /// Where the last `GET /changes` cursor is kept: UserDefaults, or memory for the fake server
+    /// (a new one each launch, which wouldn't know a cursor from the last).
+    var changesCursors = ChangesCursors(defaults: .standard)
 
     static let uiTestingArgument = "-ui-testing"
     /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
@@ -45,7 +48,7 @@ struct AppConfiguration {
     ) -> AppConfiguration {
         AppConfiguration(
             transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
-            usesHealthKit: false, usesPush: false
+            usesHealthKit: false, usesPush: false, changesCursors: .inMemory()
         )
     }
 }

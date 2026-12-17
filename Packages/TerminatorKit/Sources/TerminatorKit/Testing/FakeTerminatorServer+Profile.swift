@@ -98,13 +98,7 @@ extension FakeTerminatorServer {
         if parts.count >= 2, index == nil { return (404, try encoder.encode(["detail": "Injury not found"])) }
         switch (method, parts.count) {
         case ("GET", 1):
-            let listed = state.injuries.sorted(by: Self.listOrder).map { injury -> InjuryDTO in
-                var summary = injury
-                summary.lastCheckIn = injury.checkIns?.first
-                summary.checkIns = nil
-                return summary
-            }
-            return (200, try encoder.encode(listed))
+            return (200, try encoder.encode(Self.injuryList(state)))
         case ("POST", 1):
             return try addInjury(body: body, state: &state)
         case ("GET", 2):
@@ -135,6 +129,16 @@ extension FakeTerminatorServer {
     }
 
     /// Current ones first (latest start first), then the rest (latest end first).
+    /// `GET /injuries`: each with its latest check-in only.
+    static func injuryList(_ state: State) -> [InjuryDTO] {
+        state.injuries.sorted(by: listOrder).map { injury in
+            var summary = injury
+            summary.lastCheckIn = injury.checkIns?.first
+            summary.checkIns = nil
+            return summary
+        }
+    }
+
     private static func listOrder(_ lhs: InjuryDTO, _ rhs: InjuryDTO) -> Bool {
         switch (lhs.endedOn, rhs.endedOn) {
         case (nil, nil): lhs.startedOn > rhs.startedOn
