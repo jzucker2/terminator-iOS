@@ -78,10 +78,12 @@ The schema is versioned (`Persistence/Schema.swift`). The cache could be rebuilt
 server, but its queued changes couldn't, so a change to a stored property gets a new schema
 and a migration stage rather than a wipe. A model that changed keeps its old shape, frozen,
 in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
-and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start); the rest are
-shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries and check-ins;
-SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes nothing. `SyncTests`, `ProfileSyncTests`,
-`HomeSyncTests` and `RotationSyncTests` migrate stores of each older shape on disk.
+and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start;
+`SchemaV7.PendingOperation`, before 0.18.0's SchemaV8 added when a failed change may be tried
+again); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes
+nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`, `RotationSyncTests` and
+`RetrySyncTests` migrate stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
 (`TerminatorStore.makeAppContainer`), and the file as it is, until one of the cases below
