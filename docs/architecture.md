@@ -201,6 +201,17 @@ against a change, but one that fails five times otherwise (a `5xx` the server ke
 it) is given up on and reported, so it can't hold up the rest. A failed send doesn't stop the
 pull after it: a pull never overwrites a change still queued.
 
+A change that failed waits before its next try, so a struggling server isn't asked again at
+every sync: 1 minute after the first failure, then 5 minutes, 30 minutes and 2 hours (0.18.0,
+`SyncEngine.Limits.retryWaits`), so it's given up on about 2.5 hours after it first failed.
+When it may be tried again is stored on its row (`PendingOperation.nextAttemptAt`, SchemaV8),
+so a restart doesn't ask at once. Until then a sync stops at it, and the changes after it wait
+behind it, in order; while the app runs, the engine syncs again when the wait ends. Pull to
+refresh is the user asking to try now: it sends a waiting change at once. A newer change to the
+same thing replaces it and is tried at once. The banner at the bottom of the tabs says when the
+next try is. The server sends `Retry-After` only from its login and bug report routes, never
+the ones the outbox sends to, so the waits don't read it.
+
 One sync runs at a time. Callers that arrive while one runs share a single follow-up sync,
 which pulls the most any of them asked for (nothing, what changed, or everything). So a change queued after a sync started is always sent,
 and ten callers at once (each Health observer firing, say) cost two syncs, not ten. Syncs run:
@@ -323,6 +334,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
+| `POST /users/me/password` | Never sent again: it isn't safe to (a lost answer may mean the password changed and the old tokens are dead). Online only, on a tap, never queued; with no answer the app says the password may have changed, and to log in with the new one if asked (0.18.0, the server's 0.65.0) |
 | `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
 
 ## Logging in
@@ -332,8 +344,13 @@ phone and returns tokens tied to it, plus its push token if it has one. The devi
 install's id (`client_id`, Apple's `identifierForVendor`), so a login retried after a lost
 answer, or a later login from the same install, gets the same device back rather than another. Access tokens last 30
 minutes and refresh tokens 14 days; `APIClient` refreshes as needed. If the refresh is refused
-(the device was removed, "log out everywhere", a password change), the login is cleared and the
-app returns to the login screen saying why.
+(the device was removed, "log out everywhere", a password change elsewhere), the login is
+cleared and the app returns to the login screen saying why.
+
+Changing the password in Settings › Account (`POST /users/me/password`, the server's 0.65.0)
+asks for the current one too. The server ends every other login and answers this one's new
+tokens, which replace the old ones in the keychain: this phone stays logged in, with the same
+device, so its notifications keep coming. It's sent once, online only (see the table above).
 
 Or it logs in with a **QR code** from the server's Settings › Logins, following the server's
 [Logging in with a QR code](https://jzucker2.github.io/terminator/accounts/#logging-in-with-a-qr-code).
