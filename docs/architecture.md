@@ -179,6 +179,13 @@ outbox lines say what kind of change it was, never what it was about. An injury'
 cached: its activities can reach back further than the cached ones. One made here and not sent
 yet has none to read.
 
+Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
+activities as the server's filters would match them (`unknown` for no sport, `none` for no
+gear), so it works offline. Its totals (`GET /activities/totals`) send the same filter and are
+read from the server as the Totals screen shows them, not cached: they add up every activity,
+and the cache holds only the newest 600. So the list and the totals can differ for a date range
+reaching back past the cache.
+
 The workout rotation's rules (`GET`/`PUT /rotation/rules`: its days, the workouts paused, and
 whether Home shows it) are one row, `CachedRotation`, kept as JSON (lists of lists, only shown
 and replaced whole). Each pull fetches them before `/home`; a server without them (a `404`)

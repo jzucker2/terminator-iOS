@@ -1,7 +1,7 @@
 import XCTest
 
 /// Changing what the lists show: picking shoes from the list's menu and editing an activity,
-/// deleting a measurement.
+/// filtering activities and their totals, deleting a measurement.
 final class ActivityUITests: UITestCase {
     func testEditAnActivity() throws {
         waitForHome()
@@ -24,9 +24,22 @@ final class ActivityUITests: UITestCase {
 
         let commute = app.switches["edit.commute"]
         XCTAssertTrue(commute.waitForExistence(timeout: 5))
+        // The sheet opens at half height, with Commute on its last row beside the home indicator,
+        // where a tap can be lost (on CI, both were). Pulled up to full height, it's mid-screen.
+        // Dragged by its title bar, as a person would: a quick swipe scrolls the form instead.
+        let window = app.windows.firstMatch
+        let screenHeight = window.frame.height
+        app.navigationBars["Edit"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.2, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+        // The switch inside the identified element: that one has no frame of its own.
+        let toggle = commute.switches.firstMatch
+        let raised = NSPredicate { _, _ in toggle.frame.maxY < screenHeight * 0.75 }
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 10), .completed,
+            "the edit sheet didn't grow to full height"
+        )
         // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy
         // machine a tap can still be lost, so check that it flipped, and try once more if not.
-        let toggle = commute.switches.firstMatch
         toggle.tap()
         if !waitForValue("1", of: toggle) {
             toggle.tap()
@@ -39,6 +52,26 @@ final class ActivityUITests: UITestCase {
         let tags = app.staticTexts["activity.tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
         XCTAssertEqual(tags.label, "Commute")
+    }
+
+    func testFilteringActivitiesAndTheirTotals() throws {
+        waitForHome()
+        openTab("Activities")
+        let run = app.staticTexts["Morning Run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        // Yoga only: the runs go, the yoga stays.
+        app.buttons["activities.filter"].tap()
+        let yoga = app.buttons["Yoga"]
+        XCTAssertTrue(yoga.waitForExistence(timeout: 5), "the filter menu didn't open")
+        yoga.tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: run)
+        wait(for: [gone], timeout: 10)
+        XCTAssertTrue(app.staticTexts["Evening Yoga"].exists)
+        // The totals add up what the filter shows: the one yoga session.
+        app.buttons["activities.totals"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["totals.chart"].waitForExistence(timeout: 15), "the totals weren't read")
+        let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 activity'")).firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
     }
 
     func testDeleteAMeasurement() throws {

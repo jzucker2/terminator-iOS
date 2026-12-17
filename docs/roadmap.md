@@ -19,7 +19,8 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
-  sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
+  sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
+  on relaunch, and can't sort; measurements and devices have neither.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
@@ -34,8 +35,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Activities
 
-- [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
-  (`/activities/totals`) with Swift Charts.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
@@ -121,6 +120,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
+- [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
+  full below what's in use, so a long history pushes nothing useful but takes the screen. Show
+  it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
+  it), closed to start with. To decide: whether it remembers being opened between launches.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
@@ -196,6 +199,14 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Read the server's dates in the Gregorian calendar** (found in 0.21.0): `DayKey` reads and
+  writes the server's `yyyy-MM-dd` with whatever calendar it's given, by default the phone's
+  (`Calendar.current`). On a phone set to another calendar (Buddhist, Japanese, Hebrew…) every
+  server date the app shows is misread: injuries and check-ins, Home, steps, the course, and
+  totals' period titles. Fix it in `DayKey` (a Gregorian calendar in the given calendar's time
+  zone), with tests run under a non-Gregorian `Calendar.current`.
+- [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
+  (`by_preset`) as well as by sport; Totals only offers sports.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
   activities but doesn't open them. One that's cached could open its page; one older than the
   cache would need `GET /activities/{id}`.
@@ -254,6 +265,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Filters and totals** (0.21.0): Activities narrows to sports, gear (or none) and a date
+  range from its toolbar, on the cached activities, so offline too. Totals shows what that
+  filter matches per week, month or year (`GET /activities/totals`), as a Swift Charts bar chart
+  of distance, time, elevation or count, split by sport if asked, with a row per period and the
+  Garmin devices named. Totals are read from the server (online only), since they add up every
+  activity, not just the newest cached ones.
 - [x] **An injury's course** (0.20.0): an injury's page links to its course
   (`GET /injuries/{id}/course`), each day's check-ins beside that day's activities, newest
   first, narrowed to sports and name presets from the toolbar, as on the server's injury page.

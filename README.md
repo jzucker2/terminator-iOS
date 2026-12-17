@@ -44,7 +44,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
   Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
-  notifications again, without opening it.
+  notifications again, without opening it. Filter the list by sport, gear and date, and see
+  totals of what the filter matches per week, month or year, charted by sport (totals need the
+  network).
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
