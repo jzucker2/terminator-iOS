@@ -451,9 +451,9 @@ Each kind of notification has its own switch on the server (`notify_run_shoes`,
 `notify_run_rename`, `notify_workout`, `notify_yoga`, with when one of each was last sent), and
 "For every run" (`notify_run_always`, the server's 0.61.0) goes with them.
 
-**Preferences offline (0.22.0).** Every preference kept on the server changes from the cache
-and through the outbox, like gear's settings: units, the week's first day and the daily step
-goal (Settings › Preferences), the notification switches and the post-run stretch. The profile
+**Preferences offline (0.22.0).** Every preference kept on the server changes from the cache and
+through the outbox, like gear's settings: units, the week's first day and the daily step goal
+(Settings › Preferences), the notification switches and the post-run stretch. The profile
 (`CachedProfile`, SchemaV9) holds them all, when each kind was last sent, and the server's
 preferences as last pulled or answered (`serverPreferences`, JSON of `Preferences`), so Settings
 works offline and from the first draw. A change (`SyncStore.changePreferences`) is queued a
@@ -462,11 +462,12 @@ setting at a time (`OutboxOperation.updatePreferences`, keyed `preferences:<fiel
 undoes only itself. What's shown is always the server's copy with every queued change on top,
 oldest first (`SyncStore.showQueuedPreferences`), worked out again after a pull, an answer or a
 refusal: a pull never loses a change still queued, and a refusal shows the server's value again
-without the network and says so in the sync banner. A sync follows each change, so its pull
-brings what the change affects (Home's week and goal, which runs miss a stretch). Before the
-first pull after updating to 0.22.0 the switches and the server's copy are nil (a lightweight
-migration adds them empty): Settings shows the switches once that pull has run, and a change
-made before it goes on what's shown.
+without the network and says so in the sync banner. While a change waits, the profile's
+`syncState` is `pendingUpdate` and Settings says it hasn't been sent, as gear's settings do. A
+sync follows each change, so its pull brings what the change affects (Home's week and goal,
+which runs miss a stretch). Before the first pull after updating to 0.22.0 the switches and the
+server's copy are nil (a lightweight migration adds them empty): Settings shows the switches
+once that pull has run, and a change made before it goes on what's shown.
 
 The name presets (`/users/me/name-presets`) are still online only (the roadmap's "Name presets
 offline"): kept only in memory (`AppModel.namePresets`), as each refresh reads them, and their

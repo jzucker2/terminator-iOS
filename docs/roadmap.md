@@ -268,10 +268,10 @@ logs directly from the Collector.
   notification switches ("For every activity", "For every run", each kind's) and the post-run
   stretch change offline: shown at once from the cache, queued in the outbox a setting at a time
   (`PATCH /users/me/preferences`), and sent when the server can be reached; a refused one shows
-  the server's value again and says so. Settings reads them all from the cache, so it works
-  offline too. The profile keeps the switches and the server's copy of the preferences
-  (SchemaV9, a lightweight migration: they show after the first pull). Name presets stay online
-  ("Name presets offline").
+  the server's value again and says so. Settings says when one hasn't been sent yet, and reads
+  them all from the cache, so it works offline too. The profile keeps the switches and the
+  server's copy of the preferences (SchemaV9, a lightweight migration: they show after the first
+  pull). Name presets stay online ("Name presets offline").
 - [x] **The server's contract test caught up** (with 0.22.0; the server's 0.67.0,
   [terminator#89](https://github.com/jzucker2/terminator/pull/89), and
   [terminator#84](https://github.com/jzucker2/terminator/issues/84) for `/changes`): its
