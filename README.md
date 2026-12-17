@@ -43,11 +43,14 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
+  Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
+  notifications again, without opening it.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
   better or worse, a note); an injury's page shows whether it's current, its latest pain and a
-  chart of pain over time, and its check-ins say which day of it they were. Set up the workout rotation: a day for each of your name presets,
+  chart of pain over time, and its check-ins say which day of it they were. Its course shows its
+  check-ins beside each day's activities, narrowed to sports or presets (needs the network). Set up the workout rotation: a day for each of your name presets,
   workouts paused for a while, and whether Home shows it.
   See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
   own), make it your default, retire it, or mark it for runs. All of it works offline.

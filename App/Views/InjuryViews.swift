@@ -115,6 +115,16 @@ struct InjuryDetailView: View {
             Section { header }
             actions
             painChart
+            Section {
+                NavigationLink {
+                    InjuryCourseView(injury: injury)
+                } label: {
+                    Label("Its course", systemImage: "calendar.day.timeline.leading")
+                }
+                .accessibilityIdentifier("injury.course")
+            } footer: {
+                Text("Its check-ins beside what you did each day. Needs the network.")
+            }
             Section("Check-ins") {
                 ForEach(checkIns) { checkIn in
                     CheckInRow(checkIn: checkIn, injuryStart: injury.startDay)

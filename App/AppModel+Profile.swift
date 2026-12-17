@@ -46,4 +46,13 @@ extension AppModel {
     func deleteCheckIn(_ localID: UUID) async throws {
         try await engine?.deleteCheckIn(localID)
     }
+
+    /// An injury's course (``API/injuryCourse(_:filter:)``), read from the server as it shows:
+    /// online only, and not cached. One made here that hasn't reached the server has none yet.
+    func injuryCourse(_ remoteID: UUID?, filter: CourseFilter) async throws -> [CourseDayDTO] {
+        guard let remoteID else {
+            throw APIError.transport("This injury hasn't reached the server yet. Its course shows once it has.")
+        }
+        return try await api.send(API.injuryCourse(remoteID, filter: filter))
+    }
 }

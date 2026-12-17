@@ -174,7 +174,10 @@ with it (a start moved earlier), so it must still go first. The engine sends eac
 it is when its turn comes (`SyncStore.beginSending` returns it), not as it was when the queue
 was read. A refused delete takes back
 what was dropped with it (check-ins made here go, ones deleted here come back). Injuries are health information: a refusal's `SyncIssue` and a bug report's
-outbox lines say what kind of change it was, never what it was about.
+outbox lines say what kind of change it was, never what it was about. An injury's course
+(`GET /injuries/{id}/course`, 0.20.0) is read from the server as its screen shows it and isn't
+cached: its activities can reach back further than the cached ones. One made here and not sent
+yet has none to read.
 
 The workout rotation's rules (`GET`/`PUT /rotation/rules`: its days, the workouts paused, and
 whether Home shows it) are one row, `CachedRotation`, kept as JSON (lists of lists, only shown
