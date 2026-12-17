@@ -215,13 +215,6 @@ logs directly from the Collector.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
   activities but doesn't open them. One that's cached could open its page; one older than the
   cache would need `GET /activities/{id}`.
-- [ ] **Tell the server the app reads check-ins from `/changes`** (0.19.0): once it's released,
-  the server's `tests/test_mobile_app.py` and `docs/ios-app.md` add `check_ins` and
-  `deleted.check_ins`, as [#35](https://github.com/jzucker2/terminator-iOS/issues/35) says.
-- [ ] **Tell the server the app changes the password** (0.18.0): once it's released, the
-  server's contract test (`tests/test_mobile_app.py`) and its `docs/ios-app.md` add
-  `POST /users/me/password`, as [#33](https://github.com/jzucker2/terminator-iOS/issues/33)
-  says. Open an issue on the server's repo for it.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
@@ -268,9 +261,6 @@ logs directly from the Collector.
   Settings sends `PATCH /users/me/preferences` with only what changed, which still holds; it
   could add that since the app's 0.22.0 they're queued offline and sent a setting at a time.
   Nothing for the server's code. Mention it at its next contract catch-up.
-- [ ] **The server's contract test and iOS page for `/changes`** ([terminator#84](https://github.com/jzucker2/terminator/issues/84)):
-  its `tests/test_mobile_app.py` and `ios-app.md` don't have the app's `GET /changes?since=`
-  yet (0.16.0). Nothing to do here; check it's closed, and copy any example its docs add.
 
 ## Done
 
@@ -282,6 +272,12 @@ logs directly from the Collector.
   offline too. The profile keeps the switches and the server's copy of the preferences
   (SchemaV9, a lightweight migration: they show after the first pull). Name presets stay online
   ("Name presets offline").
+- [x] **The server's contract test caught up** (with 0.22.0; the server's 0.67.0,
+  [terminator#89](https://github.com/jzucker2/terminator/pull/89), and
+  [terminator#84](https://github.com/jzucker2/terminator/issues/84) for `/changes`): its
+  `tests/test_mobile_app.py` and `docs/ios-app.md` now have what the app's 0.16.0 to 0.21.0 use
+  (`GET /changes`, check-ins from it, changing the password, `week_start`, editing name presets,
+  an injury's course, totals). No change to the server's code or the app's; nothing to copy.
 - [x] **Filters and totals** (0.21.0): Activities narrows to sports, gear (or none) and a date
   range from its toolbar, on the cached activities, so offline too. Totals shows what that
   filter matches per week, month or year (`GET /activities/totals`), as a Swift Charts bar chart
