@@ -14,9 +14,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var measurements: [MeasurementDTO]
         public var days: [DayDTO]
         public var devices: [DeviceDTO] = []
-        /// `GET /client-config`'s features, as the server's defaults; nil answers 404, as a server
-        /// from before 0.46.0 does.
-        public var clientFeatures: ClientFeatures? = ClientFeatures(
+        /// `GET /client-config`'s features, as the server's defaults.
+        public var clientFeatures = ClientFeatures(
             healthSync: true, backgroundRefresh: true, notificationActions: true, verboseLogging: false
         )
         /// The notification payload version each device said it reads (`push_payload_version`).
@@ -30,14 +29,13 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var gear: [GearDTO] = []
         /// Each with all its check-ins (`check_ins`), newest first.
         public var injuries: [InjuryDTO] = []
-        /// What `GET /home` answers (the parts the app reads); nil answers 404, as before 0.52.0.
-        public var home: HomeDTO?
+        /// What `GET /home` answers (the parts the app reads).
+        public var home = HomeDTO(strava: nil, rotation: nil)
         /// The `tz` each `GET /home` sent (nil: none), and the zones to answer `422` for as the
         /// server does for one its time zone data lacks (besides names no zone has).
         public var homeTimeZones: [String?] = []
-        /// The workout rotation's rules (`/rotation/rules`): nil answers 404, as a server
-        /// without them. Each `PUT` stored is counted.
-        public var rotationRules: RotationRules? = FakeTerminatorServer.sampleRotationRules
+        /// The workout rotation's rules (`/rotation/rules`). Each `PUT` stored is counted.
+        public var rotationRules = FakeTerminatorServer.sampleRotationRules
         public var rotationPuts = 0
         /// Bug reports stored, and how many were today (for the server's 10 a day).
         public var bugReports: [FakeBugReport] = []
@@ -60,9 +58,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.51.0"
-        /// `GET /version` answers `503` with a `detail`, as a proxy in front of a server that's down.
-        public var versionIsDown = false
+        public var serverVersion = "0.59.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -142,7 +138,6 @@ public final class FakeTerminatorServer: HTTPTransport {
         let route = path.split(separator: "/").joined(separator: "/")
         switch (method, route) {
         case ("GET", "version"):
-            if state.versionIsDown { return (503, try encoder.encode(["detail": "Service Unavailable"])) }
             return (200, try encoder.encode(ServerVersion(version: state.serverVersion)))
         case ("POST", "auth/device-login"):
             let login = try decoder.decode(LoginBody.self, from: body ?? Data())
@@ -181,10 +176,8 @@ public final class FakeTerminatorServer: HTTPTransport {
 
         let parts = route.split(separator: "/").map(String.init)
         let last = parts.last ?? ""
-        // Only from 0.51.0: an older server ignores the query and makes the change.
-        let dryRun = SampleTry.serverDoesDryRuns(state.serverVersion)
-            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-                .contains { $0.name == "dry_run" && $0.value == "true" } == true
+        let dryRun = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .contains { $0.name == "dry_run" && $0.value == "true" } == true
         switch (method, route) {
         case ("POST", "auth/logout-all"):
             state.validAccessToken = nil
@@ -210,17 +203,22 @@ public final class FakeTerminatorServer: HTTPTransport {
             if let units = prefs["units"] as? String { state.user.units = units }
             if let notify = prefs["notify_new_activities"] as? Bool { state.user.notifyNewActivities = notify }
             if let always = prefs["notify_always"] as? Bool { state.user.notifyAlways = always }
-            // Each kind's switch, as the server's 0.51.0 takes them.
             if let on = prefs["notify_run_shoes"] as? Bool { state.user.notifyRunShoes = on }
             if let on = prefs["notify_run_rename"] as? Bool { state.user.notifyRunRename = on }
             if let on = prefs["notify_workout"] as? Bool { state.user.notifyWorkout = on }
             if let on = prefs["notify_yoga"] as? Bool { state.user.notifyYoga = on }
+            if let on = prefs["stretch_reminders"] as? Bool { state.user.stretchReminders = on }
+            if let hours = prefs["stretch_window_h"] as? Int {
+                guard UserDTO.stretchWindowRange.contains(hours) else {
+                    return (422, try encoder.encode(["detail": "Input should be between 1 and 12"]))
+                }
+                state.user.stretchWindowHours = hours
+            }
             return (200, try encoder.encode(state.user))
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
         case ("GET", "client-config"):
-            guard let features = state.clientFeatures else { return (404, try encoder.encode(["detail": "Not Found"])) }
-            return (200, try encoder.encode(ClientConfig(features: features)))
+            return (200, try encoder.encode(ClientConfig(features: state.clientFeatures)))
         case ("PATCH", "devices/current"):
             guard var device = state.devices.last else { return (409, nil) }
             let update = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
@@ -307,17 +305,6 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(NamePresets(presets: ["Workout": state.presets], defaults: false)))
         case ("GET", "apple-health/measurements"):
             return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
-        case ("POST", "apple-health/measurements"):
-            let create = try decoder.decode(MeasurementCreate.self, from: body ?? Data())
-            guard let kind = HealthMeasurementKind(rawValue: create.kind) else { return (422, nil) }
-            let made = MeasurementDTO(
-                id: UUID(), kind: create.kind,
-                value: kind.toStoredUnit(value: create.value, from: create.unit ?? kind.storedUnit),
-                unit: kind.storedUnit, measuredAt: create.measuredAt ?? .now, source: "manual",
-                sourceName: nil, sampleID: nil
-            )
-            state.measurements.append(made)
-            return (201, try encoder.encode(made))
         case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/measurements/"):
             let id = last
             let before = state.measurements.count
@@ -444,9 +431,9 @@ public extension FakeTerminatorServer {
         let user = UserDTO(
             id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
             timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000,
-            // As the server's 0.51.0 sends them: every kind on, a run's shoes sent once.
+            // Every kind on, the stretch's window at its default, a run's shoes sent once.
             notifyRunShoes: true, notifyRunRename: true, notifyWorkout: true, notifyYoga: true,
-            runShoesNotifiedAt: now - day * 2.3
+            stretchReminders: true, stretchWindowHours: 3, runShoesNotifiedAt: now - day * 2.3
         )
         let gear = [
             GearDTO(

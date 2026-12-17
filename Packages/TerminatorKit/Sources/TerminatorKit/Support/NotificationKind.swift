@@ -1,8 +1,9 @@
 import Foundation
 
-/// A kind of follow-up notification, each with its own switch on the server (its 0.51.0), under
+/// A kind of follow-up notification, each with its own switch on the server, under
 /// `notify_new_activities`. Turning one off stops only that kind: a run with its shoes off still
-/// gets its name one. Samples ignore the switches.
+/// gets its name one. Samples ignore the switches. The stretch reminder's switch is
+/// ``StretchSettings``, in a section of its own: it also decides whether runs miss a stretch.
 public enum NotificationKind: String, CaseIterable, Sendable, Identifiable {
     case runShoes, runRename, workout, yoga
 
@@ -29,15 +30,34 @@ public struct NotificationKindSetting: Sendable, Equatable, Identifiable {
 }
 
 public extension UserDTO {
-    /// Each kind's switch and last time, or nil from a server older than 0.51.0, which sends none.
-    var notificationKinds: [NotificationKindSetting]? {
-        guard let shoes = notifyRunShoes, let rename = notifyRunRename, let workout = notifyWorkout, let yoga = notifyYoga
-        else { return nil }
-        return [
-            NotificationKindSetting(kind: .runShoes, isOn: shoes, lastSent: runShoesNotifiedAt),
-            NotificationKindSetting(kind: .runRename, isOn: rename, lastSent: runRenameNotifiedAt),
-            NotificationKindSetting(kind: .workout, isOn: workout, lastSent: workoutNotifiedAt),
-            NotificationKindSetting(kind: .yoga, isOn: yoga, lastSent: yogaNotifiedAt)
+    /// Each kind's switch and when one was last sent.
+    var notificationKinds: [NotificationKindSetting] {
+        [
+            NotificationKindSetting(kind: .runShoes, isOn: notifyRunShoes, lastSent: runShoesNotifiedAt),
+            NotificationKindSetting(kind: .runRename, isOn: notifyRunRename, lastSent: runRenameNotifiedAt),
+            NotificationKindSetting(kind: .workout, isOn: notifyWorkout, lastSent: workoutNotifiedAt),
+            NotificationKindSetting(kind: .yoga, isOn: notifyYoga, lastSent: yogaNotifiedAt)
         ]
+    }
+
+    var stretch: StretchSettings {
+        StretchSettings(isOn: stretchReminders, windowHours: stretchWindowHours, lastSent: runStretchNotifiedAt)
+    }
+}
+
+/// The post-run stretch (the server's 0.56.0): on, a run with no workout named with "stretch"
+/// starting within `windowHours` of its end is missing one, and gets a reminder about an hour
+/// after it ends. Off, no run misses one and no reminders go.
+public struct StretchSettings: Sendable, Equatable {
+    public var isOn: Bool
+    /// 1 to 12 (``UserDTO/stretchWindowRange``).
+    public var windowHours: Int
+    /// When the last reminder went (nil: never).
+    public var lastSent: Date?
+
+    public init(isOn: Bool, windowHours: Int, lastSent: Date?) {
+        self.isOn = isOn
+        self.windowHours = windowHours
+        self.lastSent = lastSent
     }
 }

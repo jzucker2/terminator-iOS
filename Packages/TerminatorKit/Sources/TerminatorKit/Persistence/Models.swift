@@ -45,7 +45,7 @@ public final class CachedActivity {
     public var isGenericName: Bool
     public var syncStateRaw: String
     /// What it's missing (``ActivityGap``), comma-separated as predicates need plain values;
-    /// nil from a server before 0.47.0.
+    /// nil when it's missing nothing.
     public var missingRaw: String?
 
     public var syncState: SyncState {
@@ -85,7 +85,7 @@ public final class CachedActivity {
         trainer = dto.trainer
         attribution = dto.attribution
         isGenericName = dto.genericName ?? false
-        missingRaw = dto.missing.flatMap { $0.isEmpty ? nil : $0.joined(separator: ",") }
+        missingRaw = dto.missing.isEmpty ? nil : dto.missing.joined(separator: ",")
     }
 
     /// Shows a rename before the server has it: a preset's name links it, any other name clears

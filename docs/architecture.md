@@ -132,7 +132,7 @@ says so since its 0.59.0): without it they'd be the server's `TIMEZONE`'s, and n
 tomorrow. Home names them from the phone's today (`HomeSummary.rotationDays`) and shows only
 yesterday to tomorrow, so an answer kept from yesterday still reads right. A zone the server
 doesn't know (a `422`) is asked again without one, so the rotation still shows, perhaps a day
-off. A server older than 0.52.0 answers 404, and Home then shows neither. When today has
+off. When today has
 nothing from a source, Home says why, the first reason that applies (`TodayNote`): for Health,
 none on the device, not connected, sync switched off, the last upload failed, or it found
 nothing all week (HealthKit answers a refused read as no data, so that's the only hint the app
@@ -282,12 +282,11 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | Request | Sent again |
 | --- | --- |
 | `POST /apple-health/samples` (batches) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
-| `POST /apple-health/measurements` | Safe once used: takes a `client_id` (the server's 0.41.0); the app doesn't add measurements by hand yet |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
-| `POST /bug-reports` (no server older than 0.54.0 is supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
+| `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
 
@@ -373,15 +372,22 @@ A **sample** (Settings › Notifications › Send a sample: `POST /devices/curre
 change nothing (`SampleTry`). The app sends the button's real request with `?dry_run=true`, so
 the server runs every check and answers with the activity as it would be, or refuses as it
 would. It doesn't go through the outbox, since nothing is to be kept. A local notification then
-says what came back. The server's version is asked first: one older than 0.51.0 ignores
-`dry_run` and would make the change, so with one the app sends nothing and says what the
-button would do.
+says what came back.
 
-Each kind of notification has its own switch on the server (its 0.51.0: `notify_run_shoes`,
+Each kind of notification has its own switch on the server (`notify_run_shoes`,
 `notify_run_rename`, `notify_workout`, `notify_yoga`, with when one of each was last sent).
 Settings reads them from `GET /users/me` as it shows them and changes them online, like the
-other notification settings. They aren't cached, so no schema change, and with an older server
-there are none.
+other notification settings. They aren't cached, so no schema change.
+
+The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, read and
+changed the same way (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its
+switch also decides whether a run is missing a stretch at all, so it isn't greyed out with the
+notifications. A change to either changes which runs miss one, old ones too, so the app pulls
+again after it. A run missing one shows "Needs a stretch" (`ActivityGap.stretch`, stored in
+`missingRaw` like the rest, so no schema change); since a stretch is another activity (a
+workout named with "stretch"), a tap on it in Home opens the run rather than Rename or Edit,
+unless the run is missing something it can fix. Its reminder (`terminator.run.stretch`) has no
+buttons, and a tap opens the run.
 
 Acting on one of a run's two leaves the other, which still asks for its part. When a name or
 shoes are given some other way (in the app, or from the other notification), `AppModel` removes
@@ -402,10 +408,9 @@ the server's (`GET /client-config`), then the app's default. Both are kept in `U
 under separate keys, so the code checking a switch (`isEnabled()`) needn't know where it came
 from. The server's are read beside each sync (`AppModel.loadClientConfig`), and the answer
 replaces the last: a switch it leaves out goes back to the default, and features the app
-doesn't know are ignored. Offline or failing, what it said last stays; a 404 (a server from
-before 0.46.0) forgets it; and logging out forgets it, since the next server may differ. An
-answer that arrives after its session ended is dropped (`AppModel.sessionNumber`), so it can't
-bring back what logging out forgot. After each change, what's running is made to match: the
+doesn't know are ignored. Offline or failing, what it said last stays; logging out forgets it,
+since the next server may differ. An answer that arrives after its session ended is dropped
+(`AppModel.sessionNumber`), so it can't bring back what logging out forgot. After each change, what's running is made to match: the
 notification categories are registered again when they no longer match the actions switch
 (`PushRegistrar.registerCategoriesIfChanged`), and Health's observers are started if Health
 sync is on. Background refresh is read only at launch, so a change to it from the server takes

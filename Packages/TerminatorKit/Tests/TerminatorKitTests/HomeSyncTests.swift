@@ -31,7 +31,7 @@ extension StoreSuites {
         @Test func aPullKeepsTheStravaAccountAndTheRotation() async throws {
             let engine = try await makeEngine()
             #expect(await engine.sync().outcome == .succeeded)
-            let sent = try #require(server.withState { $0.home })
+            let sent = server.withState { $0.home }
             let kept = try #require(try home().first)
             #expect(try home().count == 1)
             #expect(kept.stravaLinked)
@@ -62,22 +62,13 @@ extension StoreSuites {
         @Test func eachPullReplacesTheLast() async throws {
             let engine = try await makeEngine()
             await engine.sync()
-            server.withState { $0.home?.strava = nil; $0.home?.rotation = nil }
+            server.withState { $0.home.strava = nil; $0.home.rotation = nil }
             await engine.sync()
             let kept = try #require(try home().first)
             #expect(try home().count == 1)
             #expect(!kept.stravaLinked)
             #expect(kept.stravaLastHeardFrom == nil)
             #expect(kept.rotation == nil)
-        }
-
-        @Test func aServerWithoutHomeLeavesNothingAndTheSyncStillSucceeds() async throws {
-            let engine = try await makeEngine()
-            await engine.sync()
-            #expect(try home().count == 1)
-            server.withState { $0.home = nil }  // answers 404, as before the server's 0.52.0
-            #expect(await engine.sync().outcome == .succeeded)
-            #expect(try home().isEmpty)
         }
 
         @Test func loggingOutForgetsIt() async throws {

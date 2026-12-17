@@ -17,7 +17,7 @@ extension AppModel {
     /// would share it, already redacted: sent as it is when it fits the server's limit, otherwise
     /// made again to fit (off the main thread: redacting the logs is slow). `clientID` is the
     /// screen's, the same on every try of the same report, so one whose answer was lost is stored
-    /// once. Every server it talks to has bug reports (0.54.0 on): no check for older ones.
+    /// once. Every supported server has bug reports (from 0.54.0; the oldest supported is 0.56.0).
     func sendBugReport(_ report: BugReport, shared: String, includingLogs: Bool, clientID: UUID) async throws {
         let text = shared.utf8.count <= BugReportUpload.reportMaxBytes
             ? shared

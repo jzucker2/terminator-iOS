@@ -10,7 +10,7 @@ extension AppModelTests {
             FeatureFlag.notificationActions.clearPhoneSetting()
             FeatureFlag.forgetServer()
         }
-        server.withState { $0.clientFeatures?.notificationActions = false }
+        server.withState { $0.clientFeatures.notificationActions = false }
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         #expect(!FeatureFlag.notificationActions.isEnabled())
@@ -42,7 +42,7 @@ extension AppModelTests {
             FeatureFlag.healthSync.clearPhoneSetting()
             FeatureFlag.forgetServer()
         }
-        server.withState { $0.clientFeatures?.healthSync = false }
+        server.withState { $0.clientFeatures.healthSync = false }
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         #expect(!model.isHealthSyncEnabled)  // from the server's config
@@ -54,12 +54,12 @@ extension AppModelTests {
 
     @Test func theServersSwitchesHoldWhileItCantBeReached() async throws {
         defer { FeatureFlag.forgetServer() }
-        server.withState { $0.clientFeatures?.healthSync = false }
+        server.withState { $0.clientFeatures.healthSync = false }
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         #expect(!FeatureFlag.healthSync.isEnabled())
 
-        server.withState { $0.clientFeatures?.healthSync = true }
+        server.withState { $0.clientFeatures.healthSync = true }
         server.isOffline = true
         await model.refresh()
         #expect(!FeatureFlag.healthSync.isEnabled())  // what it said last

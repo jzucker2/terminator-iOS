@@ -9,17 +9,30 @@ extension AppModel {
         try await engine?.store.applyProfile(user)
     }
 
-    /// Each kind's switch and when one was last sent, read live (not cached). Nil from a server
-    /// older than 0.51.0.
-    func notificationKinds() async throws -> [NotificationKindSetting]? {
+    /// Each kind's switch and when one was last sent, read live (not cached).
+    func notificationKinds() async throws -> [NotificationKindSetting] {
         try await api.send(API.me()).notificationKinds
     }
 
     /// One kind of notification on or off; what the server says they all are now.
-    func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting]? {
+    func setNotifications(_ kind: NotificationKind, on: Bool) async throws -> [NotificationKindSetting] {
         // Not written to the cache: the kinds aren't cached, and an answer arriving after a change
         // to the master switches would put those back.
         try await api.send(API.updatePreferences(.notifications(kind, on: on))).notificationKinds
+    }
+
+    /// The post-run stretch's switch and window, read live (not cached), like the switches above.
+    func stretchSettings() async throws -> StretchSettings {
+        try await api.send(API.me()).stretch
+    }
+
+    /// Changes the stretch's switch or window (``PreferencesUpdate/stretch(on:)``,
+    /// ``PreferencesUpdate/stretchWindow(hours:)``); what the server says it is now. A change
+    /// changes which runs miss a stretch, old ones too: the next pull brings them.
+    func setStretch(_ update: PreferencesUpdate) async throws -> StretchSettings {
+        let settings = try await api.send(API.updatePreferences(update)).stretch
+        Task { await refresh() }  // not waited for: the switch answers at once
+        return settings
     }
 
     /// Turns notifications for new activities on (asking iOS first) or off.

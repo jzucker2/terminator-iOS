@@ -8,8 +8,7 @@ extension FakeTerminatorServer {
         if let zone, !zone.isEmpty, TimeZone(identifier: zone) == nil || state.unknownTimeZones.contains(zone) {
             return (422, try encoder.encode(["detail": "Unknown time zone"]))
         }
-        guard let home = state.home else { return (404, try encoder.encode(["detail": "Not Found"])) }
-        return (200, try encoder.encode(home))
+        return (200, try encoder.encode(state.home))
     }
 
     /// The rotation `sampleHome` shows: a day for each sample preset.
@@ -19,7 +18,7 @@ extension FakeTerminatorServer {
     /// must be presets or already in the rotation. Home's rotation goes with the rules: none
     /// when they're cleared or not shown on Home.
     func routeRotationRules(method: String, body: Data?, state: inout State) throws -> (Int, Data?) {
-        guard let current = state.rotationRules else { return (404, try encoder.encode(["detail": "Not Found"])) }
+        let current = state.rotationRules
         switch method {
         case "GET":
             return (200, try encoder.encode(current))
@@ -34,7 +33,7 @@ extension FakeTerminatorServer {
                 }
                 state.rotationRules = rules
                 state.rotationPuts += 1
-                if !rules.isSetUp || !rules.showOnHome { state.home?.rotation = nil }
+                if !rules.isSetUp || !rules.showOnHome { state.home.rotation = nil }
                 return (200, try encoder.encode(rules))
             } catch let problem as RotationRulesCheck.Problem {
                 return (422, try encoder.encode(["detail": problem.message]))

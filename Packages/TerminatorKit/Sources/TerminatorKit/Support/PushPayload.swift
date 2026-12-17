@@ -70,6 +70,9 @@ public enum PushCategory {
     public static let runRename = "terminator.run.rename"
     public static let workout = "terminator.workout"
     public static let yoga = "terminator.yoga"
+    /// A run's post-run stretch reminder (the server's 0.56.0, `event` `activity.stretch`): no
+    /// actions, and a tap opens the run.
+    public static let runStretch = "terminator.run.stretch"
     public static let test = "terminator.test"
     /// Never sent by the server. The app registers it while the "Notification actions" switch
     /// is off, so the content extension, which can't read the app's settings, knows not to add

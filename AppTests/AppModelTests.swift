@@ -71,14 +71,14 @@ struct AppModelTests {
         let login = LoginAttempt(server: "localhost:8847", error: "Incorrect email or password.")
         let text = await model.collectBugReport(login: login).text(includingLogs: false)
         #expect(text.contains("- Address: https://localhost:8847 (logging in; not logged in yet)"))
-        #expect(text.contains("- Version: 0.51.0"))  // asked without a login
+        #expect(text.contains("- Version: 0.59.0"))  // asked without a login
         #expect(text.contains("- Login screen says: Incorrect email or password."))
     }
 
     @Test func aboutShowsTheServersVersion() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        #expect(await model.serverVersion() == "0.51.0")
+        #expect(await model.serverVersion() == "0.59.0")
     }
 
     @Test func aWrongPasswordStaysLoggedOut() async {
@@ -171,7 +171,7 @@ struct AppModelTests {
         defer { FeatureFlag.forgetServer() }
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        server.withState { $0.clientFeatures?.healthSync = false }
+        server.withState { $0.clientFeatures.healthSync = false }
         server.gate.hold("GET client-config")
         let refreshing = Task { await model.refresh() }
         await server.gate.arrival(of: "GET client-config")  // the answer is on its way
@@ -227,16 +227,6 @@ struct AppModelTests {
         await model.refresh()
         #expect(try cached()?.missing.isEmpty == true)  // and as the server says
         #expect(try cached()?.presetName == "Upper body")
-    }
-
-    @Test func aServerWithoutSwitchesLeavesTheAppsDefaults() async throws {
-        defer { FeatureFlag.forgetServer() }
-        FeatureFlag.applyServer(ClientFeatures(healthSync: false))  // left over, as from a crash
-        server.withState { $0.clientFeatures = nil }  // a server from before 0.46.0: 404
-        await model.start()
-        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        #expect(FeatureFlag.healthSync.source() == .appDefault)
-        #expect(FeatureFlag.healthSync.isEnabled())
     }
 
     @Test func shoesPickedFromANotificationAreSent() async throws {

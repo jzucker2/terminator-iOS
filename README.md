@@ -65,6 +65,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   each kind, with when one was last sent), a test notification, and samples of your newest
   run's, workout's or yoga's notifications, whose buttons ask the server what they would do and
   change nothing.
+- **Post-run stretch:** a run with no stretch after it (a workout named with "stretch") needs
+  one, on Home and in its notification, and gets a reminder about an hour after it ends.
+  Settings › Post-run stretch turns it off or changes how long the stretch can wait.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, and the
@@ -99,7 +102,8 @@ The Xcode project is generated from [`project.yml`](project.yml) and isn't check
 
 The simulator needs no Apple developer account. HealthKit works in it with sample data you add
 in the simulator's Health app. Push notifications can be tried with
-`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `workout.apns`).
+`xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `workout.apns`,
+`run-stretch.apns`).
 
 ### Run the backend locally
 

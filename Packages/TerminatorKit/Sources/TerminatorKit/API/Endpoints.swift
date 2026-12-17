@@ -137,17 +137,13 @@ public enum API {
         Endpoint(.get, "users/me/name-presets")
     }
 
-    /// The server's feature switches (its 0.46.0; an older server answers 404).
+    /// The server's feature switches (its 0.46.0).
     public static func clientConfig() -> Endpoint<ClientConfig> {
         Endpoint(.get, "client-config")
     }
 
     public static func measurements(limit: Int) -> Endpoint<[MeasurementDTO]> {
         Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))])
-    }
-
-    public static func addMeasurement(_ body: MeasurementCreate) -> Endpoint<MeasurementDTO> {
-        Endpoint(.post, "apple-health/measurements", json: body)
     }
 
     public static func deleteMeasurement(_ id: UUID) -> Endpoint<EmptyResponse> {
