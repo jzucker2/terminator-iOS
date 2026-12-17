@@ -77,6 +77,21 @@ public actor APIClient {
         credentials.clear()
     }
 
+    /// Changes the password, and keeps this login with the server's new tokens: the old ones
+    /// stop working at once, and every other login ends. This phone keeps its device (its push
+    /// token too). The server answers `403` for a wrong current password, counted against the
+    /// login limits like a failed login (`429` once there are too many).
+    ///
+    /// Sent once, never again by itself: if the answer is lost, the password may have changed
+    /// and the old tokens may be dead, so the next request asks to log in again.
+    public func changePassword(current: String, new: String) async throws {
+        let tokens = try await send(API.changePassword(current: current, new: new))
+        guard var login = credentials.load() else { throw APIError.notLoggedIn }
+        login.accessToken = tokens.accessToken
+        login.refreshToken = tokens.refreshToken
+        try credentials.save(login)
+    }
+
     /// Deletes the account on the server, then forgets the login. The server answers `403` for
     /// a wrong password (counted against the login limits) and `502` when it can't reach
     /// Strava, in which case nothing was deleted.

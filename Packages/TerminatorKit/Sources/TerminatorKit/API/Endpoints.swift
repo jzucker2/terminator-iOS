@@ -66,6 +66,12 @@ public enum API {
         Endpoint(.post, "auth/logout-all")
     }
 
+    /// Changes the password (the server's 0.65.0). Ends every other login; this one's new tokens
+    /// are the answer. Online only, never from the outbox: it isn't safe to send twice.
+    public static func changePassword(current: String, new: String) -> Endpoint<TokenPair> {
+        Endpoint(.post, "users/me/password", json: ["current_password": current, "new_password": new])
+    }
+
     /// Deletes the account and everything of the user's, for good. Asks for the password again.
     public static func deleteAccount(password: String) -> Endpoint<EmptyResponse> {
         Endpoint(.delete, "users/me", json: ["password": password])
