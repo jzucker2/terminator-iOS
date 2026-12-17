@@ -20,8 +20,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
-- [ ] **Quick actions on lists**: swipe actions and context menus for what's done most (rename,
-  edit, pick shoes, delete), so an activity needn't be opened first.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
@@ -130,9 +128,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
   "Dates in an injury's check-ins, and its page cleaned up". To decide: whether it suggests
   which workouts (by the injury's body part) or lists them all.
-- [ ] **An injury's course** (`GET /injuries/{id}/course`): its check-ins beside each day's
-  activities, narrowed to a sport or a preset, as on the server's injury page. Online only
-  unless the activities it needs are cached (the newest 600 may not reach back far enough).
 - [ ] **Check-in reminders**: a notification asking how a current injury is. The server's
   roadmap has it ("More notifications"); the app would need its category and a Check in action.
 
@@ -201,6 +196,9 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
+  activities but doesn't open them. One that's cached could open its page; one older than the
+  cache would need `GET /activities/{id}`.
 - [ ] **Tell the server the app reads check-ins from `/changes`** (0.19.0): once it's released,
   the server's `tests/test_mobile_app.py` and `docs/ios-app.md` add `check_ins` and
   `deleted.check_ins`, as [#35](https://github.com/jzucker2/terminator-iOS/issues/35) says.
@@ -256,6 +254,16 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **An injury's course** (0.20.0): an injury's page links to its course
+  (`GET /injuries/{id}/course`), each day's check-ins beside that day's activities, newest
+  first, narrowed to sports and name presets from the toolbar, as on the server's injury page.
+  Read from the server as it shows (online only), since the newest 600 cached activities may
+  not reach back far enough.
+- [x] **Quick actions on lists** (0.20.0): an activity's context menu in the list renames it
+  with one of its sport's presets, picks its shoes or gear, and sends its notifications again,
+  besides Rename and Edit (which the swipe actions have too), so it needn't be opened first.
+  Activities can't be deleted (they come from Strava, and the server has no delete); the other
+  lists already swipe to delete.
 - [x] **The rest of Settings** (0.19.0): Settings › Preferences changes units, the week's first
   day and the daily step goal, and edits the name presets: per sport, add, rename, delete and
   reorder names; add or remove a sport; go back to the defaults. Online only, like the other

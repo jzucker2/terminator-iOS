@@ -23,6 +23,22 @@ final class ProfileUITests: UITestCase {
         // The header shows today's pain, and with two days of pain, the chart shows.
         XCTAssertTrue(app.descendants(matching: .any)["injury.latestPain"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["injury.painChart"].waitForExistence(timeout: 10))
+
+        // Its course, from the server: the calf's days with what was done on them.
+        let course = app.buttons["injury.course"]
+        scrollTo(course)
+        course.tap()
+        XCTAssertTrue(app.navigationBars["Course"].waitForExistence(timeout: 10))
+        let legDay = app.staticTexts["Leg Day"]
+        XCTAssertTrue(legDay.waitForExistence(timeout: 15), "the course wasn't read")
+        // Narrowed to runs, the weights session goes.
+        app.buttons["course.filter"].tap()
+        let runs = app.buttons["Run"]
+        XCTAssertTrue(runs.waitForExistence(timeout: 5))
+        runs.tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: legDay)
+        wait(for: [gone], timeout: 15)
+        XCTAssertTrue(app.staticTexts["Tempo Tuesday"].exists)
     }
 
     func testMakingShoesTheDefault() throws {

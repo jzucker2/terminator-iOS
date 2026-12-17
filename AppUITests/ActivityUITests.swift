@@ -1,13 +1,25 @@
 import XCTest
 
-/// Changing what the lists show: editing an activity, deleting a measurement.
+/// Changing what the lists show: picking shoes from the list's menu and editing an activity,
+/// deleting a measurement.
 final class ActivityUITests: UITestCase {
     func testEditAnActivity() throws {
         waitForHome()
         openTab("Activities")
         let run = app.staticTexts["Morning Run"]
         XCTAssertTrue(run.waitForExistence(timeout: 10))
+        // Shoes from the list's menu, without opening it.
+        run.press(forDuration: 1.2)
+        let shoes = app.buttons["Shoes"]
+        XCTAssertTrue(shoes.waitForExistence(timeout: 5), "the context menu didn't open")
+        shoes.tap()
+        let flats = app.buttons["Race flats"]
+        XCTAssertTrue(flats.waitForExistence(timeout: 5))
+        flats.tap()
         run.tap()
+        let gear = app.descendants(matching: .any)["activity.gear"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 10))
+        XCTAssertTrue(gear.label.contains("Race flats"), "the shoes weren't picked: \(gear.label)")
         app.buttons["activity.edit"].firstMatch.tap()
 
         let commute = app.switches["edit.commute"]

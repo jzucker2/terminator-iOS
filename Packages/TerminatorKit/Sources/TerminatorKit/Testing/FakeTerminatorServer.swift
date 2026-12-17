@@ -328,6 +328,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeHome(url: url, state: &state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":
             return try routeNotifyAgain(parts[1], state: &state)
+        case ("GET", _) where parts.count == 3 && parts[0] == "injuries" && last == "course":
+            return try routeInjuryCourse(parts[1], url: url, state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):
