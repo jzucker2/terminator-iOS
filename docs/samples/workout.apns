@@ -2,8 +2,8 @@
   "Simulator Target Bundle": "com.jzucker2.terminator",
   "aps": {
     "alert": {
-      "title": "Afternoon Weight Training",
-      "body": "Pick one of your names for it."
+      "title": "Evening Workout",
+      "body": "Which workout was it?"
     },
     "category": "terminator.workout",
     "sound": "default",
@@ -12,10 +12,10 @@
   "terminator": {
     "v": 2,
     "event": "activity.created",
-    "activity_id": "0b7e2f4a-3c1d-4e5f-8a9b-2c3d4e5f6a7b",
-    "sport_type": "WeightTraining",
+    "activity_id": "2b7e4f1a-3c5d-4e6f-8a9b-0c1d2e3f4a5b",
+    "sport_type": "Workout",
     "missing": ["preset"],
     "rename_on_strava": true,
-    "presets": ["Leg day", "Upper body", "Full body"]
+    "presets": ["Planks & Abs", "Back & Bis", "Chest & Tris", "Leg Day", "Post Run Stretch"]
   }
 }

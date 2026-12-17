@@ -1,0 +1,21 @@
+{
+  "Simulator Target Bundle": "com.jzucker2.terminator",
+  "aps": {
+    "alert": {
+      "title": "Morning Yoga",
+      "body": "Give it a name?"
+    },
+    "category": "terminator.yoga",
+    "sound": "default",
+    "thread-id": "terminator.activities"
+  },
+  "terminator": {
+    "v": 2,
+    "event": "activity.created",
+    "activity_id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+    "sport_type": "Yoga",
+    "missing": ["name"],
+    "rename_on_strava": true,
+    "rename": true
+  }
+}

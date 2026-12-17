@@ -26,7 +26,7 @@ When the server changes (a new payload version, a split category, a new field), 
 to match it and support only the current version, unless a change is meant to keep old ones
 working (the oldest supported is below). A change to its notifications also means copying its
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
-sport labels (`app/web/icons.py`, `static/icons.svg`, `charts.sport_label`) means copying its
+sport labels (`app/services/labels.py`, `static/icons.svg`) means copying its
 tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is (never
 add a case only on the app's side: send it to the server's file). If the server's docs and code
@@ -147,7 +147,7 @@ team, tell the user to set it there.
   prefix and servers.
 - `docs/`: `architecture.md` (read it before changing sync), `testing.md` (read it before
   changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`, and
-  `samples/` (`run-shoes.apns`, `run-rename.apns`, `workout.apns`, `run-stretch.apns`:
+  `samples/` (`run-shoes.apns`, `run-rename.apns`, `run-stretch.apns`, `workout.apns`, `yoga.apns`:
   notifications for the simulator, as the server sends them).
 
 ## Conventions
