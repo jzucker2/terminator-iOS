@@ -38,6 +38,24 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
+- [ ] **Start a full Strava sync from the app**: the server re-pulls every activity from Strava,
+  as linking Strava does, for when its copy has fallen behind or been changed on Strava's site.
+  The server already has it: `POST /strava/sync?full=true` (`full=false`, the default, pulls only
+  what's new). It queues a job and answers 202 at once, with `already_queued: true` and no second
+  job while one is queued or running. It's rate-limited, and a full sync resumes from where it
+  stopped. The server's next release (0.68.0, not merged yet) adds a notification when a sync the
+  user started finishes (`notify_sync_done`, off by default), which the app would need as a new
+  kind of notification. The app doesn't call `/strava/*` at all yet. To decide:
+  - Who may start one. On the server any signed-in user can, for their own account. Keeping it
+    to superusers in the app (`is_superuser` is in `GET /users/me`; the app doesn't decode it
+    yet) or behind a feature switch (a new `FeatureFlag`, which needs the server's
+    `ClientFeatures`) would also stop a casual tap from starting hours of Strava requests. If it
+    should be admin-only for everyone, the server's route changes, not just the app.
+  - Where it goes: Settings, or a Developer or admin section; with a confirmation saying what it
+    does and how long it can take.
+  - What it shows while it runs: the job's state (`GET /jobs/{id}`, if the app should poll),
+    or only "Started" and the notification when it's done. Online only: it's an action, not a
+    change to cache, so it doesn't go through the outbox.
 
 ### Apple Health
 
