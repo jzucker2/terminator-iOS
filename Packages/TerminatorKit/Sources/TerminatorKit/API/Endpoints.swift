@@ -151,6 +151,21 @@ public enum API {
         Endpoint(.get, "users/me/name-presets")
     }
 
+    /// Replaces one sport type's names, in order; none removes it. 422 with the server's reason
+    /// when they can't be saved (over 30 names, a name over 255 characters, over 50 sports).
+    public static func setNamePresets(sport: String, names: [String]) -> Endpoint<NamePresets> {
+        Endpoint(.put, "users/me/name-presets/\(sport)", json: NamePresetNames(names: names))
+    }
+
+    public static func removeNamePresets(sport: String) -> Endpoint<NamePresets> {
+        Endpoint(.delete, "users/me/name-presets/\(sport)")
+    }
+
+    /// Back to the server's defaults.
+    public static func resetNamePresets() -> Endpoint<NamePresets> {
+        Endpoint(.delete, "users/me/name-presets")
+    }
+
     /// The server's feature switches (its 0.46.0).
     public static func clientConfig() -> Endpoint<ClientConfig> {
         Endpoint(.get, "client-config")

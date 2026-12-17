@@ -1,0 +1,100 @@
+import Foundation
+
+// Preferences and name presets, as the server answers them (its routes/users.py and
+// services/presets.py).
+extension FakeTerminatorServer.State {
+    /// The fake's defaults (not the server's names, which `ServerIcon` has).
+    public static let defaultNamePresets: [String: [String]] = ["Workout": ["Leg day", "Upper body", "Full body"]]
+
+    /// The user's name presets by sport type, the defaults until changed.
+    public var namePresetsNow: [String: [String]] { namePresets ?? Self.defaultNamePresets }
+
+    /// Every preset, by sport type: a rename with `preset: true` must be one of them.
+    public var presets: [String] {
+        namePresetsNow.keys.sorted().flatMap { namePresetsNow[$0] ?? [] }
+    }
+}
+
+extension FakeTerminatorServer {
+    func routePreferences(body: Data?, state: inout State) throws -> (Int, Data?) {
+        let prefs = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
+        func refuse(_ detail: String) throws -> (Int, Data?) { (422, try encoder.encode(["detail": detail])) }
+        if let units = prefs["units"] as? String {
+            guard ["metric", "imperial"].contains(units) else { return try refuse("Input should be 'metric' or 'imperial'") }
+            state.user.units = units
+        }
+        if let start = prefs["week_start"] as? String {
+            guard ["monday", "sunday"].contains(start) else { return try refuse("Input should be 'monday' or 'sunday'") }
+            state.user.weekStart = start
+        }
+        if let goal = prefs["daily_step_goal"] as? Int {
+            guard (0...UserDTO.stepGoalMax).contains(goal) else {
+                return try refuse("Input should be less than or equal to \(UserDTO.stepGoalMax)")
+            }
+            // 0 removes the goal, as the server stores it.
+            state.user.dailyStepGoal = goal == 0 ? nil : goal
+        }
+        Self.applySwitches(prefs, to: &state.user)
+        if let hours = prefs["stretch_window_h"] as? Int {
+            guard UserDTO.stretchWindowRange.contains(hours) else { return try refuse("Input should be between 1 and 12") }
+            state.user.stretchWindowHours = hours
+        }
+        return (200, try encoder.encode(state.user))
+    }
+
+    /// The preferences' on-off switches: each sent one is set.
+    private static func applySwitches(_ prefs: [String: Any], to user: inout UserDTO) {
+        let switches: [(String, WritableKeyPath<UserDTO, Bool>)] = [
+            ("notify_new_activities", \.notifyNewActivities), ("notify_always", \.notifyAlways),
+            ("notify_run_always", \.notifyRunAlways), ("notify_run_shoes", \.notifyRunShoes),
+            ("notify_run_rename", \.notifyRunRename), ("notify_workout", \.notifyWorkout),
+            ("notify_yoga", \.notifyYoga), ("stretch_reminders", \.stretchReminders)
+        ]
+        for (key, path) in switches {
+            if let on = prefs[key] as? Bool { user[keyPath: path] = on }
+        }
+    }
+
+    /// `GET`, `PUT /{sport}`, `DELETE /{sport}` and `DELETE` (back to the defaults); each
+    /// answers with the presets as they are then.
+    func routeNamePresets(method: String, parts: [String], body: Data?, state: inout State) throws -> (Int, Data?) {
+        let sport = parts.count == 4 ? parts[3] : nil
+        switch (method, sport) {
+        case ("GET", nil):
+            break
+        case ("DELETE", nil):
+            state.namePresets = nil
+        case ("PUT", let sport?):
+            let names = try decoder.decode(NamePresetNames.self, from: body ?? Data()).names
+            if let problem = setNamePresets(sport, names, state: &state) {
+                return (422, try encoder.encode(["detail": problem]))
+            }
+        case ("DELETE", let sport?):
+            _ = setNamePresets(sport, [], state: &state)
+        default:
+            return (404, nil)
+        }
+        let answer = NamePresets(presets: state.namePresetsNow, defaults: state.namePresets == nil)
+        return (200, try encoder.encode(answer))
+    }
+
+    /// The server's `set_for_sport`: the reason it refuses, or nil once saved. Saving what's
+    /// already there keeps the defaults the defaults.
+    private func setNamePresets(_ sport: String, _ names: [String], state: inout State) -> String? {
+        let cleaned = NamePresets.cleaned(names)
+        if cleaned.contains(where: { $0.count > NamePresets.maxNameLength }) {
+            return "Names can be at most \(NamePresets.maxNameLength) characters."
+        }
+        if cleaned.count > NamePresets.maxNamesPerSport {
+            return "At most \(NamePresets.maxNamesPerSport) names per sport type."
+        }
+        var current = state.namePresetsNow
+        guard cleaned != current[sport, default: []] else { return nil }
+        current[sport] = cleaned.isEmpty ? nil : cleaned
+        if current.count > NamePresets.maxSports {
+            return "Presets for at most \(NamePresets.maxSports) sport types."
+        }
+        state.namePresets = current
+        return nil
+    }
+}

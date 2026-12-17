@@ -29,3 +29,34 @@ public struct NamePresets: Codable, Sendable, Equatable {
     /// What makes two names the same preset: spacing and case don't count (the server's `key`).
     public static func key(_ name: String) -> String { ActivityName.tidy(name).lowercased() }
 }
+
+/// `PUT /users/me/name-presets/{sport_type}`'s body: one sport type's names, in order.
+public struct NamePresetNames: Codable, Sendable, Equatable {
+    public var names: [String]
+
+    public init(names: [String]) {
+        self.names = names
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case names
+    }
+}
+
+public extension NamePresets {
+    /// The server's limits (its `services/presets.py`), checked here too so the editor can say
+    /// so before sending.
+    static let maxNamesPerSport = 30
+    static let maxSports = 50
+    static let maxNameLength = 255
+
+    /// Sport types with names, in the server's order (by sport type).
+    var sports: [String] { presets.keys.sorted() }
+
+    /// `names` as the server stores them: tidied as renames are, without blanks or repeats
+    /// (exact repeats once tidied, as its `clean` drops), in the order given.
+    static func cleaned(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names.map(ActivityName.tidy).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}

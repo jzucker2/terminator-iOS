@@ -72,6 +72,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **Post-run stretch:** a run with no stretch after it (a workout named with "stretch") needs
   one, on Home and in its notification, and gets a reminder about an hour after it ends.
   Settings › Post-run stretch turns it off or changes how long the stretch can wait.
+- **Preferences:** Settings › Preferences changes units, the week's first day and the daily
+  step goal, and edits your name presets for each sport (add, rename, delete, reorder, add or
+  remove a sport, or go back to the defaults). These need the network.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, the

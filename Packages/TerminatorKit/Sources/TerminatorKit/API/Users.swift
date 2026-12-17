@@ -29,6 +29,8 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var runStretchNotifiedAt: Date?
 
     public static let stretchWindowRange = 1...12
+    /// The most a daily step goal can be (the server's `STEP_GOAL_MAX`).
+    public static let stepGoalMax = 100_000
 
     private enum CodingKeys: String, CodingKey {
         case id, email, units
@@ -55,7 +57,10 @@ public struct UserDTO: Codable, Sendable, Equatable {
 
 /// `PATCH /users/me/preferences`: only the fields set are sent.
 public struct PreferencesUpdate: Encodable, Sendable, Equatable {
+    /// `metric` or `imperial`.
     public var units: String?
+    /// `monday` or `sunday`: the first day of a week, for weekly totals.
+    public var weekStart: String?
     public var notifyNewActivities: Bool?
     public var notifyAlways: Bool?
     public var notifyRunAlways: Bool?
@@ -69,10 +74,11 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
     public var stretchWindowHours: Int?
 
     public init(
-        units: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
+        units: String? = nil, weekStart: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
         dailyStepGoal: Int? = nil
     ) {
         self.units = units
+        self.weekStart = weekStart
         self.notifyNewActivities = notifyNewActivities
         self.notifyAlways = notifyAlways
         self.dailyStepGoal = dailyStepGoal
@@ -113,6 +119,7 @@ public struct PreferencesUpdate: Encodable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case units
+        case weekStart = "week_start"
         case notifyNewActivities = "notify_new_activities"
         case notifyAlways = "notify_always"
         case notifyRunAlways = "notify_run_always"

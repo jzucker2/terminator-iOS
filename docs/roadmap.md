@@ -125,8 +125,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
-- [ ] **The rest of Settings**: units, week start, step goal, name presets (changing the
-  password shipped in 0.18.0).
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
   current injury's page offers to pause rotation workouts (opening the rotation's editor, or a
   short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
@@ -255,6 +253,17 @@ logs directly from the Collector.
 - [ ] **The server's contract test and iOS page for `/changes`** ([terminator#84](https://github.com/jzucker2/terminator/issues/84)):
   its `tests/test_mobile_app.py` and `ios-app.md` don't have the app's `GET /changes?since=`
   yet (0.16.0). Nothing to do here; check it's closed, and copy any example its docs add.
+
+## Done
+
+- [x] **The rest of Settings** (0.19.0): Settings › Preferences changes units, the week's first
+  day and the daily step goal, and edits the name presets: per sport, add, rename, delete and
+  reorder names; add or remove a sport; go back to the defaults. Online only, like the other
+  settings kept on the server ("Preferences offline" is still planned).
+- [x] **Injuries' check-ins from `/changes`** (0.19.0, [#35](https://github.com/jzucker2/terminator-iOS/issues/35),
+  the server's 0.66.0): added and deleted check-ins come in the answer, so a sync no longer
+  fetches every injury's check-ins when one changed. The first pull after updating is a full
+  one. The oldest supported server is now 0.66.0.
 - [x] **Waiting between tries** (0.18.0): a queued change the server keeps failing (a `5xx`,
   a `429`) waits 1 minute, then 5, 30 and 120 before its next try, and the changes after it
   wait behind it, in order; it's still given up on after five. The wait is stored on its row
