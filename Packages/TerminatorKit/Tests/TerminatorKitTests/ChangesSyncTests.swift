@@ -145,7 +145,7 @@ extension StoreSuites {
             #expect(row.syncState == .pendingUpdate)
         }
 
-        @Test func anActivityDeletedElsewhereGoesEvenWithAChangeQueued() async throws {
+        @Test func anActivityDeletedElsewhereKeepsAChangeQueuedUntilItsRefused() async throws {
             let engine = try await makeEngine()
             await engine.sync()
             let id = try #require(server.withState { $0.activities.first?.id })
@@ -153,12 +153,15 @@ extension StoreSuites {
             try await engine.renameActivity(id, to: "Hill repeats", onStrava: true)
             server.withState { $0.activities.removeFirst() }
             await engine.sync()
-            #expect(try !fetch(CachedActivity.self).contains { $0.remoteID == id })
-            // The rename is sent and refused as gone, and says so.
+            // A pull never loses a change still queued.
+            #expect(try fetch(CachedActivity.self).first { $0.remoteID == id }?.displayName == "Hill repeats")
+            // The rename is sent and refused as gone, says so, and the full pull after a refusal
+            // removes the row, though the deletion isn't listed again.
             server.withState { $0.failingRoutes = [:] }
             await engine.sync()
             #expect(try fetch(PendingOperation.self).isEmpty)
             #expect(try fetch(SyncIssue.self).count == 1)
+            #expect(try !fetch(CachedActivity.self).contains { $0.remoteID == id })
         }
 
         @Test func aChangeToWhatActivitiesNeedPullsThemAgain() async throws {

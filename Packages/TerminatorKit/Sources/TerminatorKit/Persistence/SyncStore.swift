@@ -137,22 +137,25 @@ public actor SyncStore {
     /// deleted first (a day deleted and sent again since is in both), then what changed. Nothing
     /// else is touched: unlike a full pull, an answer never says what's missing.
     ///
-    /// A deleted row goes whatever its state: a change still queued for it stays queued, and the
-    /// server refuses it as gone (a delete of it counts as done). Otherwise the row would stay,
-    /// since the deletion isn't sent again.
+    /// A deleted row with a change still queued keeps it, as in any pull. The change is then
+    /// sent and refused as gone (a delete of it counts as done, and the row goes); after a
+    /// refusal the engine pulls everything, which removes the row, since the deletion isn't
+    /// listed again.
     public func applyChanges(_ changes: ChangesDTO) throws {
         let activityIDs = Set(changes.deleted.activities)
-        for row in try modelContext.fetch(FetchDescriptor<CachedActivity>()) where activityIDs.contains(row.remoteID) {
+        for row in try modelContext.fetch(FetchDescriptor<CachedActivity>())
+        where row.syncState == .synced && activityIDs.contains(row.remoteID) {
             modelContext.delete(row)
         }
         let measurementIDs = Set(changes.deleted.measurements)
-        for row in try modelContext.fetch(FetchDescriptor<CachedMeasurement>()) {
+        for row in try modelContext.fetch(FetchDescriptor<CachedMeasurement>()) where row.syncState == .synced {
             if let remoteID = row.remoteID, measurementIDs.contains(remoteID) {
                 modelContext.delete(row)
             }
         }
         let dayKeys = Set(changes.deleted.days.map(\.rawValue))
-        for row in try modelContext.fetch(FetchDescriptor<CachedDay>()) where dayKeys.contains(row.dayKey) {
+        for row in try modelContext.fetch(FetchDescriptor<CachedDay>())
+        where row.syncState == .synced && dayKeys.contains(row.dayKey) {
             modelContext.delete(row)
         }
         _ = try upsertActivities(changes.activities)

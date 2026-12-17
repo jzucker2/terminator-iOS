@@ -245,8 +245,9 @@ the queue but before its turn is skipped.
   queued for it (an injury's check-ins too: their keys start with `injury:<id>:`), and nothing
   is sent. If its add is being sent right then, the delete is queued after it instead.
 - **Deleted on the server** (or in another app): a pull of what changed lists it in `deleted`,
-  and the row goes whatever its state; a change still queued for it is sent and refused as
-  gone, and says so (a delete of it counts as done). A pull of everything is the server's
+  and the row goes unless a change is still queued for it. Such a change is sent and refused as
+  gone, and says so (a delete of it counts as done, and the row goes); the full pull after a
+  refusal removes the row, since the deletion isn't listed again. A pull of everything is the server's
   newest N rows: any cached row in the range it covers that the server didn't send, and that
   has no change queued, is deleted, and when it was the whole list, every such row is.
 - **Deleted in Apple Health:** the anchored query reports it and the upload sends its id in
