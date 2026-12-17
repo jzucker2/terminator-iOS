@@ -125,6 +125,9 @@ extension SyncEngine {
         case let .setRotation(rules):
             // It replaces the rules whole, so a second try after a lost answer stores the same.
             return .rotationSet(try await api.send(API.setRotationRules(rules)))
+        case let .updatePreferences(update):
+            // It sets values, so a second try after a lost answer sets the same ones.
+            return .preferencesUpdated(try await api.send(API.updatePreferences(update)))
         default:
             return try await sendInjury(operation)
         }

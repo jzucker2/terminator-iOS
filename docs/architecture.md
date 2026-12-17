@@ -80,10 +80,11 @@ and a migration stage rather than a wipe. A model that changed keeps its old sha
 in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description, commute
 and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start;
 `SchemaV7.PendingOperation`, before 0.18.0's SchemaV8 added when a failed change may be tried
-again); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+again; `SchemaV8.CachedProfile`, before 0.22.0's SchemaV9 added the notification switches, the
+server's preferences and a sync state); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes
-nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`, `RotationSyncTests` and
-`RetrySyncTests` migrate stores of each older shape on disk.
+nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`, `RotationSyncTests`,
+`RetrySyncTests` and `PreferencesSyncTests` migrate stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
 (`TerminatorStore.makeAppContainer`), and the file as it is, until one of the cases below
@@ -345,6 +346,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
+| `PATCH /users/me/preferences` | Safe: it sets values, one setting per queued change, so a second try sets the same (queued since 0.22.0) |
 | `PUT /users/me/name-presets/{sport_type}`, `DELETE /users/me/name-presets[/{sport_type}]` | Safe: a sport's names are replaced whole, and a removal or a reset of what's already gone changes nothing (0.19.0) |
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
@@ -446,31 +448,38 @@ would. It doesn't go through the outbox, since nothing is to be kept. A local no
 says what came back.
 
 Each kind of notification has its own switch on the server (`notify_run_shoes`,
-`notify_run_rename`, `notify_workout`, `notify_yoga`, with when one of each was last sent).
-Settings reads them from `GET /users/me` as it shows them and changes them online, like the
-other notification settings. They aren't cached, so no schema change. "For every run"
-(`notify_run_always`, the server's 0.61.0) is read and changed with them. Since a screen keeps
-these only while it's open, their saves (and the post-run stretch's below) run one after
-another on `AppModel` (`savingSettings`), and a read waits for every save still on its way,
-those started while it waits too: Settings left mid-save and opened again reads what was saved,
-not what was there before. A save still waiting when its login ends is dropped, never sent with
-the next login's.
+`notify_run_rename`, `notify_workout`, `notify_yoga`, with when one of each was last sent), and
+"For every run" (`notify_run_always`, the server's 0.61.0) goes with them.
 
-Settings › Preferences (0.19.0) changes units, the week's first day and the daily step goal
-(`PATCH /users/me/preferences`) and the name presets (`/users/me/name-presets`), online only
-too, saved one after another with the switches. Those three are cached (`CachedProfile`), so the
-answer is written to the cache, only if its login hasn't ended, and a sync follows: a sync's
-profile read before the save would otherwise leave the old value. The presets are kept only in
-memory (`AppModel.namePresets`), as each refresh reads them; a change counts up
-`namePresetsChanges`, and a refresh's read started before it is dropped, so it can't put back
-what was there. A change to them changes which activities miss a name, so the sync after it
-pulls activities again (`refetch_activities`).
+**Preferences offline (0.22.0).** Every preference kept on the server changes from the cache
+and through the outbox, like gear's settings: units, the week's first day and the daily step
+goal (Settings › Preferences), the notification switches and the post-run stretch. The profile
+(`CachedProfile`, SchemaV9) holds them all, when each kind was last sent, and the server's
+preferences as last pulled or answered (`serverPreferences`, JSON of `Preferences`), so Settings
+works offline and from the first draw. A change (`SyncStore.changePreferences`) is queued a
+setting at a time (`OutboxOperation.updatePreferences`, keyed `preferences:<field>`, split by
+`PreferencesUpdate.parts`), so a newer change to the same setting replaces it and a refused one
+undoes only itself. What's shown is always the server's copy with every queued change on top,
+oldest first (`SyncStore.showQueuedPreferences`), worked out again after a pull, an answer or a
+refusal: a pull never loses a change still queued, and a refusal shows the server's value again
+without the network and says so in the sync banner. A sync follows each change, so its pull
+brings what the change affects (Home's week and goal, which runs miss a stretch). Before the
+first pull after updating to 0.22.0 the switches and the server's copy are nil (a lightweight
+migration adds them empty): Settings shows the switches once that pull has run, and a change
+made before it goes on what's shown.
 
-The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, read and
-changed the same way (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its
+The name presets (`/users/me/name-presets`) are still online only (the roadmap's "Name presets
+offline"): kept only in memory (`AppModel.namePresets`), as each refresh reads them, and their
+changes run one after another on `AppModel` (`savingSettings`); one still waiting when its login
+ends is dropped. A change counts up `namePresetsChanges`, and a refresh's read started before
+it is dropped, so it can't put back what was there. A change to them changes which activities
+miss a name, so the sync after it pulls activities again (`refetch_activities`).
+
+The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, cached and
+changed offline like the other preferences (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its
 switch also decides whether a run is missing a stretch at all, so it isn't greyed out with the
-notifications. A change to either changes which runs miss one, old ones too, so the app pulls
-again after it. A run missing one shows "Needs a stretch" (`ActivityGap.stretch`, stored in
+notifications. A change to either changes which runs miss one, old ones too, so the pull after
+it's sent brings them. A run missing one shows "Needs a stretch" (`ActivityGap.stretch`, stored in
 `missingRaw` like the rest, so no schema change); since a stretch is another activity (a
 workout named with "stretch"), a tap on it in Home opens the run rather than Rename or Edit,
 unless the run is missing something it can fix. Its reminder (`terminator.run.stretch`) has no

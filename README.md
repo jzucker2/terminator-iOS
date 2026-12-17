@@ -57,7 +57,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
   own), make it your default, retire it, or mark it for runs. All of it works offline.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  edits, deletes, gear settings, injuries and check-ins, the rotation) show at once, are queued, and are sent in order when the server can be
+  edits, deletes, gear settings, injuries and check-ins, the rotation, preferences and
+  notification switches) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
   refresh pulls everything). See [Architecture](docs/architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
@@ -79,7 +80,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Settings › Post-run stretch turns it off or changes how long the stretch can wait.
 - **Preferences:** Settings › Preferences changes units, the week's first day and the daily
   step goal, and edits your name presets for each sport (add, rename, delete, reorder, add or
-  remove a sport, or go back to the defaults). These need the network.
+  remove a sport, or go back to the defaults). Units, the week and the goal change offline, like
+  the notification and stretch settings; editing name presets needs the network.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, the

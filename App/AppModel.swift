@@ -91,8 +91,7 @@ final class AppModel {
     /// Each activity's "send its notifications again", by its id: kept here, not on its page,
     /// so leaving the activity while one is on its way doesn't lose it or let it be sent again.
     var notifyAgain: [UUID: NotifyAgainState] = [:]
-    /// The last save of Settings' live switches (``savingSettings(_:)``): the next save, and any
-    /// read of them, waits for it.
+    /// The last change to the name presets (``savingSettings(_:)``): the next one waits for it.
     @ObservationIgnored var lastSettingsSave: Task<Void, Never>?
     private(set) var engine: SyncEngine?
     /// The server of the current login.

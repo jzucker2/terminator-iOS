@@ -113,6 +113,12 @@ public actor SyncEngine {
         kick()
     }
 
+    /// Changes preferences: shown at once, and queued, a setting at a time.
+    public func changePreferences(_ update: PreferencesUpdate) async throws {
+        try await store.changePreferences(update)
+        kick()
+    }
+
     /// Replaces the workout rotation's rules (empty days remove it).
     public func setRotation(_ rules: RotationRules) async throws {
         try await store.setRotation(rules)

@@ -33,6 +33,7 @@ public actor SyncStore {
         }
         profile.update(from: dto)
         profile.lastSyncedAt = syncedAt
+        try showQueuedPreferences()
         try modelContext.save()
     }
 
@@ -367,6 +368,8 @@ public actor SyncStore {
             }
         case let .rotationSet(rules):
             try completeRotation(rules)
+        case let .preferencesUpdated(dto):
+            try completePreferences(dto)
         default:
             try completeProfile(outcome)
         }
@@ -401,7 +404,7 @@ public actor SyncStore {
                 cached.syncState = .synced
             }
             modelContext.insert(SyncIssue(message: "Couldn't delete \(day.rawValue): \(message)"))
-        case .updateGear, .setRotation:
+        case .updateGear, .setRotation, .updatePreferences:
             try failSetting(operation, message: message)
         case let .some(operation):
             // Injuries say nothing of what they're about: they're health information.

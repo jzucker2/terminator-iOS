@@ -56,7 +56,7 @@ public struct UserDTO: Codable, Sendable, Equatable {
 }
 
 /// `PATCH /users/me/preferences`: only the fields set are sent.
-public struct PreferencesUpdate: Encodable, Sendable, Equatable {
+public struct PreferencesUpdate: Codable, Sendable, Equatable {
     /// `metric` or `imperial`.
     public var units: String?
     /// `monday` or `sunday`: the first day of a week, for weekly totals.

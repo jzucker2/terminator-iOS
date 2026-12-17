@@ -115,8 +115,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   - **A cache that can't be opened**: handled since 0.9.0 (start over, or wait for the
     unlock); a UI test of two launches, the first leaving a store no version matches, would
     check the alert and Start Over through the screens.
-- [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
-  rather than needing the network.
 - [ ] **Name presets offline**: left out of "Preferences offline" (0.22.0), which queues units,
   the week's first day, the step goal and the notification switches. Name presets are read live
   from the server and their edits (per sport: set, remove; reset to the defaults) need the
@@ -266,12 +264,24 @@ logs directly from the Collector.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
+- [ ] **The server's iOS page for preferences offline** (0.22.0): its `docs/ios-app.md` says
+  Settings sends `PATCH /users/me/preferences` with only what changed, which still holds; it
+  could add that since the app's 0.22.0 they're queued offline and sent a setting at a time.
+  Nothing for the server's code. Mention it at its next contract catch-up.
 - [ ] **The server's contract test and iOS page for `/changes`** ([terminator#84](https://github.com/jzucker2/terminator/issues/84)):
   its `tests/test_mobile_app.py` and `ios-app.md` don't have the app's `GET /changes?since=`
   yet (0.16.0). Nothing to do here; check it's closed, and copy any example its docs add.
 
 ## Done
 
+- [x] **Preferences offline** (0.22.0): units, the week's first day, the daily step goal, the
+  notification switches ("For every activity", "For every run", each kind's) and the post-run
+  stretch change offline: shown at once from the cache, queued in the outbox a setting at a time
+  (`PATCH /users/me/preferences`), and sent when the server can be reached; a refused one shows
+  the server's value again and says so. Settings reads them all from the cache, so it works
+  offline too. The profile keeps the switches and the server's copy of the preferences
+  (SchemaV9, a lightweight migration: they show after the first pull). Name presets stay online
+  ("Name presets offline").
 - [x] **Filters and totals** (0.21.0): Activities narrows to sports, gear (or none) and a date
   range from its toolbar, on the cached activities, so offline too. Totals shows what that
   filter matches per week, month or year (`GET /activities/totals`), as a Swift Charts bar chart

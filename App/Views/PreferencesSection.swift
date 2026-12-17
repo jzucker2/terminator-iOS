@@ -3,18 +3,14 @@ import SwiftUI
 import TerminatorKit
 
 /// Settings › Preferences: units, the week's first day and the daily step goal, as the cache has
-/// them, and a way to the name presets. Changing one needs the network (it's sent at once, not
-/// queued); a refusal puts it back and says why.
+/// them, and a way to the name presets. A change shows at once and waits in the outbox (0.22.0),
+/// so it works offline; a refusal puts the server's back and says so in the sync banner.
 struct PreferencesSection: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
     @Binding var message: String?
-    /// What a change being saved shows until the cache has the server's answer.
-    @State private var shownUnits: String?
-    @State private var shownWeekStart: String?
     /// The step goal being chosen, until it's saved; nil: the saved one.
     @State private var goalDraft: Int?
-    @State private var saving = false
 
     static let goalStep = 500
 
@@ -25,16 +21,16 @@ struct PreferencesSection: View {
     var body: some View {
         Section {
             Picker("Units", selection: Binding(
-                get: { shownUnits ?? profile?.units ?? "metric" },
-                set: { units in save(PreferencesUpdate(units: units)) { shownUnits = $0 ? units : nil } }
+                get: { profile?.units ?? "metric" },
+                set: { save(PreferencesUpdate(units: $0)) }
             )) {
                 Text("Metric").tag("metric")
                 Text("Imperial").tag("imperial")
             }
             .accessibilityIdentifier("settings.units")
             Picker("Weeks start on", selection: Binding(
-                get: { shownWeekStart ?? profile?.weekStart ?? "monday" },
-                set: { start in save(PreferencesUpdate(weekStart: start)) { shownWeekStart = $0 ? start : nil } }
+                get: { profile?.weekStart ?? "monday" },
+                set: { save(PreferencesUpdate(weekStart: $0)) }
             )) {
                 Text("Monday").tag("monday")
                 Text("Sunday").tag("sunday")
@@ -50,9 +46,8 @@ struct PreferencesSection: View {
             .accessibilityIdentifier("settings.stepGoal")
             if let goalDraft {
                 Button(goalDraft == 0 ? "Remove the step goal" : "Save step goal") {
-                    save(PreferencesUpdate(dailyStepGoal: goalDraft)) { sending in
-                        if !sending { self.goalDraft = nil }
-                    }
+                    // The draft goes once the cache shows the change, so the old goal never flashes.
+                    save(PreferencesUpdate(dailyStepGoal: goalDraft)) { self.goalDraft = nil }
                 }
                 .accessibilityIdentifier("settings.stepGoal.save")
             }
@@ -62,9 +57,9 @@ struct PreferencesSection: View {
             Text("Preferences")
         } footer: {
             Text("Units are how distances show; the week's first day starts its totals; "
-                + "the step goal is drawn on Home's steps. Changing them needs the network.")
+                + "the step goal is drawn on Home's steps. A change made offline is sent when the network's back.")
         }
-        .disabled(saving || profile == nil)
+        .disabled(profile == nil)
     }
 
     /// The next goal up or down: a multiple of `goalStep`, so a goal set elsewhere (10,300)
@@ -79,20 +74,11 @@ struct PreferencesSection: View {
         goalDraft = value == savedGoal ? nil : value
     }
 
-    /// Sends a change. `shown(true)` shows it while it's on its way, `shown(false)` once it's
-    /// done (the cache then has the answer) or refused (the cache never changed).
-    private func save(_ update: PreferencesUpdate, shown: @escaping (Bool) -> Void) {
-        guard !saving else { return }
-        saving = true
-        shown(true)
+    /// Shown at once from the cache and queued; `done` once it's there (or failed to queue).
+    private func save(_ update: PreferencesUpdate, done: @escaping () -> Void = {}) {
         Task {
-            defer {
-                saving = false
-                shown(false)
-            }
-            do {
-                try await model.setPreferences(update)
-            } catch {
+            defer { done() }
+            do { try await model.setPreferences(update) } catch {
                 message = error.localizedDescription
             }
         }

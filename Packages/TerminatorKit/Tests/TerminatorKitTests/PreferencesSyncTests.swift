@@ -1,0 +1,240 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import TerminatorKit
+
+extension StoreSuites {
+    /// The user's preferences in the cache and the outbox (0.22.0), against the fake server.
+    @Suite("Preferences offline", .serialized)
+    struct PreferencesSyncTests {
+        let server = FakeTerminatorServer()
+        let container: ModelContainer
+        let api: APIClient
+
+        static let patch = "PATCH users/me/preferences"
+
+        init() throws {
+            container = try TerminatorStore.makeContainer(inMemory: true)
+            api = APIClient(transport: server, credentials: InMemoryCredentialStore())
+        }
+
+        func makeEngine() async throws -> SyncEngine {
+            try await api.logIn(
+                server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+                device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+            )
+            return SyncEngine(api: api, store: await SyncStore.make(container: container))
+        }
+
+        func profile() throws -> CachedProfile {
+            try #require(try ModelContext(container).fetch(FetchDescriptor<CachedProfile>()).first)
+        }
+
+        func pending() throws -> [PendingOperation] {
+            try ModelContext(container).fetch(FetchDescriptor<PendingOperation>())
+        }
+
+        func issues() throws -> [String] {
+            try ModelContext(container).fetch(FetchDescriptor<SyncIssue>()).map(\.message)
+        }
+
+        func patches() -> Int {
+            server.requests.filter { $0 == Self.patch }.count
+        }
+
+        @Test func aPullKeepsTheServersPreferences() async throws {
+            let engine = try await makeEngine()
+            #expect(await engine.sync().outcome == .succeeded)
+            let user = server.withState { $0.user }
+            let row = try profile()
+            #expect(row.serverPreferences == Preferences(user))
+            #expect(row.notificationKinds?.map(\.isOn) == [user.notifyRunShoes, user.notifyRunRename, user.notifyWorkout, user.notifyYoga])
+            #expect(row.stretch == user.stretch)
+            #expect(row.notifyRunAlways == user.notifyRunAlways)
+            #expect(row.syncState == .synced)
+        }
+
+        @Test func aChangeOfflineShowsAtOnceAndIsSentLater() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.isOffline = true
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
+            try await engine.changePreferences(.notifications(.yoga, on: false))
+            #expect(try profile().units == "imperial")
+            #expect(try profile().notifyYoga == false)
+            #expect(try profile().syncState == .pendingUpdate)
+            #expect(try pending().count == 2)
+            // A pull while they wait (its answer as the server has it) keeps them.
+            try await engine.store.applyProfile(server.withState { $0.user })
+            #expect(try profile().units == "imperial")
+            #expect(try profile().notifyYoga == false)
+            #expect(try profile().serverPreferences?.units == "metric")
+            server.isOffline = false
+            #expect(await engine.sync().outcome == .succeeded)
+            #expect(server.withState { $0.user.units } == "imperial")
+            #expect(server.withState { $0.user.notifyYoga } == false)
+            #expect(try profile().syncState == .synced)
+            #expect(try profile().serverPreferences?.units == "imperial")
+            #expect(try pending().isEmpty)
+        }
+
+        @Test func oneUpdateOfSeveralSettingsIsQueuedASettingAtATime() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.isOffline = true
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial", weekStart: "sunday"))
+            #expect(try Set(pending().map(\.entityKey)) == ["preferences:units", "preferences:week_start"])
+            server.isOffline = false
+            await engine.sync()
+            #expect(patches() == 2)
+            #expect(server.withState { ($0.user.units, $0.user.weekStart) } == ("imperial", "sunday"))
+        }
+
+        @Test func twoChangesToOneSettingSendOnlyTheLast() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.isOffline = true
+            try await engine.changePreferences(.stretchWindow(hours: 3))
+            try await engine.changePreferences(.stretchWindow(hours: 5))
+            #expect(try pending().count == 1)
+            #expect(try profile().stretchWindowHours == 5)
+            server.isOffline = false
+            await engine.sync()
+            #expect(patches() == 1)
+            #expect(server.withState { $0.user.stretchWindowHours } == 5)
+        }
+
+        @Test func aRefusedChangeGivesTheServersBackAndSaysSo() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            let window = try #require(try profile().stretchWindowHours)
+            server.isOffline = true
+            // Out of range: only the server refuses it (Settings offers 1 to 12).
+            try await engine.changePreferences(.stretchWindow(hours: 20))
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
+            #expect(try profile().stretchWindowHours == 20)
+            server.isOffline = false
+            await engine.sync()
+            #expect(try profile().stretchWindowHours == window)  // the server's again
+            #expect(try profile().units == "imperial")  // the other change went through
+            #expect(try profile().syncState == .synced)
+            #expect(try issues().count == 1)
+            #expect(try issues().first?.hasPrefix("Couldn't change a setting") == true)
+            #expect(try pending().isEmpty)
+        }
+
+        @Test func aStepGoalOfNothingShowsNone() async throws {
+            server.withState { $0.user.dailyStepGoal = 9000 }
+            let engine = try await makeEngine()
+            await engine.sync()
+            #expect(try profile().dailyStepGoal == 9000)
+            server.isOffline = true
+            try await engine.changePreferences(PreferencesUpdate(dailyStepGoal: 0))
+            #expect(try profile().dailyStepGoal == nil)
+            server.isOffline = false
+            await engine.sync()
+            #expect(server.withState { $0.user.dailyStepGoal } == nil)
+            #expect(try profile().dailyStepGoal == nil)
+        }
+
+        @Test func aChangeMadeWhileOneIsBeingSentWaitsBesideIt() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.gate.hold(Self.patch)
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
+            await server.gate.arrival(of: Self.patch)  // being sent
+            try await engine.changePreferences(PreferencesUpdate(units: "metric"))
+            #expect(try pending().count == 2)  // the one being sent isn't replaced
+            #expect(try profile().units == "metric")
+            server.gate.release(Self.patch)
+            await engine.sync()
+            await engine.sync()
+            #expect(server.withState { $0.user.units } == "metric")
+            #expect(try profile().units == "metric")
+            #expect(try profile().syncState == .synced)
+        }
+
+        @Test func sentAgainAfterALostAnswerSetsTheSame() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.isOffline = true
+            try await engine.changePreferences(.notifications(.runShoes, on: false))
+            // As if an earlier try was stored and its answer lost.
+            server.withState { $0.user.notifyRunShoes = false }
+            server.isOffline = false
+            await engine.sync()
+            #expect(server.withState { $0.user.notifyRunShoes } == false)
+            #expect(try profile().notifyRunShoes == false)
+            #expect(try profile().syncState == .synced)
+        }
+
+        @Test func nothingIsQueuedBeforeTheFirstPull() async throws {
+            let engine = try await makeEngine()
+            try await engine.changePreferences(PreferencesUpdate(units: "imperial"))
+            #expect(try pending().isEmpty)
+        }
+
+        @Test func aVersion8StoreOnDiskMigratesAndShowsTheSwitchesAfterAPull() async throws {
+            let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appending(path: "Terminator.store")
+            let user = server.withState { $0.user }
+            let activity = UUID()
+            do {
+                let schema = Schema(versionedSchema: SchemaV8.self)
+                let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+                let context = ModelContext(old)
+                let row = SchemaV8.CachedProfile(userID: user.id, email: user.email, units: "imperial")
+                row.weekStart = "sunday"
+                row.dailyStepGoal = 9000
+                context.insert(row)
+                context.insert(try PendingOperation(operation: .renameActivity(activityID: activity, name: "Mine", onStrava: false)))
+                try context.save()
+            }
+            let migrated = try TerminatorStore.makeContainer(url: url)
+            let context = ModelContext(migrated)
+            let row = try #require(try context.fetch(FetchDescriptor<CachedProfile>()).first)
+            #expect(row.units == "imperial")
+            #expect(row.weekStart == "sunday")
+            #expect(row.dailyStepGoal == 9000)
+            #expect(row.notificationKinds == nil)  // until the next pull
+            #expect(row.stretch == nil)
+            #expect(row.serverPreferences == nil)
+            #expect(row.syncState == .synced)
+            #expect(try context.fetch(FetchDescriptor<PendingOperation>()).first?.operation
+                == .renameActivity(activityID: activity, name: "Mine", onStrava: false))
+
+            // A change before that pull still shows, and the pull keeps it.
+            let store = await SyncStore.make(container: migrated)
+            try await store.changePreferences(PreferencesUpdate(units: "metric"))
+            try await store.applyProfile(user)
+            let pulled = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedProfile>()).first)
+            #expect(pulled.units == "metric")
+            #expect(pulled.notificationKinds != nil)
+            #expect(pulled.serverPreferences == Preferences(user))
+            #expect(pulled.syncState == .pendingUpdate)
+        }
+    }
+}
+
+@Suite("A preferences change, a setting at a time")
+struct PreferencesUpdatePartsTests {
+    @Test func eachSettingIsAPartOfItsOwn() {
+        let update = PreferencesUpdate(units: "imperial", weekStart: "sunday", dailyStepGoal: 0)
+        #expect(update.parts == [
+            PreferencesUpdate(units: "imperial"), PreferencesUpdate(weekStart: "sunday"), PreferencesUpdate(dailyStepGoal: 0)
+        ])
+        #expect(update.parts.map(\.fieldNames) == ["units", "week_start", "daily_step_goal"])
+        #expect(PreferencesUpdate.notifications(.yoga, on: false).fieldNames == "notify_yoga")
+        #expect(PreferencesUpdate.stretchWindow(hours: 2).fieldNames == "stretch_window_h")
+        #expect(PreferencesUpdate().parts.isEmpty)
+    }
+
+    @Test func aQueuedChangeReadsBackAsItWasQueued() throws {
+        let operation = OutboxOperation.updatePreferences(.stretch(on: false))
+        let data = try JSONCoding.makeEncoder().encode(operation)
+        #expect(try JSONCoding.makeDecoder().decode(OutboxOperation.self, from: data) == operation)
+        #expect(operation.entityKey == "preferences:stretch_reminders")
+    }
+}
