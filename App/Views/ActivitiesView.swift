@@ -14,14 +14,20 @@ struct ActivitiesView: View {
     @Query private var gear: [CachedGear]
     /// What a quick action in the context menu has to say (a refusal, or how a send went).
     @State private var quickMessage: String?
+    /// What the list is narrowed to (sports, gear, dates), and what the totals add up.
+    @State private var filter = ActivityFilter()
+    @State private var showingTotals = false
 
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
 
     private var filtered: [CachedActivity] {
-        guard !search.isEmpty else { return activities }
+        guard !search.isEmpty || !filter.isEmpty else { return activities }
+        let now = Date.now
         return activities.filter {
-            $0.displayName.localizedCaseInsensitiveContains(search)
-                || ($0.sportType ?? "").localizedCaseInsensitiveContains(search)
+            filter.matches(sportType: $0.sportType, gearID: $0.gearID, startDate: $0.startDate, now: now)
+                && (search.isEmpty
+                    || $0.displayName.localizedCaseInsensitiveContains(search)
+                    || ($0.sportType ?? "").localizedCaseInsensitiveContains(search))
         }
     }
 
@@ -57,8 +63,20 @@ struct ActivitiesView: View {
                         "No activities yet", systemImage: "figure.run",
                         description: Text("Link Strava on the server's Integrations page, then pull to refresh.")
                     )
-                } else if filtered.isEmpty {
+                } else if filtered.isEmpty, !search.isEmpty {
                     ContentUnavailableView.search(text: search)
+                } else if filtered.isEmpty {
+                    ContentUnavailableView(
+                        "Nothing matches", systemImage: "line.3.horizontal.decrease.circle",
+                        description: Text("No activities match the filter. Show everything from its menu.")
+                    )
+                }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Totals", systemImage: "chart.bar") { showingTotals = true }
+                        .accessibilityIdentifier("activities.totals")
+                    ActivityFilterMenu(filter: $filter, activities: activities, gear: gear)
                 }
             }
             .searchable(text: $search, prompt: "Name or sport")
@@ -79,6 +97,9 @@ struct ActivitiesView: View {
         }
         .sheet(item: $editing) { activity in
             EditActivitySheet(activity: activity)
+        }
+        .sheet(isPresented: $showingTotals) {
+            ActivityTotalsView(filter: filter, units: units)
         }
         .alert(
             "Activity", isPresented: Binding(get: { quickMessage != nil }, set: { if !$0 { quickMessage = nil } })

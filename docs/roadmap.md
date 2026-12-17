@@ -19,7 +19,8 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
-  sort, and filter, remembered between launches. Builds on Activities' "Filters and totals".
+  sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
+  on relaunch, and can't sort; measurements and devices have neither.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
@@ -34,8 +35,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Activities
 
-- [ ] **Filters and totals**: by sport, gear and date, and weekly and monthly totals
-  (`/activities/totals`) with Swift Charts.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
@@ -196,6 +195,8 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
+  (`by_preset`) as well as by sport; Totals only offers sports.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
   activities but doesn't open them. One that's cached could open its page; one older than the
   cache would need `GET /activities/{id}`.
@@ -254,6 +255,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Filters and totals** (0.21.0): Activities narrows to sports, gear (or none) and a date
+  range from its toolbar, on the cached activities, so offline too. Totals shows what that
+  filter matches per week, month or year (`GET /activities/totals`), as a Swift Charts bar chart
+  of distance, time, elevation or count, split by sport if asked, with a row per period and the
+  Garmin devices named. Totals are read from the server (online only), since they add up every
+  activity, not just the newest cached ones.
 - [x] **An injury's course** (0.20.0): an injury's page links to its course
   (`GET /injuries/{id}/course`), each day's check-ins beside that day's activities, newest
   first, narrowed to sports and name presets from the toolbar, as on the server's injury page.

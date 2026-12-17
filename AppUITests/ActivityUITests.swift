@@ -1,7 +1,7 @@
 import XCTest
 
 /// Changing what the lists show: picking shoes from the list's menu and editing an activity,
-/// deleting a measurement.
+/// filtering activities and their totals, deleting a measurement.
 final class ActivityUITests: UITestCase {
     func testEditAnActivity() throws {
         waitForHome()
@@ -39,6 +39,26 @@ final class ActivityUITests: UITestCase {
         let tags = app.staticTexts["activity.tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
         XCTAssertEqual(tags.label, "Commute")
+    }
+
+    func testFilteringActivitiesAndTheirTotals() throws {
+        waitForHome()
+        openTab("Activities")
+        let run = app.staticTexts["Morning Run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        // Yoga only: the runs go, the yoga stays.
+        app.buttons["activities.filter"].tap()
+        let yoga = app.buttons["Yoga"]
+        XCTAssertTrue(yoga.waitForExistence(timeout: 5), "the filter menu didn't open")
+        yoga.tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: run)
+        wait(for: [gone], timeout: 10)
+        XCTAssertTrue(app.staticTexts["Evening Yoga"].exists)
+        // The totals add up what the filter shows: the one yoga session.
+        app.buttons["activities.totals"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["totals.chart"].waitForExistence(timeout: 15), "the totals weren't read")
+        let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 activity'")).firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
     }
 
     func testDeleteAMeasurement() throws {

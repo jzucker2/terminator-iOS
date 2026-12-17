@@ -242,6 +242,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
         case ("POST", "devices/current/test-push"):
             return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
+        case ("GET", "activities/totals"):
+            return try routeActivityTotals(url: url, state: &state)
         case ("GET", "activities"):
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let limit = query.first { $0.name == "limit" }?.value.flatMap(Int.init) ?? 50
