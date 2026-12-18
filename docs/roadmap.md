@@ -50,13 +50,12 @@ where it fails, how, since when, and what it covered. None at the moment.
   server's 0.72.0 sends the same sums in `GET /home` (`recent_weeks`, `recent_garmin_devices`),
   which the app doesn't read. Reasons to switch: matching the web app exactly (its week is in
   the server's time zone, the phone's in its own; it groups by `sport_groups` as they are on the
-  server that day), or a cache that no longer holds 8 weeks (it keeps the newest 600 activities,
-  so only at about ten a day; see "Page through all activities"). Switching would mean decoding
+  server that day), or a cache that no longer holds 8 weeks (a pull brings the newest 600
+  activities, and older ones come only once the list has scrolled to them, so only at about ten
+  a day). Switching would mean decoding
   both, saving them with `CachedHome` (a new schema version), and adding them to the server's
   `tests/test_mobile_app.py`; queued changes would then show only after the next pull.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
-- [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
-  scroll.
 ### Apple Health
 
 - [ ] **More extensive Apple Health support**: send more of what Health keeps, as the server
@@ -104,6 +103,15 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Workouts from Health** once the server keeps them (on its roadmap).
 
 ### Offline and sync
+
+- [ ] **Clear or prune the cache** (decided for 0.29.0: older activities and a chart's whole
+  history are kept once read). Since 0.29.0 the cache keeps every older page of activities the
+  list scrolls to, and a chart's whole history once "All" has read it, and nothing ever takes
+  them out again, so it only grows. To decide: by hand (Settings › Sync, "Free up space", with
+  what's kept and how big it is), on its own (older than a year, or past so many rows, at
+  launch or after a sync), or both; what's never dropped (anything with a change still queued,
+  the newest a pull brings, injuries' days); and what then shows offline. Nothing for the
+  server: what's dropped is read again as before.
 
 - [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
   are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
@@ -203,6 +211,15 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **The server's contract test for 0.29.0** (its `tests/test_mobile_app.py`): its issues for
+  the app's 0.29.0 (the app's #50, #51 and #52) say it adds `next_cursor` to its page and `full`
+  to its `JOB` once the app reads them, which it now does. The server's to do: asked in
+  [terminator#101](https://github.com/jzucker2/terminator/issues/101); open.
+- [ ] **Activities' filters and search reach only the cache** (0.29.0): older activities come
+  into the list as it scrolls, so a filter or a search shows what's cached, and the list's last
+  row reads older pages while it's on screen (all of them, when few match). The server's
+  `GET /activities` takes the same filters: a filtered list could ask it for matches instead.
+
 - [ ] **Days uploaded under another calendar** (0.25.0): before 0.25.0 a phone set to a
   Buddhist or Japanese calendar uploaded Health's days under that calendar's year ("2569-12-17",
   "0008-12-17"), and the server stored them as ordinary days. 0.25.0 uploads Gregorian days, but
@@ -210,11 +227,6 @@ logs directly from the Collector.
   ahead or far back, beside the same days sent again. The cleanup, and refusing such days from
   now on, is the server's: terminator#94. Nothing for the app to do unless the server asks it to
   send older days again.
-- [ ] **Health charts beyond what the phone keeps** (0.25.0): the charts draw from the cache, so
-  "All" is the last 366 days and the newest 500 measurements. Longer history needs the server to
-  page `GET /apple-health/daily` and `/apple-health/measurements` (they take only `limit`), or a
-  series endpoint per kind; then a chart could read older points online when "All" is picked. To
-  ask the server for, and to decide whether older points are cached or read each time.
 - [ ] **Hide "Open on the server" when the web app is off** (0.25.0): a server with
   `WEB_ENABLED=false` answers the links with a 404, and nothing tells the app. The server's
   `GET /client-config` (or `/version`) could say whether its web app is on; the app would then
@@ -260,10 +272,6 @@ logs directly from the Collector.
 - [ ] **Test running steps from workouts**: `HealthKitSource.dailyTotals` (the steps inside
   each running workout, 0 on days without a run) is HealthKit's side, so it isn't covered by
   `HealthSyncTests`; it would need HealthKit's own data, on a simulator with Health permission.
-- [ ] **Say whether a Strava sync is a full one** (0.26.0): the server answers a full sync's
-  request with one already queued or running even when it isn't full, and its job doesn't say
-  which, so the app says only that it followed one already under way. The server could say, in
-  `JobAccepted` or the job's status; then the app could say whether it's getting everything.
 - [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
   its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
   catching the exact moment needs a hook in `SyncEngine`.
@@ -279,6 +287,18 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Activities past the newest 600, and every chart's whole history** (0.29.0; issues #50 and
+  #51, the server's 0.73.0): scrolling the Activities list past what a sync keeps reads the
+  next 200 from the server, by `next_cursor`, so one added or deleted meanwhile never makes
+  another come twice or go missing; and a sync's own pages go by it too. A Health chart's "All"
+  reads that chart's whole history once a launch, measurements by following the `Link` header
+  (a page that ends among a scale's readings of one moment loses none) and days back with
+  `until`. Both are kept in the cache, so they show offline afterwards; offline, the list's
+  last row and the chart say they come once online. The oldest server supported is now 0.73.0.
+- [x] **Say whether a Strava sync is a full one** (0.29.0; issue #52, the server's 0.73.0): "Get
+  everything from Strava again" reads the job's `full`. When an ordinary update was already under
+  way, Settings says so, follows it, and once it's done asks for everything by itself, once; a
+  second update in the way is said, not asked again.
 - [x] **When gear was last used, on Gear's list** (0.28.0): each row says "Last used today" or
   "Last used Dec 16" (with the year when it isn't this one) under its kind and distance, from
   the server's `last_used_at`, which the app already kept for ordering gear in Edit. Gear never
