@@ -276,7 +276,9 @@ logs directly from the Collector.
 - [ ] **The server's iOS page for preferences offline** (0.22.0): its `docs/ios-app.md` says
   Settings sends `PATCH /users/me/preferences` with only what changed, which still holds; it
   could add that since the app's 0.22.0 they're queued offline and sent a setting at a time.
-  Nothing for the server's code. Mention it at its next contract catch-up.
+  Nothing for the server's code. Asked in
+  [terminator#92](https://github.com/jzucker2/terminator/issues/92), with moving the app's
+  finished items on its roadmap to Done; open.
 
 ## Done
 
