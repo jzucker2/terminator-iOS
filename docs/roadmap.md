@@ -215,6 +215,15 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Health charts beyond what the phone keeps** (0.25.0): the charts draw from the cache, so
+  "All" is the last 366 days and the newest 500 measurements. Longer history needs the server to
+  page `GET /apple-health/daily` and `/apple-health/measurements` (they take only `limit`), or a
+  series endpoint per kind; then a chart could read older points online when "All" is picked. To
+  ask the server for, and to decide whether older points are cached or read each time.
+- [ ] **Hide "Open on the server" when the web app is off** (0.25.0): a server with
+  `WEB_ENABLED=false` answers the links with a 404, and nothing tells the app. The server's
+  `GET /client-config` (or `/version`) could say whether its web app is on; the app would then
+  show the links only when it is. Needs the server's side first.
 - [ ] **Read the server's dates in the Gregorian calendar** (found in 0.21.0): `DayKey` reads and
   writes the server's `yyyy-MM-dd` with whatever calendar it's given, by default the phone's
   (`Calendar.current`). On a phone set to another calendar (Buddhist, Japanese, Hebrew…) every
