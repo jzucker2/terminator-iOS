@@ -215,6 +215,13 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Days uploaded under another calendar** (0.25.0): before 0.25.0 a phone set to a
+  Buddhist or Japanese calendar uploaded Health's days under that calendar's year ("2569-12-17",
+  "0008-12-17"), and the server stored them as ordinary days. 0.25.0 uploads Gregorian days, but
+  can't repair those already stored (it can't tell which they are), and now shows them as days far
+  ahead or far back, beside the same days sent again. The cleanup, and refusing such days from
+  now on, is the server's: terminator#94. Nothing for the app to do unless the server asks it to
+  send older days again.
 - [ ] **Health charts beyond what the phone keeps** (0.25.0): the charts draw from the cache, so
   "All" is the last 366 days and the newest 500 measurements. Longer history needs the server to
   page `GET /apple-health/daily` and `/apple-health/measurements` (they take only `limit`), or a
