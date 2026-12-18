@@ -277,7 +277,9 @@ logs directly from the Collector.
   week"), a line under the week's totals gives last week's, and a new "Last 8 weeks" section
   charts the three sports with the most activities, one bar a week, with the Garmin devices
   behind them. Runs of every kind are one "Running" (`SportGroup`, copied from the server's
-  `sport_groups`), on Home's week too. Worked out from the cache (`HomeSummary+Weeks`), not
+  `sport_groups`), on Home's week too. The week's activities show only the newest 5 at first,
+  with "Show all" for the rest, so a busy week doesn't push Home's other sections far down.
+  Worked out from the cache (`HomeSummary+Weeks`), not
   read from `GET /home`: see "Revisit" under Activities.
 - [x] **Health's sync tested on the Mac** (0.27.0): `HealthSync` moved into the package behind
   `HealthSource` (HealthKit's calls only, `HealthKitSource` in the app), with tests against

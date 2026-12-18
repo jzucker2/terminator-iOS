@@ -305,6 +305,10 @@ private struct WeekSection: View {
     /// Why today has no activity (nil: it has one).
     let note: TodayNote.Activities?
     @ScaledMetric(relativeTo: .body) private var iconSize = 22.0
+    /// Whether the week's whole list shows; Home opens with only the newest few.
+    @State private var showsAll = false
+    /// How many of the week's activities show before "Show all".
+    static let collapsedCount = 5
 
     var body: some View {
         let (total, sports) = HomeSummary.totals(of: activities.map(\.amounts))
@@ -341,7 +345,8 @@ private struct WeekSection: View {
                     }
                 }
                 noteRow
-                ForEach(activities) { activity in
+                // The newest few, so a busy week doesn't push the rest of Home far down.
+                ForEach(showsAll ? activities : Array(activities.prefix(Self.collapsedCount))) { activity in
                     Button {
                         model.selectedActivityID = activity.remoteID
                         model.selectedTab = .activities
@@ -350,6 +355,12 @@ private struct WeekSection: View {
                     }
                     .foregroundStyle(.primary)
                     .todayHighlight(activity.startDate)
+                }
+                if activities.count > Self.collapsedCount {
+                    Button(showsAll ? "Show fewer" : "Show all \(activities.count) activities") {
+                        withAnimation { showsAll.toggle() }
+                    }
+                    .accessibilityIdentifier("home.weekMore")
                 }
             }
         } header: {
