@@ -148,7 +148,8 @@ can give); for activities, Strava not linked, not heard from in a day, or no web
 upload and sync results are this launch's, kept in memory (`AppModel.lastHealthUpload`,
 `lastReport`), so a new launch shows the plain line until the first of each. Its week starts on
 the user's `week_start`, in the phone's calendar and time zone (the server's web app uses the
-server's, so the two can differ near midnight when the zones are far apart). What each activity
+account's, or the server's until one is picked in Settings, so the two can differ near midnight
+when the zones are far apart). What each activity
 is missing (shoes, a name, a preset) is the server's to say, not the app's to copy: it sends
 `missing` with each activity (its 0.47.0), kept as `CachedActivity.missingRaw`. A rename made
 here clears what it gives at once (`CachedActivity.applyRename`), as the server will, both when
