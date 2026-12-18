@@ -114,7 +114,11 @@ actor HealthSyncService {
         guard isConnected else { return }
         let types = Self.watchedTypes(groups)
         guard types != observedTypes else { return }
-        await stopObserving()
+        // Everything up to the first wait is done at once: another call arriving during a wait
+        // (the actor lets it in) then sees what's watched now, and doesn't start the same again.
+        let dropped = observedTypes.filter { !types.contains($0) }
+        observers.forEach(store.stop)
+        observers = []
         observedTypes = types
         for type in types {
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
@@ -130,18 +134,24 @@ actor HealthSyncService {
             }
             store.execute(query)
             observers.append(query)
+        }
+        for type in dropped {
+            try? await store.disableBackgroundDelivery(for: type)
+        }
+        for type in types {
             try? await store.enableBackgroundDelivery(for: type, frequency: .hourly)
         }
     }
 
     /// Stops watching, and HealthKit waking the app, for every type watched.
     func stopObserving() async {
+        let dropped = observedTypes
         observers.forEach(store.stop)
-        for type in observedTypes {
+        observers = []
+        observedTypes = []  // before the waits, as in startObserving
+        for type in dropped {
             try? await store.disableBackgroundDelivery(for: type)
         }
-        observers = []
-        observedTypes = []
     }
 
     // MARK: Uploading

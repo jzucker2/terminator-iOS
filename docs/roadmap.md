@@ -294,7 +294,7 @@ logs directly from the Collector.
   percentage (none for body fat, already one), and read out for VoiceOver; "No change" when it
   rounds to nothing. Worked out from the values as shown (one decimal), so it agrees with the rows,
   and against the latest strictly earlier one, so two taken at the same moment aren't compared
-  with each other. Neutral, until the server keeps goals (above).
+  with each other. Neutral, until the server kept goals (0.27.0 colours it, by the server's rule).
 - [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
   reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
   from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,

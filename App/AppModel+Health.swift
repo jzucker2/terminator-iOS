@@ -50,9 +50,15 @@ extension AppModel {
         healthChoices = .saved()
     }
 
-    /// Asks Health for what the switches send (nothing else), then watches and sends it.
+    /// Asks Health for what the switches send (nothing else), then watches and sends it. With
+    /// nothing on (switched off before, on this phone), connecting turns the sync back on: asking
+    /// for nothing would leave the button doing nothing.
     func connectHealth() async throws {
         guard let health else { return }
+        if !healthChoices.sendsAnything {
+            healthChoices = HealthSyncChoices()
+            healthChoices.save()
+        }
         try await health.requestAuthorization(for: healthChoices.sending)
         readHealthState()
         await startHealthObservers()
@@ -69,10 +75,11 @@ extension AppModel {
     /// One group's switch. Turned on, Health is asked about its types first: they may not have
     /// been asked about when Health was connected.
     func setHealthSync(_ group: HealthSyncGroup, on: Bool) async throws {
-        healthChoices.set(group, on: on)
+        // Asked first: if Health fails, the switch stays off.
         if on, isHealthConnected, let health {
             try await health.requestAuthorization(for: [group])
         }
+        healthChoices.set(group, on: on)
         await applyHealthChoices()
     }
 
