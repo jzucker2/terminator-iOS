@@ -59,6 +59,22 @@ import Testing
         #expect(kilometres.map { ($0.value * 1000).rounded() / 1000 } == [1, 6.437])
     }
 
+    /// Two measurements at the same time are both points, each with its own id.
+    @Test func measurementsAtTheSameTimeAreBothPoints() {
+        let now = date(2026, 12, 17)
+        let points = HealthChart.points([(now, 80), (now, 81)], kind: .weight, system: .metric, range: .all, now: now, calendar: calendar)
+        #expect(points.count == 2)
+        #expect(Set(points.map(\.id)).count == 2)
+    }
+
+    /// A change too small to show at one decimal is no change.
+    @Test func aChangeTooSmallToShowIsNone() {
+        #expect(HealthChart.isNoChange(0.04))
+        #expect(HealthChart.isNoChange(-0.04))
+        #expect(!HealthChart.isNoChange(0.06))
+        #expect(!HealthChart.isNoChange(-1.2))
+    }
+
     /// The summary under a chart: the change, the average, and the days that met the goal.
     @Test func summaries() {
         let points = [8000, 10000, 12500].enumerated().map { ChartPoint(date: date(2026, 12, 1 + $0), value: Double($1)) }

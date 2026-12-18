@@ -94,9 +94,8 @@ struct MeasurementChartView: View {
 
     /// "+1.2 kg", "−0.4 in", "No change".
     private func signed(_ change: Double) -> String {
-        let text = kind.formatted(displayValue: abs(change), system: units)
-        if text.hasPrefix("0 ") || text == "0" { return "No change" }
-        return (change > 0 ? "+" : "−") + text
+        if HealthChart.isNoChange(change) { return "No change" }
+        return (change > 0 ? "+" : "−") + kind.formatted(displayValue: abs(change), system: units)
     }
 }
 
@@ -111,7 +110,7 @@ struct DailyTotalsChartView: View {
     private var goal: Int? { profiles.first?.dailyStepGoal.flatMap { $0 > 0 ? $0 : nil } }
 
     var body: some View {
-        let points = HealthChart.points(days.map(\.totals), kind: kind, system: units, range: range, now: .now)
+        let points = HealthChart.points(days.map { $0.totals() }, kind: kind, system: units, range: range, now: .now)
         List {
             Section {
                 Picker("Show", selection: $kind) {

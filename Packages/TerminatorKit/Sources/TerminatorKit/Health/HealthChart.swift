@@ -31,13 +31,16 @@ public enum ChartRange: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// A chart's point: a value at a time, in the units it's shown in.
+/// A chart's point: a value at a time, in the units it's shown in. Its id is its place in its
+/// chart, not its time: two measurements can share a time, and Swift Charts would drop one of
+/// two points with the same id.
 public struct ChartPoint: Equatable, Sendable, Identifiable {
+    public let id: Int
     public let date: Date
     public let value: Double
-    public var id: Date { date }
 
-    public init(date: Date, value: Double) {
+    public init(id: Int = 0, date: Date, value: Double) {
+        self.id = id
         self.date = date
         self.value = value
     }
@@ -63,9 +66,12 @@ public struct DayTotals: Equatable, Sendable {
 }
 
 extension CachedDay {
-    /// Its totals, for a chart.
-    public var totals: DayTotals {
-        DayTotals(
+    /// Its totals, for a chart. Its date is worked out again from its day ("2026-12-17") in
+    /// `calendar`: the stored one is that day's midnight where the phone was when the row was first
+    /// saved, which a later time zone would put on another day.
+    public func totals(calendar: Calendar = .current) -> DayTotals {
+        let date = DayKey(rawValue: dayKey)?.date(calendar: calendar) ?? date
+        return DayTotals(
             date: date, steps: steps, distanceMeters: distanceMeters, flightsClimbed: flightsClimbed, activeEnergyKcal: activeEnergyKcal
         )
     }
@@ -121,7 +127,10 @@ public enum HealthChart {
         return measurements
             .filter { measurement in measurement.date >= start }
             .sorted { $0.date < $1.date }
-            .map { measurement in ChartPoint(date: measurement.date, value: kind.fromStoredUnit(value: measurement.storedValue, to: unit)) }
+            .enumerated()
+            .map { index, measurement in
+                ChartPoint(id: index, date: measurement.date, value: kind.fromStoredUnit(value: measurement.storedValue, to: unit))
+            }
     }
 
     /// One daily total for each day in `range` that has it, oldest first.
@@ -133,7 +142,14 @@ public enum HealthChart {
         return days
             .filter { day in day.date >= start }
             .sorted { $0.date < $1.date }
-            .compactMap { day in kind.value(of: day, system: system).map { ChartPoint(date: day.date, value: $0) } }
+            .compactMap { day in kind.value(of: day, system: system).map { (date: day.date, value: $0) } }
+            .enumerated()
+            .map { index, point in ChartPoint(id: index, date: point.date, value: point.value) }
+    }
+
+    /// Whether a change is nothing at the one decimal the charts write it with.
+    public static func isNoChange(_ change: Double) -> Bool {
+        (change * 10).rounded() == 0
     }
 
     /// The last point's value less the first's, or nil with fewer than two.
