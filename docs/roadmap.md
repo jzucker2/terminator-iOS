@@ -259,7 +259,8 @@ logs directly from the Collector.
   `HealthSource` (HealthKit's calls only, `HealthKitSource` in the app), with tests against
   `FakeHealthSource` for what's read, watched and sent, an upload that fails keeping its
   anchors, a log out stopping the upload under way and one waiting, overlapping switches, and
-  a late permission answer. Background delivery now follows what's watched a type at a time.
+  a late permission answer. Background delivery now follows what's watched a type at a time,
+  and a type HealthKit refuses is asked again.
 - [x] **Caught up with the server's 0.71.0** (0.27.0): the oldest supported server is now 0.71.0.
 - [x] **The change on measurements coloured by goal** (0.27.0; the server's 0.71.0,
   [terminator#95](https://github.com/jzucker2/terminator/issues/95)): green toward the user's goal

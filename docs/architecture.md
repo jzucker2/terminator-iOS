@@ -438,7 +438,8 @@ too (`AppModelTests+Health`). Calls overlap only at its waits, and each is safe 
 - Observers start and stop at once, with no wait; background delivery then follows what's
   watched a type at a time, looking again after each wait, so a switch changed meanwhile never
   leaves delivery on for a type nobody watches. At launch each type is told once, whatever an
-  earlier launch left.
+  earlier launch left. A type HealthKit refuses is asked again the next time observers start
+  (a launch or a switch changed), also when that call comes while a pass is under way.
 - An upload asked for while one runs shares it if that one sends every group switched on, and
   otherwise waits for it to end and then sends what's switched on then (as saved, not as it
   was when asked). One waiting across a log out or reset sends nothing.
