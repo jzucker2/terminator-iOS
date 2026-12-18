@@ -428,6 +428,29 @@ Uploads are split into batches of 1000. The anchors are saved only after every b
 taken, so an upload that fails offline is simply made again next time: Health is the queue.
 Observer queries with background delivery (hourly) wake the app when Health gets new data.
 
+**What the user switches on (0.27.0).** Settings › Apple Health shows "Connect Apple Health"
+until Health has been asked, then "Sync with Apple Health" and a switch each for body
+measurements and daily totals (`HealthSyncChoices`, kept in `UserDefaults` on the phone, like
+the anchors). Only the groups on are asked permission for, read, watched and sent: turning one
+off stops its observer queries and their background delivery (`disableBackgroundDelivery`), and
+turning it on asks Health about its types (Health asks only about types not asked about before),
+then watches and sends it. A group off keeps its anchors, so turning it back on carries on from
+where it stopped, nothing sent twice or missed; daily totals send the last week again anyway.
+With the sync off, nothing is read and "Send now" is hidden. Health never says whether reading
+was refused, so when an upload brings nothing and nothing has ever come from Health on this
+phone, Settings says so and links to iOS's Settings. These are the user's choices, apart from
+the `healthSync` feature switch (whether the feature is there at all).
+
+**Measurement goals (0.27.0).** A measurement's change since the one before follows the
+server's rule (its `docs/apple-health.md`, "Goals"), so the app and the web app agree: worked
+out from the stored values; too small to show at one decimal reads "No change"; "the one before"
+is the next in the server's order (newest first, then by its id). With a goal (`GET /users/me`'s
+`measurement_goals`, cached on the profile, SchemaV12) it's green toward it and red away from it,
+said in words too; `keep` counts a change within the kind's `keep_within` (`GET
+/apple-health/kinds`, read once per launch and kept in `UserDefaults`) as kept, and isn't
+coloured until the server has said. Goals change offline like the other preferences, a kind at a
+time (`PreferencesUpdate.measurementGoal`, keyed `preferences:measurement_goals.<kind>`).
+
 ## Push notifications
 
 The server's [push notifications](https://jzucker2.github.io/terminator/push-notifications/)
@@ -499,7 +522,8 @@ adds the account's time zone (the server's 0.69.0's `time_zone`) the same way: `
 account uses the server's, which is what Settings sends to go back to it. The app still sends
 the phone's zone (`tz`) on Home and the rotation, so they follow the phone's days wherever it is;
 the account's is for what the server works out alone (Totals, injuries' days, the check-in
-reminder's hour).
+reminder's hour). 0.27.0 (SchemaV12) adds the server's 0.71.0's measurement goals (as JSON) and
+whether the user is one of its admins (`is_superuser`, never queued) the same way.
 
 **Notifications about no activity (0.23.0).** A sync finishing and a check-in reminder carry no
 `activity_id` and offer no buttons. A tap opens what they're about

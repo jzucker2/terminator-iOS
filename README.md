@@ -52,7 +52,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   activity, so they show offline, with its calories, temperature and perceived exertion.
 - **Health:** body measurements and daily step totals from Apple Health, each with a chart over
   a month, three months, a year or all that's kept (steps with your goal). Each measurement
-  shows its change since the one before. Swipe to delete.
+  shows its change since the one before, green toward your goal for it and red away (goals are
+  picked in Settings, lose, gain or keep). Swipe to delete.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
   and Totals open their page in the server's web app, in Safari.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
@@ -72,7 +73,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
 - **Apple Health sync:** weight, waist, body fat, lean mass, BMI, height and daily totals
   (steps, running steps, distance, flights, active energy), with only new and deleted samples
-  sent each time, in the background as Health gets them.
+  sent each time, in the background as Health gets them. Settings turns the sync off, or body
+  measurements or daily totals on their own: what's off isn't read.
 - **Push notifications:** new runs, workouts and yoga from the server. Pick a run's shoes or a
   workout's name preset, or rename it, straight from its notification (a Notification Content
   Extension builds the buttons), or tap to open it. Settings asks for notifications first (or,
@@ -91,6 +93,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (the server's, or this phone's) and the daily step goal, and edits your name presets for each sport (add, rename, delete, reorder, add or
   remove a sport, or go back to the defaults). Units, the week, the time zone and the goal change offline, like
   the notification and stretch settings; editing name presets needs the network.
+- **Get everything from Strava again:** for the server's admins, Settings › Sync has the server
+  pull every activity from Strava again, follows it while the app is open, then pulls what it
+  brought.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, the
@@ -110,7 +115,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (part of `make bootstrap`) puts them in `.tools/`, checked against their release checksums,
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
-- A terminator server, **0.69.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.71.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed. The app supports the server's current version; older servers aren't
   supported, and with one older than a release needs it can't sync ("Unexpected answer from
   the server"): update the server first.
@@ -122,6 +127,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.27.0 | 0.71.0 | Measurement goals (`measurement_goals`, `keep_within`), and whether you're an admin (`is_superuser`) |
 | 0.24.0 | 0.69.0 | Your time zone in Settings (`time_zone`) |
 | 0.23.0 | 0.68.0 | A sync finishing and check-in reminders (`notify_sync_done`, `check_in_reminders`), and an activity's full details |
 | 0.19.0 | 0.66.0 | Injuries' check-ins from `GET /changes` |

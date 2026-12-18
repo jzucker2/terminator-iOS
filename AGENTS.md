@@ -43,8 +43,9 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.69.0**
-(the account's own time zone: `time_zone` in `GET /users/me` and its preferences). The README's
+The app supports the server's current version only; the oldest it supports is **0.71.0**
+(measurement goals and `is_superuser` in `GET /users/me`, and `keep_within` in
+`GET /apple-health/kinds`). The README's
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 
