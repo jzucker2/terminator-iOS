@@ -21,6 +21,6 @@ extension FakeTerminatorServer {
             return (429, try encoder.encode(["detail": "Strava's rate limit is used up; try again later"]))
         }
         state.activities[index].detailsFetchedAt = .now
-        return (200, try encoder.encode(state.activities[index]))
+        return (200, try encoder.encode(Self.served(state.activities[index], state: state)))
     }
 }

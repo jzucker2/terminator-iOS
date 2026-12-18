@@ -60,9 +60,12 @@ struct APIClientTests {
         let run = try #require(server.withState { $0.activities.first })
         #expect(run.detailsFetchedAt == nil)
         #expect(API.fetchDetails(run.id).path == "activities/\(run.id.uuidString.lowercased())/fetch-details")
+        let listed = try #require(try await api.send(API.activities(limit: 50, offset: 0)).items.first { $0.id == run.id })
+        #expect(!listed.missing.isEmpty)
         let fetched = try await api.send(API.fetchDetails(run.id))
         #expect(fetched.id == run.id)
         #expect(fetched.detailsFetchedAt != nil)
+        #expect(fetched.missing == listed.missing)  // answered as the server's other routes answer it
 
         server.withState { $0.stravaRateLimited = true }
         await #expect(throws: APIError.http(status: 429, detail: "Strava's rate limit is used up; try again later")) {
