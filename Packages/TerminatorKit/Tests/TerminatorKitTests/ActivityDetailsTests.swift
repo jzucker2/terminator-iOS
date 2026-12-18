@@ -44,13 +44,19 @@ import Testing
         #expect(details.bestEfforts.map(\.prRank) == [nil, 1])
     }
 
-    /// A split shorter than the unit (the last, usually) is called by its length, not its number.
+    /// A split shorter than the unit (the last, usually) is called by its length, not its number,
+    /// written as the phone's language writes numbers. A fixed locale, so it passes on any Mac.
     @Test func aShortSplitShowsItsLength() {
-        #expect(ActivityDetails.Split(split: 8, distanceMeters: 1000.4).label(position: 8, units: .metric) == "8")
-        #expect(ActivityDetails.Split(split: 9, distanceMeters: 42).label(position: 9, units: .metric) == "0.04")
-        #expect(ActivityDetails.Split(distanceMeters: 1609.5).label(position: 3, units: .imperial) == "3")
-        #expect(ActivityDetails.Split(split: 5, distanceMeters: 804.7).label(position: 5, units: .imperial) == "0.50")
-        #expect(ActivityDetails.Split(split: 2).label(position: 2, units: .metric) == "2")  // no distance: its number
+        let english = Locale(identifier: "en_US")
+        func label(_ split: ActivityDetails.Split, _ position: Int, _ units: UnitSystem, _ locale: Locale = english) -> String {
+            split.label(position: position, units: units, locale: locale)
+        }
+        #expect(label(.init(split: 8, distanceMeters: 1000.4), 8, .metric) == "8")
+        #expect(label(.init(split: 9, distanceMeters: 42), 9, .metric) == "0.04")
+        #expect(label(.init(distanceMeters: 1609.5), 3, .imperial) == "3")
+        #expect(label(.init(split: 5, distanceMeters: 804.7), 5, .imperial) == "0.50")
+        #expect(label(.init(split: 2), 2, .metric) == "2")  // no distance: its number
+        #expect(label(.init(split: 9, distanceMeters: 42), 9, .metric, Locale(identifier: "de_DE")) == "0,04")
     }
 
     /// A list of an unexpected shape is left empty, a value of another type left out: the

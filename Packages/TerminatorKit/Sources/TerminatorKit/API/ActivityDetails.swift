@@ -109,11 +109,11 @@ public struct ActivityDetails: Codable, Sendable, Equatable {
 
         /// What its row is called, under a "Km" or "Mi" column: its number (`position` when it has
         /// none), or for one shorter than the unit (the last, usually) its length in it, "0.04", so
-        /// its pace isn't read as a whole one's.
-        public func label(position: Int, units: UnitSystem) -> String {
+        /// its pace isn't read as a whole one's. The length is written as `locale` writes numbers.
+        public func label(position: Int, units: UnitSystem, locale: Locale = .current) -> String {
             let unit = units == .metric ? 1000 : 1609.344
             if let meters = distanceMeters, meters > 0, meters < unit * 0.95 {
-                return (meters / unit).formatted(.number.precision(.fractionLength(2)))
+                return (meters / unit).formatted(.number.precision(.fractionLength(2)).locale(locale))
             }
             return "\(split ?? position)"
         }
