@@ -40,8 +40,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Get everything from Strava again, for admins**: built in 0.26.0 and shown to nobody
   (`AppModel.mayStartFullStravaSync` is false). Settings › Sync's button has the server pull every
   activity from Strava again (`POST /strava/sync?full=true`), after a confirmation, and follows its
-  job (`GET /jobs/{id}`, every 5 seconds while Settings is open), then pulls what changed; one
-  already queued or running is followed, not queued again. The user decided it's for the server's
+  job (`GET /jobs/{id}`, every 5 seconds while the app is open, whatever screen is), then pulls
+  what changed. One already queued or running is followed, not queued again, and isn't said to be
+  getting everything: the server answers with it even when it isn't full, and its job doesn't say
+  which (the server could say, in `JobAccepted` or the job's status). The user decided it's for the server's
   admins only, but `GET /users/me` doesn't say who's an admin (`UserPublic` has no
   `is_superuser`), and the server lets any user start one. Waiting on
   [terminator#96](https://github.com/jzucker2/terminator/issues/96): `is_superuser` in
@@ -282,7 +284,9 @@ logs directly from the Collector.
 - [x] **The change on measurements** (0.26.0): beside each value on the Health tab, its change
   since the one before of the same kind, as an arrow, the amount in the user's units and a
   percentage (none for body fat, already one), and read out for VoiceOver; "No change" when it
-  rounds to nothing. Neutral, until the server keeps goals (above).
+  rounds to nothing. Worked out from the values as shown (one decimal), so it agrees with the rows,
+  and against the latest strictly earlier one, so two taken at the same moment aren't compared
+  with each other. A "sync finished" notification tapped while the app is open pulls too. Neutral, until the server keeps goals (above).
 - [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
   reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
   from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,
