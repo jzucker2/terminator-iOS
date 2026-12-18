@@ -46,7 +46,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
   Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
-  notifications again, without opening it. Filter the list by sport, gear and date, and see
+  notifications again, without opening it. Filter the list by sport (or "Running, every kind"),
+  gear and date, and see
   totals of what the filter matches per week, month or year, charted by sport (totals need the
   network). An activity's page can have the server get its full details from Strava, which a
   sync leaves out (the description, laps, splits and best efforts among them), or in the

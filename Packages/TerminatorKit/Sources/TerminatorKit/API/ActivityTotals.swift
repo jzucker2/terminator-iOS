@@ -10,9 +10,18 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
     /// The server's word for an activity without gear.
     public static let noGear = "none"
 
+    /// Sport types, and sport groups by name (``SportGroup``: "Running", every kind of run), as
+    /// the server's web app offers them since its 0.72.0. A group's name is never a sport type.
     public var sportTypes: Set<String>
     public var gearIDs: Set<String>
     public var dates: DateRange
+
+    /// The sport types chosen, each group's in place of its name: what the list matches, and what
+    /// Totals sends, since the server's `GET /activities/totals` takes sport types only (its web
+    /// app turns a group into its types before asking too).
+    public var matchedSportTypes: Set<String> {
+        Set(sportTypes.flatMap { SportGroup.named($0)?.sportTypes ?? [$0] })
+    }
 
     public init(sportTypes: Set<String> = [], gearIDs: Set<String> = [], dates: DateRange = .all) {
         self.sportTypes = sportTypes
@@ -38,7 +47,7 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
     public func matches(
         sportType: String?, gearID: String?, startDate: Date?, now: Date = .now, calendar: Calendar = .current
     ) -> Bool {
-        if !sportTypes.isEmpty, !sportTypes.contains(Self.sport(sportType)) { return false }
+        if !sportTypes.isEmpty, !matchedSportTypes.contains(Self.sport(sportType)) { return false }
         if !gearIDs.isEmpty, !gearIDs.contains(Self.gear(gearID)) { return false }
         if let after = dates.after(now: now, calendar: calendar) {
             guard let startDate, startDate >= after else { return false }
@@ -48,7 +57,7 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
 
     /// `sport_type`, `gear_id` (each repeated, sorted) and `after`, for the server's filters.
     func query(now: Date = .now, calendar: Calendar = .current) -> [URLQueryItem] {
-        var items = sportTypes.sorted().map { URLQueryItem(name: "sport_type", value: $0) }
+        var items = matchedSportTypes.sorted().map { URLQueryItem(name: "sport_type", value: $0) }
             + gearIDs.sorted().map { URLQueryItem(name: "gear_id", value: $0) }
         if let after = dates.after(now: now, calendar: calendar) {
             // With its offset, so the server doesn't read it in its own time zone.

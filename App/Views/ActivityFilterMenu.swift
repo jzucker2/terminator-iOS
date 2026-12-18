@@ -18,7 +18,12 @@ struct ActivityFilterMenu: View {
             }
             .pickerStyle(.menu)
             Section("Sports") {
-                ForEach(Self.sports(activities), id: \.self) { sport in
+                let sports = Self.sports(activities)
+                // "Running, every kind" first, as the server's web app has it (its 0.72.0).
+                ForEach(SportGroup.offered(among: Set(sports), chosen: filter.sportTypes), id: \.name) { group in
+                    Toggle("\(group.label), every kind", isOn: binding(group.name, in: \.sportTypes))
+                }
+                ForEach(sports, id: \.self) { sport in
                     Toggle(Self.sportName(sport), isOn: binding(sport, in: \.sportTypes))
                 }
             }
