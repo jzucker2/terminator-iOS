@@ -19,7 +19,14 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **A measurement's change against a week or a month ago**, beside the one since the one
-  before, for daily weigh-ins. To decide with the server, so the web app shows the same.
+  before, for daily weigh-ins. To decide with the server, so the web app shows the same
+  (asked on the server's repo, its issue #99). To decide:
+  - which measurement is "a week ago": the nearest to 7 days back, or the last on or before that
+    day; and what shows when there's none near it (a gap in weigh-ins).
+  - where it's worked out: each side from its own data (the app from its cache, offline and with
+    changes queued, as Home's weeks are since 0.28.0), or sent by the server with each
+    measurement or kind.
+  - whether it's coloured by the kind's goal, as the change since the one before is (0.27.0).
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
