@@ -63,6 +63,12 @@ struct ActivityTotalsTests {
             #expect(running.matches(sportType: sport, gearID: nil, startDate: now))
         }
         #expect(!running.matches(sportType: "Ride", gearID: nil, startDate: now))
+        // Switched on in the menu, after the filter was made, and off again.
+        var menu = ActivityFilter()
+        menu.sportTypes.insert("Running")
+        #expect(menu.matches(sportType: "TrailRun", gearID: nil, startDate: now))
+        menu.sportTypes.remove("Running")
+        #expect(menu.matchedSportTypes.isEmpty)
         let query = API.activityTotals(period: .week, filter: running).query.filter { $0.name == "sport_type" }.compactMap(\.value)
         #expect(query == ["Run", "TrailRun", "VirtualRun", "Yoga"])
     }

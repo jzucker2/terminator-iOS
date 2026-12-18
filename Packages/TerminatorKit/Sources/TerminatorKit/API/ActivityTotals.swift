@@ -12,21 +12,27 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
 
     /// Sport types, and sport groups by name (``SportGroup``: "Running", every kind of run), as
     /// the server's web app offers them since its 0.72.0. A group's name is never a sport type.
-    public var sportTypes: Set<String>
+    public var sportTypes: Set<String> {
+        didSet { matchedSportTypes = Self.expand(sportTypes) }
+    }
     public var gearIDs: Set<String>
     public var dates: DateRange
 
     /// The sport types chosen, each group's in place of its name: what the list matches, and what
     /// Totals sends, since the server's `GET /activities/totals` takes sport types only (its web
-    /// app turns a group into its types before asking too).
-    public var matchedSportTypes: Set<String> {
-        Set(sportTypes.flatMap { SportGroup.named($0)?.sportTypes ?? [$0] })
-    }
+    /// app turns a group into its types before asking too). Worked out when they change, not for
+    /// each activity matched (the list can hold thousands since 0.29.0).
+    public private(set) var matchedSportTypes: Set<String>
 
     public init(sportTypes: Set<String> = [], gearIDs: Set<String> = [], dates: DateRange = .all) {
         self.sportTypes = sportTypes
         self.gearIDs = gearIDs
         self.dates = dates
+        matchedSportTypes = Self.expand(sportTypes)
+    }
+
+    private static func expand(_ sports: Set<String>) -> Set<String> {
+        Set(sports.flatMap { SportGroup.named($0)?.sportTypes ?? [$0] })
     }
 
     public var isEmpty: Bool { sportTypes.isEmpty && gearIDs.isEmpty && dates == .all }
