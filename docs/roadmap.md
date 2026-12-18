@@ -292,8 +292,9 @@ logs directly from the Collector.
   from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,
   Hebrew…) the app used to misread every server date (injuries and check-ins, Home, steps, the
   course, totals' titles) and upload Health's days under that calendar's years; dates are still
-  shown in the phone's own calendar. Day rows already cached keep their stored date until their
-  next pull; the charts read it from the key.
+  shown in the phone's own calendar. Every sync works out each cached day's date again from its
+  key, so days cached under the old reading are put right; injury labels count the era in "this
+  year" (Japanese years start again with each era).
 - [x] **"Not in use" collapsed on the Gear screen** (0.25.0): retired gear is one row with how
   many there are, which opens to list them; closed to start with, and remembered open or closed
   between launches (on the phone, not the account). Not in a UI test: the simulator would keep

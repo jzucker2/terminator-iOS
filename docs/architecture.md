@@ -412,6 +412,17 @@ asks for:
   seven days, from `HKStatisticsCollectionQuery` with `.cumulativeSum`, plus running steps (the
   steps inside each running workout), `0` on days without a run.
 
+**Days are Gregorian.** Every `yyyy-MM-dd` the server sends or takes (a daily total's day, an
+injury's dates, a check-in, Home's days, the course, totals' periods) goes through `DayKey`,
+which reads and writes it in a Gregorian calendar, taking only the time zone from the calendar
+it's given, so a phone set to a Buddhist, Japanese or Hebrew calendar sends and reads the same
+days as any other; only what's shown is in the phone's own calendar. A cached day's `date` is
+worked out again from its key on every pull (`SyncStore.upsertDays`), since a day the server
+hasn't changed isn't sent again: one saved under the old reading, or in another time zone, is
+put right. Days a phone on another calendar uploaded before 0.25.0 are stored on the server
+under that calendar's year; cleaning them up is the server's (roadmap, "Days uploaded under
+another calendar").
+
 Uploads are split into batches of 1000. The anchors are saved only after every batch is
 taken, so an upload that fails offline is simply made again next time: Health is the queue.
 Observer queries with background delivery (hourly) wake the app when Health gets new data.

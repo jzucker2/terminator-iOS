@@ -67,8 +67,7 @@ public struct DayTotals: Equatable, Sendable {
 
 extension CachedDay {
     /// Its totals, for a chart. Its date is worked out again from its day ("2026-12-17"): the
-    /// stored one is that day's midnight where the phone was when the row was first saved, which a
-    /// later time zone would put on another day.
+    /// stored one is put right at each pull, but the time zone may have changed since the last.
     public func totals(calendar: Calendar = .current) -> DayTotals {
         let date = DayKey(rawValue: dayKey)?.date(calendar: calendar) ?? date
         return DayTotals(
