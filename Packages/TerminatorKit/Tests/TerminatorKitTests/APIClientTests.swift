@@ -171,6 +171,24 @@ struct APIClientTests {
         }
     }
 
+    /// The server's 0.68.0: the check-in reminder's hour, 0 to 23, refused outside it.
+    @Test func theCheckInReminderIsTurnedOnAndItsHourChanged() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.checkInReminder(hour: 7))
+        #expect(String(data: body, encoding: .utf8) == #"{"check_in_reminder_hour":7}"#)
+        #expect(try await api.send(API.updatePreferences(.checkInReminders(true))).checkInReminders)
+        #expect(try await api.send(API.updatePreferences(.checkInReminder(hour: 0))).checkInReminderHour == 0)
+        #expect(try await api.send(API.updatePreferences(.syncDone(true))).notifySyncDone)
+        await #expect(throws: APIError.http(status: 422, detail: "Input should be less than or equal to 23")) {
+            try await api.send(API.updatePreferences(.checkInReminder(hour: 24)))
+        }
+        await #expect(throws: APIError.http(status: 422, detail: "Input should be greater than or equal to 0")) {
+            try await api.send(API.updatePreferences(.checkInReminder(hour: -1)))
+        }
+        #expect(try await api.send(API.me()).checkInReminderHour == 0)  // a refused hour changes nothing
+    }
+
     @Test func aSamplesButtonIsADryRunThatChangesNothing() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)

@@ -149,6 +149,14 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
+- [ ] **Your time zone in Settings** (the server's 0.69.0, on its branch, not on master yet): a
+  time zone of each user's own (`time_zone` in `GET /users/me` and
+  `PATCH /users/me/preferences`, an IANA name, `""` for the server's `TIMEZONE`), used for Home's
+  Today and This week, Totals' periods, injuries' dates and the check-in reminder's hour. The
+  server's roadmap asks the app to show and change it beside the week start, perhaps offering the
+  phone's own zone. Through the outbox like the other preferences (a new field in `Preferences`
+  and `CachedProfile`: a new schema version). Once it ships, Settings' "on the server's clock"
+  for the reminder's hour (0.23.0) becomes "in your time zone".
 - [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
   full below what's in use, so a long history pushes nothing useful but takes the screen. Show
   it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
