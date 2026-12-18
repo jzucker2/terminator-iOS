@@ -33,7 +33,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   in). Tokens refresh by themselves and live
   in the keychain. Logging out stops this phone's notifications. Also: change your password
   (this phone stays logged in; every other login ends), log out everywhere, delete your account, and point the app at any server (a picker plus any address you type).
-- **Home:** today's steps toward your goal, this week's activities and totals per sport, what
+- **Home:** today's steps toward your goal, this week's activities and totals per sport (runs of
+  every kind as one "Running"), each sport against last week and a small chart of the main ones
+  over the last 8 weeks, what
   needs doing (a run without shoes or a name, a workout without a preset, changes waiting or
   refused), current injuries to check in on, the workout rotation from yesterday to tomorrow,
   and when it last synced and the server last heard from Strava. A day with nothing yet says

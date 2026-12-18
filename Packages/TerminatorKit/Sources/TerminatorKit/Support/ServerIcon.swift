@@ -47,7 +47,10 @@ public enum ServerIcon {
     /// The asset catalog's name for an icon.
     public static func asset(_ icon: String) -> String { "ServerIcon/" + icon }
 
-    public static func forSport(_ sport: String?) -> String { asset(sports[sport ?? ""] ?? generic) }
+    /// A sport type's icon, or a group's (``SportGroup``: "Running").
+    public static func forSport(_ sport: String?) -> String {
+        asset(sports[sport ?? ""] ?? SportGroup.named(sport)?.icon ?? generic)
+    }
 
     public static func forGear(kind: String?) -> String { asset(gear[kind ?? ""] ?? "gear-other") }
 
