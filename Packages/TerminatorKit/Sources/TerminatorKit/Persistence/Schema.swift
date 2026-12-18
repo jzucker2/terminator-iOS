@@ -92,7 +92,7 @@ public enum SchemaV3: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            SchemaV3.CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            SchemaV3.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
             SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
@@ -140,7 +140,7 @@ public enum SchemaV4: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
             SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
@@ -208,6 +208,46 @@ public enum SchemaV8: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
+            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
+            CachedHome.self, CachedRotation.self
+        ]
+    }
+
+    /// The profile from 0.5.0 to 0.22.0: no notification switches, server copy or sync state.
+    /// Don't change it: the migration reads stores of this shape (SchemaV3's to SchemaV7's too).
+    @Model
+    public final class CachedProfile {
+        @Attribute(.unique) public var userID: UUID
+        public var email: String
+        public var fullName: String?
+        public var units: String
+        public var notifyNewActivities: Bool
+        public var notifyAlways: Bool
+        public var dailyStepGoal: Int?
+        public var lastSyncedAt: Date?
+        public var weekStart: String?
+
+        init(userID: UUID, email: String, units: String) {
+            self.userID = userID
+            self.email = email
+            self.units = units
+            notifyNewActivities = true
+            notifyAlways = false
+        }
+    }
+}
+
+/// 0.22.0: preferences change offline, through the outbox. The profile keeps the notification
+/// switches, the stretch reminder and when each kind was last sent (so Settings works from the
+/// cache), the server's preferences as last pulled or answered (``CachedProfile/serverPreferences``,
+/// shown again when a queued change is refused), and its sync state. Only the profile changed:
+/// the other models are SchemaV8's.
+public enum SchemaV9: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(9, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
             CachedHome.self, CachedRotation.self
@@ -218,13 +258,14 @@ public enum SchemaV8: VersionedSchema {
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-         SchemaV8.self]
+         SchemaV8.self, SchemaV9.self]
     }
 
     public static var stages: [MigrationStage] {
         // Each added only optional properties or new models, which a lightweight migration
         // fills with nil or leaves empty; the next pull fills them in. (SchemaV8's
-        // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails.)
+        // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails. SchemaV9's
+        // profile fields stay nil until the next pull: Settings shows the switches once it has.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -232,14 +273,15 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
             .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
-            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self)
+            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
+            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self)
         ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV8
+    public typealias CurrentSchema = SchemaV9
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {

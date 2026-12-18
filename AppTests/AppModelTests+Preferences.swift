@@ -4,8 +4,8 @@ import TerminatorKit
 import Testing
 @testable import Terminator
 
-/// Settings › Preferences: units, the week's first day, the step goal and name presets, changed
-/// on the server (online only).
+/// Settings › Preferences: units, the week's first day and the step goal, changed through the
+/// outbox (offline too, 0.22.0); name presets, changed on the server (online only).
 extension AppModelTests {
     private func profile() throws -> CachedProfile? {
         try model.container.mainContext.fetch(FetchDescriptor<CachedProfile>()).first
@@ -30,13 +30,19 @@ extension AppModelTests {
         #expect(try profile()?.dailyStepGoal == nil)
     }
 
-    @Test func aPreferenceOfflineIsntChanged() async throws {
+    @Test func aPreferenceOfflineShowsAtOnceAndIsSentLater() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.refresh()
         server.isOffline = true
-        await #expect(throws: (any Error).self) { try await model.setPreferences(PreferencesUpdate(units: "imperial")) }
-        #expect(try profile()?.units == "metric")
+        try await model.setPreferences(PreferencesUpdate(units: "imperial"))
+        #expect(try profile()?.units == "imperial")
+        #expect(try profile()?.syncState == .pendingUpdate)
         #expect(server.withState { $0.user.units } == "metric")
+        server.isOffline = false
+        await model.refresh()
+        #expect(server.withState { $0.user.units } == "imperial")
+        #expect(try profile()?.syncState == .synced)
     }
 
     @Test func namePresetsAreEditedResetAndKeptAsTheServerAnswers() async throws {

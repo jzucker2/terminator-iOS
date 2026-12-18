@@ -30,6 +30,25 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Notifications
 
+- [ ] **A sync finishing, and check-in reminders** (the server's 0.68.0,
+  [terminator#90](https://github.com/jzucker2/terminator/pull/90), open): two new kinds of
+  notification, each off until turned on and not tied to "New activities". A Strava sync the user
+  started finishing (`terminator.sync.done`, with `full` and `new_activities`; `notify_sync_done`),
+  and a daily reminder to check in on a current injury that has no check-in that day
+  (`terminator.injury.check_in`, with `day` and `injury_ids`, never names; `check_in_reminders`
+  and `check_in_reminder_hour`, 0 to 23 in the server's time zone, 19 by default). Neither has
+  actions; until the app registers their categories they show as plain alerts. What the app
+  needs, once it merges:
+  - their categories, and a tap on a check-in reminder opening the injuries it names (one
+    injury's page, or Injuries when there are several);
+  - their switches in Settings › Notifications, and the reminder's hour, through the outbox like
+    the other preferences (`PreferencesUpdate`, `Preferences`, `CachedProfile`: a new schema
+    version), with when each was last sent (`sync_done_notified_at`, `check_in_notified_at`);
+  - their names from the server's "Wording" table into `ServerWordingTests`, and its two
+    examples into `ServerPayloadTests`, as they are;
+  - the oldest supported server raised to 0.68.0 (the README's table, `FakeTerminatorServer`).
+  The sync finishing only matters once the app can start one ("Start a full Strava sync from
+  the app"), or for syncs started on the web.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -38,6 +57,33 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
+- [ ] **Get an activity's full details from Strava**, as the web app's button does (the server's
+  roadmap asks for it, with [terminator#90](https://github.com/jzucker2/terminator/pull/90)): on
+  an activity without them (no `details_fetched_at`, which the app doesn't decode yet), a button
+  calling `POST /activities/{id}/fetch-details` (one Strava call; answers with the activity), and
+  on `429` (Strava's limit used up for now) queueing `POST /activities/{id}/details-job` instead
+  (202) and saying it'll come later. Both are on the server's master already. Online only, like
+  sending notifications again. To decide: where the button goes (the activity's page, a list's
+  context menu), and what the page shows once they arrive (the device, splits).
+- [ ] **Start a full Strava sync from the app**: the server re-pulls every activity from Strava,
+  as linking Strava does, for when its copy has fallen behind or been changed on Strava's site.
+  The server already has it: `POST /strava/sync?full=true` (`full=false`, the default, pulls only
+  what's new). It queues a job and answers 202 at once, with `already_queued: true` and no second
+  job while one is queued or running. It's rate-limited, and a full sync resumes from where it
+  stopped. The server's 0.68.0 ([terminator#90](https://github.com/jzucker2/terminator/pull/90),
+  open) adds a notification when a sync the user started finishes ("A sync finishing, and
+  check-in reminders", under Notifications). The app doesn't call `/strava/*` at all yet. To
+  decide:
+  - Who may start one. On the server any signed-in user can, for their own account. Keeping it
+    to superusers in the app (`is_superuser` is in `GET /users/me`; the app doesn't decode it
+    yet) or behind a feature switch (a new `FeatureFlag`, which needs the server's
+    `ClientFeatures`) would also stop a casual tap from starting hours of Strava requests. If it
+    should be admin-only for everyone, the server's route changes, not just the app.
+  - Where it goes: Settings, or a Developer or admin section; with a confirmation saying what it
+    does and how long it can take.
+  - What it shows while it runs: the job's state (`GET /jobs/{id}`, if the app should poll),
+    or only "Started" and the notification when it's done. Online only: it's an action, not a
+    change to cache, so it doesn't go through the outbox.
 
 ### Apple Health
 
@@ -115,8 +161,13 @@ where it fails, how, since when, and what it covered. None at the moment.
   - **A cache that can't be opened**: handled since 0.9.0 (start over, or wait for the
     unlock); a UI test of two launches, the first leaving a store no version matches, would
     check the alert and Start Over through the screens.
-- [ ] **Preferences offline**: queue settings changes (units, notifications) in the outbox
-  rather than needing the network.
+- [ ] **Name presets offline**: left out of "Preferences offline" (0.22.0), which queues units,
+  the week's first day, the step goal and the notification switches. Name presets are read live
+  from the server and their edits (per sport: set, remove; reset to the defaults) need the
+  network. Offline would mean caching them (a new model, so a schema version) and queueing each
+  edit in the outbox. To decide: one operation per sport (a later edit replaces it) or the
+  whole set; and how a queued edit shows on activities' "Needs a name", which the server works
+  out from the presets (the next pull after it's sent brings the right badges, as now).
 
 ### Profile, settings and accounts
 
@@ -131,9 +182,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
   "Dates in an injury's check-ins, and its page cleaned up". To decide: whether it suggests
   which workouts (by the injury's body part) or lists them all.
-- [ ] **Check-in reminders**: a notification asking how a current injury is. The server's
-  roadmap has it ("More notifications"); the app would need its category and a Check in action.
-
 ### Metrics and logs
 
 - [ ] **MetricKit**: Apple's daily reports of crashes, hangs, launch time, battery and disk
@@ -210,13 +258,6 @@ logs directly from the Collector.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
   activities but doesn't open them. One that's cached could open its page; one older than the
   cache would need `GET /activities/{id}`.
-- [ ] **Tell the server the app reads check-ins from `/changes`** (0.19.0): once it's released,
-  the server's `tests/test_mobile_app.py` and `docs/ios-app.md` add `check_ins` and
-  `deleted.check_ins`, as [#35](https://github.com/jzucker2/terminator-iOS/issues/35) says.
-- [ ] **Tell the server the app changes the password** (0.18.0): once it's released, the
-  server's contract test (`tests/test_mobile_app.py`) and its `docs/ios-app.md` add
-  `POST /users/me/password`, as [#33](https://github.com/jzucker2/terminator-iOS/issues/33)
-  says. Open an issue on the server's repo for it.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
@@ -259,12 +300,27 @@ logs directly from the Collector.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
-- [ ] **The server's contract test and iOS page for `/changes`** ([terminator#84](https://github.com/jzucker2/terminator/issues/84)):
-  its `tests/test_mobile_app.py` and `ios-app.md` don't have the app's `GET /changes?since=`
-  yet (0.16.0). Nothing to do here; check it's closed, and copy any example its docs add.
+- [ ] **The server's iOS page for preferences offline** (0.22.0): its `docs/ios-app.md` says
+  Settings sends `PATCH /users/me/preferences` with only what changed, which still holds; it
+  could add that since the app's 0.22.0 they're queued offline and sent a setting at a time.
+  Nothing for the server's code. Mention it at its next contract catch-up.
 
 ## Done
 
+- [x] **Preferences offline** (0.22.0): units, the week's first day, the daily step goal, the
+  notification switches ("For every activity", "For every run", each kind's) and the post-run
+  stretch change offline: shown at once from the cache, queued in the outbox a setting at a time
+  (`PATCH /users/me/preferences`), and sent when the server can be reached; a refused one shows
+  the server's value again and says so. Settings says when one hasn't been sent yet, and reads
+  them all from the cache, so it works offline too. The profile keeps the switches and the
+  server's copy of the preferences (SchemaV9, a lightweight migration: they show after the first
+  pull). Name presets stay online ("Name presets offline").
+- [x] **The server's contract test caught up** (with 0.22.0; the server's 0.67.0,
+  [terminator#89](https://github.com/jzucker2/terminator/pull/89), and
+  [terminator#84](https://github.com/jzucker2/terminator/issues/84) for `/changes`): its
+  `tests/test_mobile_app.py` and `docs/ios-app.md` now have what the app's 0.16.0 to 0.21.0 use
+  (`GET /changes`, check-ins from it, changing the password, `week_start`, editing name presets,
+  an injury's course, totals). No change to the server's code or the app's; nothing to copy.
 - [x] **Filters and totals** (0.21.0): Activities narrows to sports, gear (or none) and a date
   range from its toolbar, on the cached activities, so offline too. Totals shows what that
   filter matches per week, month or year (`GET /activities/totals`), as a Swift Charts bar chart

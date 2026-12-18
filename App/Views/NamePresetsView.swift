@@ -2,8 +2,8 @@ import SwiftUI
 import TerminatorKit
 
 /// Settings › Name presets: the quick names the Rename sheet offers, by sport type. Each change is
-/// sent at once (online only, like the other settings kept on the server), and the server's
-/// answer is what shows.
+/// sent at once (online only, unlike the other preferences: the roadmap's "Name presets
+/// offline"), and the server's answer is what shows.
 struct NamePresetsView: View {
     @Environment(AppModel.self) private var model
     @State private var loading = true

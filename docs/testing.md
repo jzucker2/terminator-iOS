@@ -145,6 +145,19 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   itself), so this isn't the starved first boot the warm-up fixes, but something between the
   test runner and the simulator on 27.2. First seen once in about 10 shard runs on 27.2; the
   next step is to see whether it recurs, and on which test (always a shard's first?).
+- **"Failed to terminate com.jzucker2.terminator" (0.22.0's CI, 2026-12-17, not yet fixed).**
+  Shard 1, `SettingsUITests.testLogOutEverywhereCanBeCancelled`, in `app.launch()` in `setUp`,
+  before the test's own code: XCTest kills the previous test's app before launching. The result
+  bundle's session log shows the simulator did kill it (Xcode got its "death notice", signal 15,
+  29 seconds after the test runner asked), but the test runner never learned it: it waited 60
+  seconds for the app to stop, still saw it "Running Foreground", failed, and exited (code 75).
+  The next test's launch (`testReportABug`) then failed with "does not have a process ID". The
+  runner was starved: the test runner's clock ran about 22 seconds behind Xcode's, the test before
+  (`testDeleteAccountAsksOnceMore`) took 177 seconds against 80 on the run before, and iOS's own
+  `intelligencetasksd` crashed every few seconds (its reports in `DiagnosticReports`), with none
+  from the app. The run before, on the commit before, passed shard 1. So it's the
+  same loss of the app's process as the entry above, from the other end, and the retry now
+  counts it as a launch failure: before that, it failed the shard with no retry of either test.
 - **One retry for the app failing to launch (0.8.4).** Both launch failures above happen before
   the test's own code runs, are the simulator's, and can't be fixed in the app or the test. So
   when every failure in a shard is a launch failure, `scripts/retry-launch-failures.sh` runs

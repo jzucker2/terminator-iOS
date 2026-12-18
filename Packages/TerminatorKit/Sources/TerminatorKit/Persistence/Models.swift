@@ -222,6 +222,38 @@ public final class CachedProfile {
     /// `monday` or `sunday`: the day the user's weeks start (nil until the first pull after 0.5.0).
     public var weekStart: String?
 
+    // SchemaV9 (0.22.0): the rest of the preferences, so Settings works offline. Nil until the
+    // first pull after 0.22.0. Like the fields above, what's shown: the server's, with any change
+    // still queued on top (``SyncStore/showQueuedPreferences()``).
+    public var notifyRunAlways: Bool?
+    public var notifyRunShoes: Bool?
+    public var notifyRunRename: Bool?
+    public var notifyWorkout: Bool?
+    public var notifyYoga: Bool?
+    public var stretchReminders: Bool?
+    public var stretchWindowHours: Int?
+    /// When each kind's last notification went (the server's; nil: never).
+    public var runShoesNotifiedAt: Date?
+    public var runRenameNotifiedAt: Date?
+    public var workoutNotifiedAt: Date?
+    public var yogaNotifiedAt: Date?
+    public var runStretchNotifiedAt: Date?
+    /// ``Preferences`` as JSON: the server's, as last pulled or answered, shown again when a
+    /// queued change is refused. Nil until the first pull after 0.22.0.
+    public var serverPreferencesData: Data?
+    /// Nil (synced) until a change is queued.
+    public var syncStateRaw: String?
+
+    public var syncState: SyncState {
+        get { syncStateRaw.flatMap(SyncState.init(rawValue:)) ?? .synced }
+        set { syncStateRaw = newValue.rawValue }
+    }
+
+    public var serverPreferences: Preferences? {
+        get { serverPreferencesData.flatMap { try? JSONCoding.makeDecoder().decode(Preferences.self, from: $0) } }
+        set { serverPreferencesData = newValue.flatMap { try? JSONCoding.makeEncoder().encode($0) } }
+    }
+
     public var unitSystem: UnitSystem { UnitSystem(rawValue: units) ?? .metric }
 
     /// The first day of the user's week, as `Calendar.firstWeekday` numbers it (Sunday 1,
@@ -237,14 +269,80 @@ public final class CachedProfile {
         update(from: dto)
     }
 
+    /// The server's answer: who the user is, when each kind was last sent, and the server's
+    /// preferences, shown. What's still queued goes on top after (``SyncStore``).
     func update(from dto: UserDTO) {
         email = dto.email
         fullName = dto.fullName
-        units = dto.units
-        notifyNewActivities = dto.notifyNewActivities
-        notifyAlways = dto.notifyAlways
-        dailyStepGoal = dto.dailyStepGoal
-        weekStart = dto.weekStart
+        runShoesNotifiedAt = dto.runShoesNotifiedAt
+        runRenameNotifiedAt = dto.runRenameNotifiedAt
+        workoutNotifiedAt = dto.workoutNotifiedAt
+        yogaNotifiedAt = dto.yogaNotifiedAt
+        runStretchNotifiedAt = dto.runStretchNotifiedAt
+        let server = Preferences(dto)
+        serverPreferences = server
+        show(server)
+    }
+
+    /// Shows the preferences as they are, before any queued change goes on top.
+    func show(_ preferences: Preferences) {
+        units = preferences.units
+        weekStart = preferences.weekStart
+        dailyStepGoal = preferences.dailyStepGoal
+        notifyNewActivities = preferences.notifyNewActivities
+        notifyAlways = preferences.notifyAlways
+        notifyRunAlways = preferences.notifyRunAlways
+        notifyRunShoes = preferences.notifyRunShoes
+        notifyRunRename = preferences.notifyRunRename
+        notifyWorkout = preferences.notifyWorkout
+        notifyYoga = preferences.notifyYoga
+        stretchReminders = preferences.stretchReminders
+        stretchWindowHours = preferences.stretchWindowHours
+    }
+
+    /// Shows a change: each setting it sets. A step goal of 0 is none, as the server stores it.
+    func apply(_ update: PreferencesUpdate) {
+        set(\.units, to: update.units)
+        set(\.notifyNewActivities, to: update.notifyNewActivities)
+        set(\.notifyAlways, to: update.notifyAlways)
+        setShown(\.weekStart, to: update.weekStart)
+        if let goal = update.dailyStepGoal { dailyStepGoal = goal == 0 ? nil : goal }  // 0: none, as the server stores it
+        setShown(\.notifyRunAlways, to: update.notifyRunAlways)
+        setShown(\.notifyRunShoes, to: update.notifyRunShoes)
+        setShown(\.notifyRunRename, to: update.notifyRunRename)
+        setShown(\.notifyWorkout, to: update.notifyWorkout)
+        setShown(\.notifyYoga, to: update.notifyYoga)
+        setShown(\.stretchReminders, to: update.stretchReminders)
+        setShown(\.stretchWindowHours, to: update.stretchWindowHours)
+    }
+
+    /// Sets a setting the change sets; nil leaves it as it is.
+    private func set<Value>(_ path: ReferenceWritableKeyPath<CachedProfile, Value>, to value: Value?) {
+        if let value { self[keyPath: path] = value }
+    }
+
+    /// The same, for a setting that's nil until pulled: a value the change sets replaces it.
+    private func setShown<Value>(_ path: ReferenceWritableKeyPath<CachedProfile, Value?>, to value: Value?) {
+        if let value { self[keyPath: path] = value }
+    }
+}
+
+public extension CachedProfile {
+    /// Each kind's switch and when one was last sent; nil until the first pull after 0.22.0.
+    var notificationKinds: [NotificationKindSetting]? {
+        guard let notifyRunShoes, let notifyRunRename, let notifyWorkout, let notifyYoga else { return nil }
+        return [
+            NotificationKindSetting(kind: .runShoes, isOn: notifyRunShoes, lastSent: runShoesNotifiedAt),
+            NotificationKindSetting(kind: .runRename, isOn: notifyRunRename, lastSent: runRenameNotifiedAt),
+            NotificationKindSetting(kind: .workout, isOn: notifyWorkout, lastSent: workoutNotifiedAt),
+            NotificationKindSetting(kind: .yoga, isOn: notifyYoga, lastSent: yogaNotifiedAt)
+        ]
+    }
+
+    /// The post-run stretch; nil until the first pull after 0.22.0.
+    var stretch: StretchSettings? {
+        guard let stretchReminders, let stretchWindowHours else { return nil }
+        return StretchSettings(isOn: stretchReminders, windowHours: stretchWindowHours, lastSent: runStretchNotifiedAt)
     }
 }
 

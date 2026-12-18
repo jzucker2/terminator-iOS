@@ -337,14 +337,16 @@ through the screens. In a UI test:
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.
 - **The one exception: the simulator not launching the app.** Sometimes the iOS simulator on
-  CI's runners fails a test before the test runs: "Timed out while launching application", or
-  the app launches but XCTest never gets its process ("does not have a process ID"). That's the
-  simulator's problem (Apple's, on a small virtual Mac), not the test's, and nothing in the app
-  or the test can fix it. So when every failure in a shard is one of those launch messages,
-  `scripts/retry-launch-failures.sh` runs just those tests once more, and the shard passes if
-  they do; any other failure fails the shard at once, with no retry. Retries show as warnings in
-  the shard's log. (Not xcodebuild's `-retry-tests-on-failure`: a launch failure restarts the
-  test runner, and xcodebuild then skips the retry.)
+  CI's runners fails a test before the test runs: "Timed out while launching application", the
+  app launches but XCTest never gets its process ("does not have a process ID"), or the app left
+  by the test before is killed but XCTest never sees it go ("Failed to terminate
+  com.jzucker2.terminator"). That's the simulator's problem (Apple's, on a small virtual Mac),
+  not the test's, and nothing in the app or the test can fix it. So when every failure in a
+  shard is one of those launch messages, `scripts/retry-launch-failures.sh` runs just those
+  tests once more, and the shard passes if they do; any other failure fails the shard at once,
+  with no retry. Retries show as warnings in the shard's log. (Not xcodebuild's
+  `-retry-tests-on-failure`: a launch failure restarts the test runner, and xcodebuild then
+  skips the retry.)
   - Add a message to the script's `LAUNCH_FAILURES` only for a failure that happens before the test's
     own code runs, with the evidence (the session log, the result bundle) in
     `docs/testing.md`'s "Known flakes". Never add a failure from a query, a tap or an
@@ -427,6 +429,15 @@ even after a later commit removes it.
     decide and what the server would need.
   - Before opening or updating a pull request, read Planned and Done against the branch:
     nothing shipped still unchecked, nothing listed that the branch already does.
+  - Keep it matched to the server too, not only to this repo. When starting a release, with each
+    server release the app adapts to, and with the endpoint comparison in "Which endpoints and
+    versions the app supports", read the server's roadmap (its "The iOS app" and "For the iOS
+    app" sections, and what it plans for notifications, accounts and Health) and its open pull
+    requests. What it asks of the app, or adds that the app could use, gets an item here naming
+    the server's version and pull request; an item whose server side has shipped says so; and
+    one the server has finished asking for (its iOS page or contract test now covers it) comes
+    out. Judge "shipped" from the server's `master`, never from a branch or an open pull request:
+    an item waiting on one says it's open.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/testing.md` for how the tests run and their speed,
   `docs/device-setup.md` for signing, entitlements and push, and the

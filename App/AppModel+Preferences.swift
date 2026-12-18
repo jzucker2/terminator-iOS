@@ -1,23 +1,18 @@
 import Foundation
 import TerminatorKit
 
-// Settings › Preferences: units, the week's first day, the step goal and name presets. Online
-// only, like the other settings kept on the server: each shows the server's error when it can't
-// be reached (queueing them is the roadmap's "Preferences offline").
+// Settings › Preferences and Notifications: units, the week's first day, the step goal, the
+// notification switches and the stretch reminder change offline (0.22.0); name presets still
+// need the network (the roadmap's "Name presets offline").
 extension AppModel {
-    /// Units, the week's first day or the step goal: saved after any other settings save, and
-    /// written to the cache with the answer (not if the login ended meanwhile). Then a sync: the
-    /// week's first day and the goal change Home, and a sync's profile read before the save
-    /// would otherwise leave the old value cached until the next one.
+    /// Changes preferences: shown at once from the cache, and queued in the outbox a setting at a
+    /// time, so it works offline; a refusal puts the server's back and says so in the sync
+    /// banner. Then a sync, not waited for: it sends the change, and its pull brings what the
+    /// change affects (Home's week and goal, which runs miss a stretch).
     func setPreferences(_ update: PreferencesUpdate) async throws {
-        let session = sessionNumber
-        try await savingSettings {
-            let user = try await self.api.send(API.updatePreferences(update))
-            guard session == self.sessionNumber else { return }
-            try await self.engine?.store.applyProfile(user)
-        }
-        guard phase == .loggedIn, session == sessionNumber else { return }
-        Task { await refresh() }  // not waited for: the setting answers at once
+        guard let engine else { return }
+        try await engine.changePreferences(update)
+        Task { await refresh() }
     }
 
     /// Replaces one sport type's names, in order; none removes the sport type.

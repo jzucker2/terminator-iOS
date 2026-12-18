@@ -102,7 +102,7 @@ struct APIClientTests {
         #expect(kinds[0].lastSent == ServerDate.parse("2026-12-14T15:42:00.123456Z"))
         #expect(kinds[1].lastSent == nil)  // never sent
         #expect(user.stretch == StretchSettings(isOn: true, windowHours: 4, lastSent: ServerDate.parse("2026-12-15T08:10:00Z")))
-        #expect(user.notificationSwitches.everyRun)  // the server's 0.61.0
+        #expect(user.notifyRunAlways)  // the server's 0.61.0
 
         // Turning one off sends only it.
         let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.notifications(.workout, on: false))
