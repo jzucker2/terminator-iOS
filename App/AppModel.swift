@@ -89,7 +89,7 @@ final class AppModel {
     private var isStartingOver = false
     let api: APIClient
     let network = NetworkMonitor()
-    let health: HealthSyncService?
+    let health: HealthSync?
     let usesPush: Bool
     /// Goes up each time a session ends, so an answer that arrives after can tell it's stale.
     private(set) var sessionNumber = 0
@@ -139,7 +139,7 @@ final class AppModel {
         let locked = opened.problem == .unreadable
         waitsForUnlock = locked
         api = APIClient(transport: configuration.transport, credentials: configuration.credentials)
-        health = configuration.usesHealthKit ? HealthSyncService(api: api) : nil
+        health = configuration.healthSource.map { [api] in HealthSync(source: $0, api: api) }
         usesPush = configuration.usesPush
         readHealthState()
         Self.logStore(opened.problem, waitingForUnlock: locked)

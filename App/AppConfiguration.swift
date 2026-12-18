@@ -8,7 +8,8 @@ struct AppConfiguration {
     var transport: any HTTPTransport
     var credentials: any CredentialStore
     var inMemoryStore: Bool
-    var usesHealthKit: Bool
+    /// Apple Health, where the phone has it: HealthKit, or a fake for tests.
+    var healthSource: (any HealthSource)?
     var usesPush: Bool
     /// Where the store is kept: the app's own place unless a test gives one.
     var storeURL: URL?
@@ -39,7 +40,7 @@ struct AppConfiguration {
         }
         return AppConfiguration(
             transport: URLSessionTransport(), credentials: KeychainCredentialStore(), inMemoryStore: false,
-            usesHealthKit: HealthSyncService.isAvailable, usesPush: true
+            healthSource: HealthKitSource.isAvailable ? HealthKitSource() : nil, usesPush: true
         )
     }
 
@@ -48,7 +49,7 @@ struct AppConfiguration {
     ) -> AppConfiguration {
         AppConfiguration(
             transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
-            usesHealthKit: false, usesPush: false, changesCursors: .inMemory()
+            healthSource: nil, usesPush: false, changesCursors: .inMemory()
         )
     }
 }

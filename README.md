@@ -250,7 +250,7 @@ The UI tests launch the app with `-ui-testing`, which does the same. You can too
 ```text
 App/                    The app target: SwiftUI views, AppModel, HealthKit, push
   Views/                Login, Home, Activities, Health, Profile (gear, injuries), Settings (with Developer)
-  Health/               HealthSyncService: anchored queries, daily totals, background delivery
+  Health/               HealthKitSource: HealthKit's calls for the package's HealthSync
   Push/                 Notification permission, categories and the APNs token
   Diagnostics/          About's facts, bug reports, and the logs kept for them
 Packages/TerminatorKit/ Everything that doesn't need UIKit or HealthKit, tested on the Mac

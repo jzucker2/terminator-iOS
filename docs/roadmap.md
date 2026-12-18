@@ -54,9 +54,6 @@ where it fails, how, since when, and what it covered. None at the moment.
     permission for.
   - Maybe remembered on the server too, if they should apply to every phone (it would need a
     preference for them); 0.27.0's are this phone's.
-  - Tested: the switches starting and stopping observers, and only switched-on groups read and
-    sent (behind the protocol in "Test `HealthSyncService`"). 0.27.0 tests the choices
-    themselves (`HealthSyncChoicesTests`), not HealthKit's side.
 - [ ] **Backfill Health history**: send older data on request, in steps of 6 months, 1 year,
   2 years or everything, from Settings › Health. Measurements already go back to the start
   (their first anchored query has no anchor); daily totals go back only seven days, so a
@@ -236,10 +233,9 @@ logs directly from the Collector.
   in its 0.61.0), and `ServerWordingTests` checks them against its "Wording" table.
   Measurement and daily total labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`,
   which agree with the app's today.
-- [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
-  simulator can run it without Health permission: the upload stopped by a log out, running
-  steps from workouts, an upload that fails halfway keeping its anchors, and (0.27.0) a group
-  switched off stopping its observers and keeping its anchors.
+- [ ] **Test running steps from workouts**: `HealthKitSource.dailyTotals` (the steps inside
+  each running workout, 0 on days without a run) is HealthKit's side, so it isn't covered by
+  `HealthSyncTests`; it would need HealthKit's own data, on a simulator with Health permission.
 - [ ] **Say whether a Strava sync is a full one** (0.26.0): the server answers a full sync's
   request with one already queued or running even when it isn't full, and its job doesn't say
   which, so the app says only that it followed one already under way. The server could say, in
@@ -259,6 +255,11 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Health's sync tested on the Mac** (0.27.0): `HealthSync` moved into the package behind
+  `HealthSource` (HealthKit's calls only, `HealthKitSource` in the app), with tests against
+  `FakeHealthSource` for what's read, watched and sent, an upload that fails keeping its
+  anchors, a log out stopping the upload under way and one waiting, overlapping switches, and
+  a late permission answer. Background delivery now follows what's watched a type at a time.
 - [x] **Caught up with the server's 0.71.0** (0.27.0): the oldest supported server is now 0.71.0.
 - [x] **The change on measurements coloured by goal** (0.27.0; the server's 0.71.0,
   [terminator#95](https://github.com/jzucker2/terminator/issues/95)): green toward the user's goal

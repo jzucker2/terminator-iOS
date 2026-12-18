@@ -43,7 +43,8 @@ How the app is put together, and how offline mode works. For the server's side s
 | `SyncStore` | `TerminatorKit/Persistence` | Every write to the cache, on a background `ModelContext` |
 | `SyncEngine` | `TerminatorKit/Sync` | Sends the outbox, then pulls; one sync at a time |
 | `AppModel` | `App/AppModel.swift` | The app's state (logged in or not, syncing, offline) and the actions views call |
-| `HealthSyncService` | `App/Health` | Reads HealthKit and uploads it |
+| `HealthSync` | `TerminatorKit/Health` | Decides what's read from Apple Health, watched and sent, and uploads it, through a `HealthSource` |
+| `HealthKitSource` | `App/Health` | HealthKit's calls behind `HealthSource` (`FakeHealthSource` in tests) |
 | `FakeTerminatorServer` | `TerminatorKit/Testing` | An in-memory server for tests, previews and UI tests |
 
 Everything that doesn't need UIKit or HealthKit lives in the `TerminatorKit` package, so its
@@ -403,7 +404,7 @@ Settings › Developer › Reset local data does the same, but stays logged in a
 
 ## Apple Health
 
-`HealthSyncService` sends what the backend's [Apple Health page](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md)
+`HealthSync` sends what the backend's [Apple Health page](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md)
 asks for:
 
 - **Measurements** (weight, waist, body fat, lean body mass, BMI, height), with an
@@ -427,6 +428,22 @@ another calendar").
 Uploads are split into batches of 1000. The anchors are saved only after every batch is
 taken, so an upload that fails offline is simply made again next time: Health is the queue.
 Observer queries with background delivery (hourly) wake the app when Health gets new data.
+
+**Where it's decided (0.27.0).** `HealthSync` (in the package) decides everything: what's
+watched, which upload runs, when anchors are kept. It reaches Health only through
+`HealthSource`, whose calls are HealthKit's and nothing more (`HealthKitSource` in the app), so
+its tests run on the Mac against `FakeHealthSource` (`HealthSyncTests`), and the app's against it
+too (`AppModelTests+Health`). Calls overlap only at its waits, and each is safe there:
+
+- Observers start and stop at once, with no wait; background delivery then follows what's
+  watched a type at a time, looking again after each wait, so a switch changed meanwhile never
+  leaves delivery on for a type nobody watches. At launch each type is told once, whatever an
+  earlier launch left.
+- An upload asked for while one runs shares it if that one sends every group switched on, and
+  otherwise waits for it to end and then sends what's switched on then (as saved, not as it
+  was when asked). One waiting across a log out or reset sends nothing.
+- A group's switch remembers the last choice asked for, so a permission answer that comes late
+  can't switch a group back on after it was turned off.
 
 **What the user switches on (0.27.0).** Settings › Apple Health shows "Connect Apple Health"
 until Health has been asked, then "Sync with Apple Health" and a switch each for body
