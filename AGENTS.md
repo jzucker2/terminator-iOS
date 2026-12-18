@@ -146,13 +146,15 @@ team, tell the user to set it there.
 
 - `App/`: the app target. `AppModel` (`@MainActor @Observable`) is the state and the actions
   views call; `AppDelegate` owns it from launch. `Views/` are SwiftUI; `Health/` is
-  `HealthSyncService`; `Push/` is permission, categories and the APNs token; `Diagnostics/` is
-  About's facts (`AppInfo`), bug reports and `LogArchive`.
+  `HealthKitSource` (HealthKit's calls, behind the package's `HealthSource`); `Push/` is
+  permission, categories and the APNs token; `Diagnostics/` is About's facts (`AppInfo`), bug
+  reports and `LogArchive`.
 - `Packages/TerminatorKit/`: everything that doesn't need UIKit or HealthKit, so its tests run
   on the Mac. `API/` (client, endpoints, DTOs), `Auth/` (keychain), `Persistence/` (SwiftData
   models, schema, `SyncStore`), `Sync/` (`SyncEngine`, outbox operations, network monitor),
-  `Health/` (kinds and units, upload batching), `Support/` (formatting, push payloads,
-  server presets, feature switches), `Testing/` (`FakeTerminatorServer`).
+  `Health/` (kinds and units, upload batching, and `HealthSync`, which decides what's read,
+  watched and sent), `Support/` (formatting, push payloads, server presets, feature switches),
+  `Testing/` (`FakeTerminatorServer`, `FakeHealthSource`).
 - `NotificationContent/`: the Notification Content Extension. It builds a notification's
   buttons from its payload (`PushPayload.choices`); the app handles the taps.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
