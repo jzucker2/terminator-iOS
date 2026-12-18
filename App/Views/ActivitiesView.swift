@@ -225,6 +225,7 @@ struct ActivityDetailView: View {
                         .accessibilityIdentifier("activity.missing")
                 }
 
+                FullDetailsButton(activity: activity)
                 if SampleKind.forSport(activity.sportType) != nil {
                     NotifyAgainButton(activityID: activity.remoteID)
                 }

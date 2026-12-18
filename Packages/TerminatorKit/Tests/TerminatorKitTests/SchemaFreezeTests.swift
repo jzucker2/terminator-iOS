@@ -107,6 +107,19 @@ import Testing
             "CachedRotation": "psPYJ/HjafFM2D/cdQmSxQTfpsUKwdavksyU4wZj62k=",
             "PendingOperation": "TzpE7KbcK11sy8Bg5iOh5ogep/s0mYH/dVtDbLhsJBA=",
             "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
+        ],
+        "SchemaV10": [
+            "CachedActivity": "38JULkQvHHtJn8r35VuAkFnjJEA5gOfTZChNX8DQ/io=",
+            "CachedCheckIn": "9UUNuRc2SJPq7Eq4AuPypz5TY81UmAub8KNZUQq8v34=",
+            "CachedDay": "zsS3TwFH2qDMFfzg1kBSQ3/l2vapHE/t48E+tuyVaVo=",
+            "CachedGear": "kedXaX7nsykhbqBaKhY/WWa2aQ1z3Uc/ttVlSk5WQFA=",
+            "CachedHome": "ny2qUtHkxVnqdXrrLmjRa1OnfI39WL2PH/rioopPmUc=",
+            "CachedInjury": "+mvnom+QOBqPgPpM3ud4XW2tmrNOyKGLZj1hPvh8lac=",
+            "CachedMeasurement": "bOx8SwgemarPpgGS67hUtnX/7Knujt+75Qc9/FLO+7I=",
+            "CachedProfile": "Affrc7Uvrml10Ni3PI6YJNxJcqiYmqObrhjzd46Sg40=",
+            "CachedRotation": "psPYJ/HjafFM2D/cdQmSxQTfpsUKwdavksyU4wZj62k=",
+            "PendingOperation": "TzpE7KbcK11sy8Bg5iOh5ogep/s0mYH/dVtDbLhsJBA=",
+            "SyncIssue": "IRdliQ9vPXDoL6ShTveuZIfTWtO0+QeVv04c/yVTOMg="
         ]
     ]
 

@@ -46,7 +46,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
   notifications again, without opening it. Filter the list by sport, gear and date, and see
   totals of what the filter matches per week, month or year, charted by sport (totals need the
-  network).
+  network). An activity's page can have the server get its full details from Strava, which a
+  sync leaves out (the description among them), or in the background when Strava is busy.
 - **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
@@ -74,7 +75,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   only when something's missing), a test notification, and samples of your newest
   run's, workout's or yoga's notifications, whose buttons ask the server what they would do and
   change nothing. A run's, workout's or yoga session's page can have the server send its own
-  notifications again, for one missed or from before the app was set up.
+  notifications again, for one missed or from before the app was set up. Two more, each off until
+  turned on in Settings: a Strava sync finishing (a tap opens Activities), and a daily reminder,
+  at the hour you pick, to check in on a current injury (a tap opens it).
 - **Post-run stretch:** a run with no stretch after it (a workout named with "stretch") needs
   one, on Home and in its notification, and gets a reminder about an hour after it ends.
   Settings › Post-run stretch turns it off or changes how long the stretch can wait.
@@ -100,7 +103,7 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   (part of `make bootstrap`) puts them in `.tools/`, checked against their release checksums,
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
-- A terminator server, **0.66.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.68.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed. The app supports the server's current version; older servers aren't
   supported, and with one older than a release needs it can't sync ("Unexpected answer from
   the server"): update the server first.
@@ -112,6 +115,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.23.0 | 0.68.0 | A sync finishing and check-in reminders (`notify_sync_done`, `check_in_reminders`), and an activity's full details |
 | 0.19.0 | 0.66.0 | Injuries' check-ins from `GET /changes` |
 | 0.18.0 | 0.65.0 | Changing the password in Settings (`POST /users/me/password`) |
 | 0.14.0 | 0.61.0 | Settings' "For every run" (`notify_run_always`) |
@@ -133,7 +137,7 @@ The Xcode project is generated from [`project.yml`](project.yml) and isn't check
 The simulator needs no Apple developer account. HealthKit works in it with sample data you add
 in the simulator's Health app. Push notifications can be tried with
 `xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `run-stretch.apns`,
-`workout.apns`, `yoga.apns`).
+`workout.apns`, `yoga.apns`, `sync-done.apns`, `injury-check-in.apns`).
 
 ### Run the backend locally
 

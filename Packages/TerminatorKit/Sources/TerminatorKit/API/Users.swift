@@ -10,8 +10,8 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var notifyNewActivities: Bool
     public var notifyAlways: Bool
     /// The same for runs only (the server's 0.61.0): every run gets its notifications, even
-    /// with nothing missing. Read live with the kinds' switches, like them not cached.
-    public var notifyRunAlways: Bool = false
+    /// with nothing missing.
+    public var notifyRunAlways: Bool
     public var dailyStepGoal: Int?
     // Each kind of notification on its own, and when one was last sent (nil: never).
     public var notifyRunShoes: Bool
@@ -27,8 +27,20 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var workoutNotifiedAt: Date?
     public var yogaNotifiedAt: Date?
     public var runStretchNotifiedAt: Date?
+    /// A notification when a Strava sync the user started finishes (the server's 0.68.0), and
+    /// when the last went. Off by default, and not under `notify_new_activities`.
+    public var notifySyncDone: Bool
+    public var syncDoneNotifiedAt: Date?
+    /// A daily reminder to check in on a current injury with no check-in that day (the server's
+    /// 0.68.0), at `checkInReminderHour` in the account's time zone, and when the last went. Off
+    /// by default, and not under `notify_new_activities`.
+    public var checkInReminders: Bool
+    public var checkInReminderHour: Int
+    public var checkInNotifiedAt: Date?
 
     public static let stretchWindowRange = 1...12
+    /// The hours a check-in reminder can go at (the server's 0 to 23).
+    public static let checkInReminderHours = 0...23
     /// The most a daily step goal can be (the server's `STEP_GOAL_MAX`).
     public static let stepGoalMax = 100_000
 
@@ -52,6 +64,11 @@ public struct UserDTO: Codable, Sendable, Equatable {
         case workoutNotifiedAt = "workout_notified_at"
         case yogaNotifiedAt = "yoga_notified_at"
         case runStretchNotifiedAt = "run_stretch_notified_at"
+        case notifySyncDone = "notify_sync_done"
+        case syncDoneNotifiedAt = "sync_done_notified_at"
+        case checkInReminders = "check_in_reminders"
+        case checkInReminderHour = "check_in_reminder_hour"
+        case checkInNotifiedAt = "check_in_notified_at"
     }
 }
 
@@ -72,6 +89,11 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
     public var notifyYoga: Bool?
     public var stretchReminders: Bool?
     public var stretchWindowHours: Int?
+    public var notifySyncDone: Bool?
+    public var checkInReminders: Bool?
+    /// 0 to 23 (``UserDTO/checkInReminderHours``), in the account's time zone (its `time_zone`
+    /// on the server since its 0.69.0, else the server's).
+    public var checkInReminderHour: Int?
 
     public init(
         units: String? = nil, weekStart: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
@@ -117,6 +139,27 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         return update
     }
 
+    /// A notification when a Strava sync the user started finishes, on or off.
+    public static func syncDone(_ on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.notifySyncDone = on
+        return update
+    }
+
+    /// The daily injury check-in reminder on or off.
+    public static func checkInReminders(_ on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.checkInReminders = on
+        return update
+    }
+
+    /// The hour the check-in reminder goes at (``UserDTO/checkInReminderHours``).
+    public static func checkInReminder(hour: Int) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.checkInReminderHour = hour
+        return update
+    }
+
     private enum CodingKeys: String, CodingKey {
         case units
         case weekStart = "week_start"
@@ -130,5 +173,8 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         case notifyYoga = "notify_yoga"
         case stretchReminders = "stretch_reminders"
         case stretchWindowHours = "stretch_window_h"
+        case notifySyncDone = "notify_sync_done"
+        case checkInReminders = "check_in_reminders"
+        case checkInReminderHour = "check_in_reminder_hour"
     }
 }

@@ -129,9 +129,13 @@ public extension API {
 /// losing it costs one full pull. Forgotten on log out.
 public final class ChangesCursors: @unchecked Sendable {
     private let defaults: UserDefaults?
-    /// `changesCursors` until 0.19.0: a cursor from before then may predate the server's
-    /// recording check-ins' deletions (its 0.66.0), so 0.19.0 starts again with a full pull.
-    private let key = "changesCursors.v2"
+    /// Renamed when an update needs a full pull, which the old cursor would skip:
+    /// - `changesCursors` until 0.19.0: a cursor from then may predate the server's recording
+    ///   check-ins' deletions (its 0.66.0);
+    /// - `changesCursors.v2` until 0.23.0: activities cached before it have no
+    ///   `detailsFetchedAt` (SchemaV10), and `/changes` would bring it only for those changed
+    ///   since, so every other one would offer to get its full details.
+    private let key = "changesCursors.v3"
     private let lock = NSLock()
     private var memory: [String: String] = [:]
 
@@ -139,6 +143,7 @@ public final class ChangesCursors: @unchecked Sendable {
     public init(defaults: UserDefaults?) {
         self.defaults = defaults
         defaults?.removeObject(forKey: "changesCursors")
+        defaults?.removeObject(forKey: "changesCursors.v2")
     }
 
     public static func inMemory() -> ChangesCursors { ChangesCursors(defaults: nil) }

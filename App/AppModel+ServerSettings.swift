@@ -40,7 +40,7 @@ extension AppModel {
     func sendNotificationsAgain(_ activityID: UUID) async {
         guard notifyAgain[activityID]?.sending != true else { return }
         let session = sessionNumber
-        notifyAgain[activityID] = NotifyAgainState(sending: true, message: nil)
+        notifyAgain[activityID] = ActivityRequestState(sending: true, message: nil)
         let message: String
         do {
             let job = try await api.send(API.notifyAgain(activityID))
@@ -51,12 +51,47 @@ extension AppModel {
             message = error.localizedDescription
         }
         guard session == sessionNumber else { return }  // logged out meanwhile
-        notifyAgain[activityID] = NotifyAgainState(sending: false, message: message)
+        notifyAgain[activityID] = ActivityRequestState(sending: false, message: message)
+    }
+
+    /// Has the server get an activity's full details from Strava (the server's 0.68.0), and
+    /// stores the activity it answers with; says how it went in ``fullDetails``. When Strava's
+    /// limit is used up (429), asks for them in the background instead, which a later sync
+    /// brings. Online only, on a tap: nothing of the user's changes, so nothing to queue.
+    func getFullDetails(_ activityID: UUID) async {
+        guard fullDetails[activityID]?.sending != true else { return }
+        let session = sessionNumber
+        fullDetails[activityID] = ActivityRequestState(sending: true, message: nil)
+        let message: String?
+        do {
+            let activity = try await api.send(API.fetchDetails(activityID))
+            guard session == sessionNumber else { return }
+            try await engine?.store.storeActivity(activity)
+            message = nil  // the page shows them, and the button goes
+        } catch APIError.http(status: 429, _) {
+            message = await queueFullDetails(activityID)
+        } catch {
+            message = error.localizedDescription
+        }
+        guard session == sessionNumber else { return }  // logged out meanwhile
+        fullDetails[activityID] = ActivityRequestState(sending: false, message: message)
+    }
+
+    private func queueFullDetails(_ activityID: UUID) async -> String {
+        do {
+            let job = try await api.send(API.queueDetails(activityID))
+            return job.alreadyQueued
+                ? "Strava is busy: they're already waiting to be fetched in the background."
+                : "Strava is busy: the server will fetch them in the background, and they'll show after a sync."
+        } catch {
+            return error.localizedDescription
+        }
     }
 }
 
-/// An activity's "send its notifications again": on its way, and what came of the last.
-struct NotifyAgainState: Equatable {
+/// An activity's "send its notifications again" or "get its full details": on its way, and what
+/// came of the last.
+struct ActivityRequestState: Equatable {
     var sending: Bool
     var message: String?
 }

@@ -16,6 +16,11 @@ public struct Preferences: Codable, Sendable, Equatable {
     public var notifyYoga: Bool
     public var stretchReminders: Bool
     public var stretchWindowHours: Int
+    // The server's 0.68.0's (SchemaV10, 0.23.0). Optional, so a copy stored by 0.22.0, which
+    // hasn't them, still reads; the next pull fills them in.
+    public var notifySyncDone: Bool?
+    public var checkInReminders: Bool?
+    public var checkInReminderHour: Int?
 
     public init(_ user: UserDTO) {
         units = user.units
@@ -30,6 +35,9 @@ public struct Preferences: Codable, Sendable, Equatable {
         notifyYoga = user.notifyYoga
         stretchReminders = user.stretchReminders
         stretchWindowHours = user.stretchWindowHours
+        notifySyncDone = user.notifySyncDone
+        checkInReminders = user.checkInReminders
+        checkInReminderHour = user.checkInReminderHour
     }
 }
 
@@ -56,6 +64,9 @@ public extension PreferencesUpdate {
         if let notifyYoga { part { $0.notifyYoga = notifyYoga } }
         if let stretchReminders { part { $0.stretchReminders = stretchReminders } }
         if let stretchWindowHours { part { $0.stretchWindowHours = stretchWindowHours } }
+        if let notifySyncDone { part { $0.notifySyncDone = notifySyncDone } }
+        if let checkInReminders { part { $0.checkInReminders = checkInReminders } }
+        if let checkInReminderHour { part { $0.checkInReminderHour = checkInReminderHour } }
         return parts
     }
 
@@ -67,7 +78,8 @@ public extension PreferencesUpdate {
             ("notify_run_always", notifyRunAlways != nil), ("notify_run_shoes", notifyRunShoes != nil),
             ("notify_run_rename", notifyRunRename != nil), ("notify_workout", notifyWorkout != nil),
             ("notify_yoga", notifyYoga != nil), ("stretch_reminders", stretchReminders != nil),
-            ("stretch_window_h", stretchWindowHours != nil)
+            ("stretch_window_h", stretchWindowHours != nil), ("notify_sync_done", notifySyncDone != nil),
+            ("check_in_reminders", checkInReminders != nil), ("check_in_reminder_hour", checkInReminderHour != nil)
         ]
         return names.filter(\.1).map(\.0).joined(separator: ",")
     }
@@ -90,7 +102,7 @@ public enum PreferenceGroup: Sendable, CaseIterable {
         case .general: ["units", "week_start", "daily_step_goal"]
         case .notifications:
             ["notify_new_activities", "notify_always", "notify_run_always", "notify_run_shoes", "notify_run_rename",
-             "notify_workout", "notify_yoga"]
+             "notify_workout", "notify_yoga", "notify_sync_done", "check_in_reminders", "check_in_reminder_hour"]
         case .stretch: ["stretch_reminders", "stretch_window_h"]
         }
     }

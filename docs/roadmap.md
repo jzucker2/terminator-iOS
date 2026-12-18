@@ -30,25 +30,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Notifications
 
-- [ ] **A sync finishing, and check-in reminders** (the server's 0.68.0,
-  [terminator#90](https://github.com/jzucker2/terminator/pull/90), open): two new kinds of
-  notification, each off until turned on and not tied to "New activities". A Strava sync the user
-  started finishing (`terminator.sync.done`, with `full` and `new_activities`; `notify_sync_done`),
-  and a daily reminder to check in on a current injury that has no check-in that day
-  (`terminator.injury.check_in`, with `day` and `injury_ids`, never names; `check_in_reminders`
-  and `check_in_reminder_hour`, 0 to 23 in the server's time zone, 19 by default). Neither has
-  actions; until the app registers their categories they show as plain alerts. What the app
-  needs, once it merges:
-  - their categories, and a tap on a check-in reminder opening the injuries it names (one
-    injury's page, or Injuries when there are several);
-  - their switches in Settings › Notifications, and the reminder's hour, through the outbox like
-    the other preferences (`PreferencesUpdate`, `Preferences`, `CachedProfile`: a new schema
-    version), with when each was last sent (`sync_done_notified_at`, `check_in_notified_at`);
-  - their names from the server's "Wording" table into `ServerWordingTests`, and its two
-    examples into `ServerPayloadTests`, as they are;
-  - the oldest supported server raised to 0.68.0 (the README's table, `FakeTerminatorServer`).
-  The sync finishing only matters once the app can start one ("Start a full Strava sync from
-  the app"), or for syncs started on the web.
 - [ ] **Show refused notification actions** on the next launch more prominently than
   Settings › Sync.
 
@@ -57,22 +38,19 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
-- [ ] **Get an activity's full details from Strava**, as the web app's button does (the server's
-  roadmap asks for it, with [terminator#90](https://github.com/jzucker2/terminator/pull/90)): on
-  an activity without them (no `details_fetched_at`, which the app doesn't decode yet), a button
-  calling `POST /activities/{id}/fetch-details` (one Strava call; answers with the activity), and
-  on `429` (Strava's limit used up for now) queueing `POST /activities/{id}/details-job` instead
-  (202) and saying it'll come later. Both are on the server's master already. Online only, like
-  sending notifications again. To decide: where the button goes (the activity's page, a list's
-  context menu), and what the page shows once they arrive (the device, splits).
+- [ ] **Show more of an activity's full details**: once the server has fetched them (0.23.0's
+  button), the page shows only the description, as before. The server's `GET /activities/{id}`
+  has more (`calories_kcal`, `average_temp_c`, `perceived_exertion`, and in `raw` laps, splits
+  and best efforts). To decide which are worth a place, and whether to cache them (a new schema
+  version) or fetch them when the page opens (online only).
 - [ ] **Start a full Strava sync from the app**: the server re-pulls every activity from Strava,
   as linking Strava does, for when its copy has fallen behind or been changed on Strava's site.
   The server already has it: `POST /strava/sync?full=true` (`full=false`, the default, pulls only
   what's new). It queues a job and answers 202 at once, with `already_queued: true` and no second
   job while one is queued or running. It's rate-limited, and a full sync resumes from where it
-  stopped. The server's 0.68.0 ([terminator#90](https://github.com/jzucker2/terminator/pull/90),
-  open) adds a notification when a sync the user started finishes ("A sync finishing, and
-  check-in reminders", under Notifications). The app doesn't call `/strava/*` at all yet. To
+  stopped. The server's 0.68.0 ([terminator#90](https://github.com/jzucker2/terminator/pull/90))
+  notifies when a sync the user started finishes, which the app handles since 0.23.0 (a tap
+  opens Activities). The app doesn't call `/strava/*` at all yet. To
   decide:
   - Who may start one. On the server any signed-in user can, for their own account. Keeping it
     to superusers in the app (`is_superuser` is in `GET /users/me`; the app doesn't decode it
@@ -171,6 +149,16 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
+- [ ] **Your time zone in Settings** (the server's 0.69.0, shipped:
+  [terminator#91](https://github.com/jzucker2/terminator/pull/91)): a time zone of each user's
+  own (`time_zone` in `GET /users/me` and `PATCH /users/me/preferences`, an IANA name, `""` for
+  the server's `TIMEZONE`, an unknown one a 422), used for Totals' periods, injuries' dates, the
+  web app's times and the check-in reminder's hour (Home and the rotation already follow the
+  phone's `tz`). The server's roadmap asks the app to show and change it beside the week start,
+  perhaps offering the phone's own zone. Through the outbox like the other preferences (a new
+  field in `Preferences` and `CachedProfile`: a new schema version). Until then it's set on the
+  web app, and Settings' footer says the reminder's hour is in the account's time zone on the
+  server (since 0.23.0).
 - [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
   full below what's in use, so a long history pushes nothing useful but takes the screen. Show
   it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
@@ -307,6 +295,24 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A sync finishing, and check-in reminders** (0.23.0; the server's 0.68.0,
+  [terminator#90](https://github.com/jzucker2/terminator/pull/90)): the server's two new kinds of
+  notification. Settings › Notifications has their switches, "A Strava sync finishing" and
+  "Checking in on an injury", with when each was last sent, and the reminder's hour (in the
+  account's time zone on the server); they change offline through the outbox like the other preferences. A tap on
+  a sync finishing opens Activities; on a check-in reminder, the injury's page, or Profile's
+  injuries when it names several. Their names and the server's two examples are copied into
+  `ServerWordingTests` and `ServerPayloadTests`. The profile keeps them (SchemaV10, a lightweight
+  migration: they show after the first pull). The oldest supported server is now 0.68.0.
+- [x] **Get an activity's full details from Strava** (0.23.0; the server's 0.68.0): an
+  activity's page has "Get its full details from Strava" until the server has them
+  (`details_fetched_at`, kept by the activity in SchemaV10), calling
+  `POST /activities/{id}/fetch-details` and storing the activity it answers with. When Strava's
+  limit is used up (429) it queues `POST /activities/{id}/details-job` instead and says they'll
+  show after a sync. Online only, like sending notifications again. The first sync after
+  updating is a full one (a new `/changes` cursor key), so every cached activity gets
+  `details_fetched_at`. What the page shows of them beyond the description (the device,
+  splits) is "Show more of an activity's full details", under Activities.
 - [x] **Preferences offline** (0.22.0): units, the week's first day, the daily step goal, the
   notification switches ("For every activity", "For every run", each kind's) and the post-run
   stretch change offline: shown at once from the cache, queued in the outbox a setting at a time

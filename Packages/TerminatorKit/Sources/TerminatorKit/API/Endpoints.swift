@@ -122,6 +122,22 @@ public enum API {
         Endpoint(.post, "activities/\(id.uuidString.lowercased())/notify")
     }
 
+    /// Has the server get an activity's full details from Strava now (the server's 0.68.0): what
+    /// a sync's summary lacks, such as the description. Answers with the activity, its
+    /// `details_fetched_at` set. `429` when Strava's rate limit is used up (then
+    /// ``queueDetails(_:)``), `409` with no Strava account linked, `404` when Strava hasn't it.
+    /// Sent again, it fetches again: nothing is created.
+    public static func fetchDetails(_ id: UUID) -> Endpoint<ActivityDTO> {
+        Endpoint(.post, "activities/\(id.uuidString.lowercased())/fetch-details")
+    }
+
+    /// The same as a background job, when Strava's limit is used up now: `202`, and while one
+    /// waits for this activity the same job again (`already_queued`), so sending it twice queues
+    /// one. `429` when the server's background details are booked for two days.
+    public static func queueDetails(_ id: UUID) -> Endpoint<JobAccepted> {
+        Endpoint(.post, "activities/\(id.uuidString.lowercased())/details-job")
+    }
+
     public static func activities(limit: Int, offset: Int) -> Endpoint<ActivityPage> {
         Endpoint(.get, "activities", query: [
             URLQueryItem(name: "limit", value: String(limit)),

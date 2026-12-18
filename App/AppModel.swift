@@ -49,6 +49,9 @@ final class AppModel {
     private(set) var isLoggingIn = false
     var selectedTab: AppTab = .home
     var selectedActivityID: UUID?
+    /// An injury's page open on the Profile tab, by its server id: set by a check-in reminder's
+    /// tap (``openFromNotification(_:)``).
+    var openedInjuryID: UUID?
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false
     /// Changed to start the Profile tab's navigation again from its root (opening Settings over
@@ -90,7 +93,9 @@ final class AppModel {
     var namePresetsChanges = 0
     /// Each activity's "send its notifications again", by its id: kept here, not on its page,
     /// so leaving the activity while one is on its way doesn't lose it or let it be sent again.
-    var notifyAgain: [UUID: NotifyAgainState] = [:]
+    var notifyAgain: [UUID: ActivityRequestState] = [:]
+    /// Each activity's "get its full details", while it's asked and what came of it.
+    var fullDetails: [UUID: ActivityRequestState] = [:]
     /// The last change to the name presets (``savingSettings(_:)``): the next one waits for it.
     @ObservationIgnored var lastSettingsSave: Task<Void, Never>?
     private(set) var engine: SyncEngine?
@@ -300,6 +305,7 @@ final class AppModel {
         await health?.reset()
         lastReport = nil
         selectedActivityID = nil
+        openedInjuryID = nil
         Log.sync.notice("Local data reset")
         await refresh()
     }
@@ -328,6 +334,7 @@ final class AppModel {
         storeProblem = nil
         storeCouldNotOpen = false
         selectedActivityID = nil
+        openedInjuryID = nil
         if engine != nil {
             engine = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: changesCursors)
         }
@@ -354,6 +361,7 @@ final class AppModel {
         lastReport = nil
         lastHealthUpload = nil
         selectedActivityID = nil
+        openedInjuryID = nil
         selectedTab = .home
         showsSettings = false
         loginMessage = message
@@ -361,6 +369,7 @@ final class AppModel {
         FeatureFlag.forgetServer()  // the next server may set its switches differently
         namePresets = nil
         notifyAgain = [:]
+        fullDetails = [:]
         lastSettingsSave = nil
         applyFeatureSwitches()
         sessionNumber += 1
@@ -458,40 +467,5 @@ final class AppModel {
             appVersion: Self.appVersion, pushToken: hex, pushSandbox: PushRegistrar.isSandbox,
             pushPayloadVersion: PushPayload.supportedVersion  // an update may read a newer one
         )))
-    }
-
-    /// A notification's button: rename from the text typed into it, put on the shoes picked,
-    /// rename to the preset picked, or (the notification itself) open the activity.
-    func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
-        guard let activityID = payload.activityID else { return }
-        await start()  // may be launching right now: wait for it
-        let tapped = PushAction(identifier: action, text: text, payload: payload)
-        if payload.sample, tapped != .open {
-            // A sample's buttons change nothing: the server tries the request as a dry run, and
-            // the app says what it answered.
-            if let summary = await SampleTry.run(tapped, activityID: activityID, payload: payload, api: api) {
-                await SampleResultNotice.show(summary)
-            }
-            return
-        }
-        switch tapped {
-        case let .rename(name):
-            // Nothing typed, or only spaces: nothing to do (the store would refuse it anyway).
-            guard FeatureFlag.notificationActions.isEnabled(), ActivityName.isValid(name) else { return }
-            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
-        case let .shoes(gearID):
-            guard FeatureFlag.notificationActions.isEnabled() else { return }
-            try? await edit(activity: activityID, ActivityEdit(gearID: gearID))
-        case let .preset(name):
-            guard FeatureFlag.notificationActions.isEnabled() else { return }
-            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava, preset: true)
-        case .open:
-            selectedTab = .activities
-            selectedActivityID = activityID
-            return
-        }
-        // Send it now, within the time iOS gives a notification action. If that fails it stays
-        // queued, and a refused change shows in Settings on the next launch.
-        _ = await engine?.sync(pull: false)
     }
 }

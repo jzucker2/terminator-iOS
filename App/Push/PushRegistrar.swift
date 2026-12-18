@@ -69,6 +69,9 @@ enum PushRegistrar {
             UNNotificationCategory(identifier: PushCategory.runShoes, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.workout, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.runStretch, actions: [], intentIdentifiers: []),
+            // The server's 0.68.0's: no actions; a tap opens Activities, or the injuries named.
+            UNNotificationCategory(identifier: PushCategory.syncDone, actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: PushCategory.checkIn, actions: [], intentIdentifiers: []),
             UNNotificationCategory(identifier: PushCategory.test, actions: [], intentIdentifiers: [])
         ]
         if !actionsOn {

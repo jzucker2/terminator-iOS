@@ -84,6 +84,7 @@ struct NotificationSettingsSection: View {
             .disabled(profile?.notifyNewActivities != true)
             .accessibilityIdentifier("settings.notifications.\(setting.kind.rawValue)")
         }
+        standalone
         NotSentYetLabel(.notifications)
         Button("Send a test notification") { send(nil) }
         // A real activity's notifications, every button offered, to try them without a new one.
@@ -93,6 +94,49 @@ struct NotificationSettingsSection: View {
             }
         }
         .accessibilityIdentifier("settings.notifications.sample")
+    }
+
+    /// The server's 0.68.0's two, once pulled: not about a new activity, so not under "New
+    /// activities".
+    @ViewBuilder private var standalone: some View {
+        if let profile, let syncDone = profile.notifySyncDone, let checkIn = profile.checkInReminders,
+           let hour = profile.checkInReminderHour {
+            kindToggle(.syncDone, isOn: syncDone, lastSent: profile.syncDoneNotifiedAt, update: PreferencesUpdate.syncDone)
+            kindToggle(.checkIn, isOn: checkIn, lastSent: profile.checkInNotifiedAt, update: PreferencesUpdate.checkInReminders)
+            if checkIn {
+                Picker("Remind at", selection: Binding(get: { hour }, set: { change(.checkInReminder(hour: $0)) })) {
+                    ForEach(Array(UserDTO.checkInReminderHours), id: \.self) { hour in
+                        Text(Self.hourName(hour)).tag(hour)
+                    }
+                }
+                .accessibilityIdentifier("settings.notifications.checkInHour")
+            }
+        }
+    }
+
+    private func kindToggle(
+        _ kind: StandaloneNotification, isOn: Bool, lastSent: Date?, update: @escaping @Sendable (Bool) -> PreferencesUpdate
+    ) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { change(update($0)) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kind.title)
+                Text(lastSent.map { "Last sent \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not sent yet")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("settings.notifications.\(kind.rawValue)")
+    }
+
+    /// An hour of the day as the phone writes times (19:00, or 7 PM). In the account's time zone
+    /// on the server (its `time_zone`, else the server's), which the app doesn't show yet: the
+    /// footer says so.
+    static func hourName(_ hour: Int) -> String {
+        var components = DateComponents()
+        components.hour = hour
+        components.minute = 0
+        guard let date = Calendar.current.date(from: components) else { return "\(hour):00" }
+        return date.formatted(date: .omitted, time: .shortened)
     }
 
     /// Shown at once from the cache and queued; sent when the network's there.
@@ -131,7 +175,9 @@ struct NotificationSettingsSection: View {
                 + "every time, so you can check its shoes. Each kind can be turned off on its own. "
                 + "A sample sends your newest one's "
                 + "notifications, every button offered, to try them: the server says what one would do, "
-                + "and nothing changes. Switches change offline; a test or sample needs the network."
+                + "and nothing changes. A Strava sync finishing and the injury check-in reminder have their own "
+                + "switches; the reminder goes at that hour in your account's time zone on the server, only on a day with a current "
+                + "injury you haven't checked in on. Switches change offline; a test or sample needs the network."
         }
     }
 

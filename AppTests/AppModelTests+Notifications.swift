@@ -63,7 +63,8 @@ extension AppModelTests {
         server.gate.release(route)
         await sending.value
         #expect(server.withState { $0.notifiedAgain } == [run])
-        #expect(model.notifyAgain[run] == NotifyAgainState(sending: false, message: "Sent to your phones: they should arrive in a moment."))
+        #expect(model.notifyAgain[run]
+            == ActivityRequestState(sending: false, message: "Sent to your phones: they should arrive in a moment."))
 
         // A refusal is shown in the server's words, and logging out forgets them all.
         server.withState { $0.sendsNotifications = false }
@@ -83,5 +84,64 @@ extension AppModelTests {
         await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
         #expect(model.selectedTab == .activities)
         #expect(model.selectedActivityID == run.id)
+    }
+
+    /// The server's 0.68.0's two: switched offline like the others, the hour too.
+    @Test func aSyncFinishingAndTheCheckInReminderAreSwitchedThroughTheOutbox() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.refresh()
+        #expect(try cachedProfile()?.notifySyncDone == false)  // off until turned on, as the server starts them
+        #expect(try cachedProfile()?.checkInReminderHour == 19)
+        server.isOffline = true
+        try await model.setPreferences(.syncDone(true))
+        try await model.setPreferences(.checkInReminders(true))
+        try await model.setPreferences(.checkInReminder(hour: 7))
+        #expect(try cachedProfile()?.notifySyncDone == true)  // at once
+        #expect(try cachedProfile()?.checkInReminderHour == 7)
+        server.isOffline = false
+        await model.refresh()
+        #expect(server.withState { $0.user.notifySyncDone })
+        #expect(server.withState { $0.user.checkInReminders })
+        #expect(server.withState { $0.user.checkInReminderHour } == 7)
+    }
+
+    @Test func aTappedCheckInReminderOpensItsInjuryOrTheList() async throws {
+        await model.start()
+        model.showsSettings = true
+        let stack = model.profileStackID
+        let one = UUID()
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "event": "injury.check_in", "day": "2026-12-07", "injury_ids": [one.uuidString]
+        ]]))
+        await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
+        #expect(model.selectedTab == .profile)
+        #expect(model.openedInjuryID == one)
+        #expect(!model.showsSettings)
+        #expect(model.profileStackID != stack)  // from Profile's root
+
+        // Settings opened then (from Home's refused changes) closes the injury's page.
+        model.openSettings()
+        #expect(model.openedInjuryID == nil)
+        #expect(model.showsSettings)
+
+        // Two: the list on Profile, rather than one of them.
+        let two = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "event": "injury.check_in", "day": "2026-12-07", "injury_ids": [UUID().uuidString, UUID().uuidString]
+        ]]))
+        await model.handleNotification(two, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
+        #expect(model.selectedTab == .profile)
+        #expect(model.openedInjuryID == nil)
+    }
+
+    @Test func aTappedSyncFinishingOpensActivities() async throws {
+        await model.start()
+        model.selectedActivityID = UUID()
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": [
+            "v": 2, "event": "sync.done", "full": true, "new_activities": 12
+        ]]))
+        await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
+        #expect(model.selectedTab == .activities)
+        #expect(model.selectedActivityID == nil)  // the list, where the new ones are
     }
 }

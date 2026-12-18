@@ -170,6 +170,49 @@ struct ServerPayloadTests {
         }
         """
 
+    static let syncDone = """
+        {
+          "aps": {
+            "alert": {
+              "title": "Strava sync done",
+              "body": "New activities: 12."
+            },
+            "category": "terminator.sync.done",
+            "sound": "default",
+            "thread-id": "terminator.sync"
+          },
+          "terminator": {
+            "v": 2,
+            "event": "sync.done",
+            "full": true,
+            "new_activities": 12
+          }
+        }
+        """
+
+    static let checkIn = """
+        {
+          "aps": {
+            "alert": {
+              "title": "Injury check-in",
+              "body": "How are you feeling today?"
+            },
+            "category": "terminator.injury.check_in",
+            "sound": "default",
+            "thread-id": "terminator.injuries"
+          },
+          "terminator": {
+            "v": 2,
+            "event": "injury.check_in",
+            "day": "2026-12-07",
+            "injury_ids": [
+              "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+              "7e6d5c4b-3a2f-4e1d-9c8b-7a6f5e4d3c2b"
+            ]
+          }
+        }
+        """
+
     static let activityID = UUID(uuidString: "6f0c1d2e-8a4b-4c3d-9e5f-1a2b3c4d5e6f")!
 
     /// The whole notification as iOS hands it over (`userInfo`), and its category.
@@ -260,6 +303,30 @@ struct ServerPayloadTests {
         let payload = try #require(PushPayload.from(userInfo: userInfo))
         #expect(payload.event == "test")
         #expect(payload.activityID == nil)
+        #expect(payload.choices.isEmpty)
+        #expect(PushAction(identifier: "com.apple.UNNotificationDefaultActionIdentifier", text: nil, payload: payload) == .open)
+    }
+
+    @Test func aSyncFinishingHasNoButtonsAndNoActivity() throws {
+        let (userInfo, category) = try notification(Self.syncDone)
+        #expect(category == PushCategory.syncDone)
+        let payload = try #require(PushPayload.from(userInfo: userInfo))
+        #expect(payload.event == "sync.done")
+        #expect(payload.activityID == nil)
+        #expect(payload.injuryIDs.isEmpty)
+        #expect(payload.choices.isEmpty)
+        #expect(PushAction(identifier: "com.apple.UNNotificationDefaultActionIdentifier", text: nil, payload: payload) == .open)
+    }
+
+    @Test func aCheckInReminderNamesItsInjuriesOldestFirst() throws {
+        let (userInfo, category) = try notification(Self.checkIn)
+        #expect(category == PushCategory.checkIn)
+        let payload = try #require(PushPayload.from(userInfo: userInfo))
+        #expect(payload.event == "injury.check_in")
+        #expect(payload.activityID == nil)
+        #expect(payload.injuryIDs == [
+            UUID(uuidString: "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"), UUID(uuidString: "7e6d5c4b-3a2f-4e1d-9c8b-7a6f5e4d3c2b")
+        ])
         #expect(payload.choices.isEmpty)
         #expect(PushAction(identifier: "com.apple.UNNotificationDefaultActionIdentifier", text: nil, payload: payload) == .open)
     }
