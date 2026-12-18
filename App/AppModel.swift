@@ -30,13 +30,19 @@ final class AppModel {
     /// The newest sync's result: overlapping refreshes can finish out of order, and an older
     /// one mustn't replace a newer (``SyncReport/newest(_:_:)``).
     private(set) var lastReport: SyncReport?
-    private(set) var isUploadingHealth = false
-    private(set) var lastHealthUpload: HealthUploadSummary?
+    var isUploadingHealth = false
+    var lastHealthUpload: HealthUploadSummary?
     /// Whether Health was connected, and its sync is on, kept here so views see them change:
     /// both live in `UserDefaults`, which SwiftUI doesn't watch. Set at launch, on connecting
     /// and whenever the feature switches change (``applyFeatureSwitches()``).
-    private(set) var isHealthConnected = false
-    private(set) var isHealthSyncEnabled = true
+    var isHealthConnected = false
+    var isHealthSyncEnabled = true
+    /// What Apple Health sends, the user's switches (``HealthSyncChoices``), kept on the phone.
+    var healthChoices = HealthSyncChoices.saved()
+    /// Each kind's `keep_within`, for a `keep` goal: remembered from the server's last answer.
+    var keepLimits = MeasurementKeepLimits.saved()
+    /// Whether ``keepLimits`` were read since this launch or login.
+    @ObservationIgnored var keepLimitsLoaded = false
     /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
     /// Something to tell the user wherever they are (a QR code opened while logged in).
@@ -281,13 +287,6 @@ final class AppModel {
         if usesPush { await PushRegistrar.registerIfAuthorized() }
     }
 
-    func startHealthObservers() async {
-        guard FeatureFlag.healthSync.isEnabled() else { return }
-        await health?.startObserving { [weak self] in
-            await self?.uploadHealth()
-        }
-    }
-
     /// Logs this phone out (the server removes the device) and forgets everything cached.
     func logOut() async {
         await api.logOut()
@@ -382,6 +381,9 @@ final class AppModel {
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
         namePresets = nil
+        MeasurementKeepLimits.forget()  // the next server may say otherwise
+        keepLimits = MeasurementKeepLimits()
+        keepLimitsLoaded = false
         notifyAgain = [:]
         fullDetails = [:]
         stravaSync = nil
@@ -427,45 +429,15 @@ final class AppModel {
         // Beside the sync: neither waits for the other.
         async let config: Void = loadClientConfig()
         async let presets: Void = loadNamePresets()
+        async let kinds: Void = loadMeasurementKinds()
         let report = await engine.sync(everything ? .everything : .changes)
         await config
         await presets
+        await kinds
         lastReport = .newest(lastReport, report)
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
         }
-    }
-
-    func uploadHealth() async {
-        guard phase == .loggedIn, let health, FeatureFlag.healthSync.isEnabled() else { return }
-        isUploadingHealth = true
-        defer { isUploadingHealth = false }
-        do {
-            let summary = try await health.upload()
-            lastHealthUpload = summary
-            if summary.samples + summary.deleted + summary.days > 0 {
-                await refresh()  // pull what was stored, so the Health tab shows it
-            }
-        } catch is CancellationError {
-            // Stopped by a log out or reset: nothing to report.
-        } catch {
-            Log.health.error("Upload failed: \(error.localizedDescription, privacy: .public)")
-            lastHealthUpload = HealthUploadSummary(error: error.localizedDescription)
-        }
-    }
-
-    /// Reads Health's connection and sync switch again (``isHealthConnected``).
-    func readHealthState() {
-        isHealthConnected = health?.isConnected ?? false
-        isHealthSyncEnabled = FeatureFlag.healthSync.isEnabled()
-    }
-
-    func connectHealth() async throws {
-        guard let health else { return }
-        try await health.requestAuthorization()
-        readHealthState()
-        await startHealthObservers()
-        await uploadHealth()
     }
 
     /// For a background refresh: sync, and send new Health data.

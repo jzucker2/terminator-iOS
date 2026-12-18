@@ -171,6 +171,11 @@ public final class CachedMeasurement {
 
     public var measurementKind: HealthMeasurementKind? { HealthMeasurementKind(rawValue: kind) }
 
+    /// Where it goes in its kind's list, for ``MeasurementChange/listOrder(_:_:)``.
+    public var place: MeasurementChange.Place {
+        MeasurementChange.Place(date: measuredAt, remoteID: remoteID, localID: localID)
+    }
+
     init(
         localID: UUID = UUID(), remoteID: UUID?, kind: String, value: Double, unit: String, measuredAt: Date,
         source: String, sourceName: String?, syncState: SyncState
@@ -395,7 +400,7 @@ public final class CachedProfile {
         if let changes = update.measurementGoals {
             var goals = measurementGoalNames
             for kind in changes.kinds {
-                goals[kind.rawValue] = (changes.goals[kind] ?? nil)?.rawValue  // nil removes it, as the server merges
+                goals[kind.rawValue] = changes.goal(for: kind)?.rawValue  // nil removes it, as the server merges
             }
             measurementGoalNames = goals
         }

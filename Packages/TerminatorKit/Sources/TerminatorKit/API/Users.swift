@@ -222,6 +222,11 @@ public struct MeasurementGoalChanges: Codable, Sendable, Equatable {
         self.goals = goals
     }
 
+    /// The kind's new goal; nil when it's removed, or not in the change.
+    public func goal(for kind: HealthMeasurementKind) -> MeasurementGoal? {
+        goals[kind].flatMap { $0 }
+    }
+
     /// Its kinds in a fixed order (the kinds' own), for a body and an outbox key that don't vary.
     public var kinds: [HealthMeasurementKind] {
         HealthMeasurementKind.allCases.filter { goals.keys.contains($0) }
@@ -249,7 +254,7 @@ public struct MeasurementGoalChanges: Codable, Sendable, Equatable {
         var container = encoder.container(keyedBy: Key.self)
         for kind in kinds {
             let key = Key(stringValue: kind.rawValue)
-            if let goal = goals[kind] ?? nil {
+            if let goal = goal(for: kind) {
                 try container.encode(goal, forKey: key)
             } else {
                 try container.encodeNil(forKey: key)  // removes it, as the server reads null

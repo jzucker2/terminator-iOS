@@ -53,12 +53,7 @@ extension FakeTerminatorServer {
             let name = zone.trimmingCharacters(in: .whitespaces)
             state.user.timeZone = name.isEmpty ? nil : name
         }
-        // Merged, as the server's `set_preferences`: null removes a kind's, the others stay.
-        if let goals = prefs["measurement_goals"] as? [String: Any] {
-            for (kind, goal) in goals {
-                state.user.measurementGoals[kind] = goal as? String
-            }
-        }
+        Self.mergeGoals(prefs, into: &state.user)
         return (200, try encoder.encode(state.user))
     }
 
@@ -81,6 +76,14 @@ extension FakeTerminatorServer {
         let name = zone.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !TimeZone.knownTimeZoneIdentifiers.contains(name) else { return nil }
         return "Value error, Unknown time zone: use an IANA name, such as America/New_York"
+    }
+
+    /// Merged, as the server's `set_preferences`: null removes a kind's goal, the others stay.
+    private static func mergeGoals(_ prefs: [String: Any], into user: inout UserDTO) {
+        guard let goals = prefs["measurement_goals"] as? [String: Any] else { return }
+        for (kind, goal) in goals {
+            user.measurementGoals[kind] = goal as? String
+        }
     }
 
     /// The server's 422 detail for a measurement goal it doesn't know, or a kind (as Pydantic

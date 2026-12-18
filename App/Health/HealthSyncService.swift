@@ -11,13 +11,18 @@ import TerminatorKit
 /// - **Daily totals** (steps, distance, ...) for the last week, as Health sums them per day.
 ///   The server replaces a day sent again, so sending a week each time catches late watch syncs.
 ///
+/// Only the groups the user has on (``HealthSyncChoices``) are read, watched and sent; a group
+/// switched off keeps its anchors, so it carries on where it stopped when it's back on.
+///
 /// An actor: queries and uploads run off the main thread. HealthKit's background delivery wakes
-/// the app when new samples arrive (see ``startObserving(onChange:)``).
+/// the app when new samples arrive (see ``startObserving(_:onChange:)``).
 actor HealthSyncService {
     private let store = HKHealthStore()
     private let api: APIClient
     private let defaults = UserDefaults.standard
-    private var observing = false
+    /// The observer queries running, and the types they watch, so they can be stopped.
+    private var observers: [HKObserverQuery] = []
+    private var observedTypes: [HKSampleType] = []
     private var uploading: Task<HealthUploadSummary, any Error>?
 
     private static let connectedKey = "health.connected"
@@ -51,11 +56,19 @@ actor HealthSyncService {
         }
     }
 
-    private static var readTypes: Set<HKObjectType> {
-        var types = Set<HKObjectType>(measurementTypes.map(\.1))
-        types.formUnion(dailyTypes.map(\.1))
-        types.insert(HKObjectType.workoutType())
+    /// What the groups read: only these are asked for, so a group switched off isn't.
+    private static func readTypes(_ groups: [HealthSyncGroup]) -> Set<HKObjectType> {
+        var types = Set<HKObjectType>()
+        for group in groups {
+            types.formUnion(group.healthKitIdentifiers.map(quantityType))
+            if group.readsWorkouts { types.insert(HKObjectType.workoutType()) }
+        }
         return types
+    }
+
+    /// What the groups' observers watch.
+    private static func watchedTypes(_ groups: [HealthSyncGroup]) -> [HKSampleType] {
+        groups.flatMap(\.healthKitIdentifiers).map(quantityType)
     }
 
     /// The HealthKit unit for one of the server's unit names.
@@ -71,8 +84,12 @@ actor HealthSyncService {
 
     // MARK: Permission
 
-    func requestAuthorization() async throws {
-        try await store.requestAuthorization(toShare: [], read: Self.readTypes)
+    /// Asks to read the groups' types. Health asks only about types not asked about before, so
+    /// a group switched on later is asked for then.
+    func requestAuthorization(for groups: [HealthSyncGroup]) async throws {
+        let types = Self.readTypes(groups)
+        guard !types.isEmpty else { return }
+        try await store.requestAuthorization(toShare: [], read: types)
         defaults.set(true, forKey: Self.connectedKey)
     }
 
@@ -90,12 +107,15 @@ actor HealthSyncService {
 
     // MARK: Background delivery
 
-    /// Watches each type for new samples, and asks HealthKit to wake the app for them (at most
-    /// hourly). Call at launch: observer queries don't survive the app being terminated.
-    func startObserving(onChange: @escaping @Sendable () async -> Void) async {
-        guard isConnected, !observing else { return }
-        observing = true
-        let types = Self.measurementTypes.map(\.1) + Self.dailyTypes.map(\.1)
+    /// Watches the groups' types for new samples, and asks HealthKit to wake the app for them (at
+    /// most hourly), in place of what was watched before. Call at launch: observer queries don't
+    /// survive the app being terminated.
+    func startObserving(_ groups: [HealthSyncGroup], onChange: @escaping @Sendable () async -> Void) async {
+        guard isConnected else { return }
+        let types = Self.watchedTypes(groups)
+        guard types != observedTypes else { return }
+        await stopObserving()
+        observedTypes = types
         for type in types {
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
                 guard error == nil else {
@@ -109,27 +129,40 @@ actor HealthSyncService {
                 }
             }
             store.execute(query)
+            observers.append(query)
             try? await store.enableBackgroundDelivery(for: type, frequency: .hourly)
         }
     }
 
+    /// Stops watching, and HealthKit waking the app, for every type watched.
+    func stopObserving() async {
+        observers.forEach(store.stop)
+        for type in observedTypes {
+            try? await store.disableBackgroundDelivery(for: type)
+        }
+        observers = []
+        observedTypes = []
+    }
+
     // MARK: Uploading
 
-    /// Sends what's new. Several callers at once (each observer fires) share one upload.
-    func upload() async throws -> HealthUploadSummary {
+    /// Sends what's new in the groups. Several callers at once (each observer fires) share one
+    /// upload.
+    func upload(_ groups: [HealthSyncGroup]) async throws -> HealthUploadSummary {
         if let uploading {
             return try await uploading.value
         }
-        let task = Task { try await performUpload() }
+        let task = Task { try await performUpload(groups) }
         uploading = task
         defer { uploading = nil }
         return try await task.value
     }
 
-    private func performUpload() async throws -> HealthUploadSummary {
+    private func performUpload(_ groups: [HealthSyncGroup]) async throws -> HealthUploadSummary {
         var upload = HealthUpload()
         var anchors: [String: HKQueryAnchor] = [:]
-        for (kind, type) in Self.measurementTypes {
+        // A group off isn't read: its anchors stay as they were, for when it's back on.
+        for (kind, type) in Self.measurementTypes where groups.contains(.measurements) {
             let descriptor = HKAnchoredObjectQueryDescriptor(
                 predicates: [.quantitySample(type: type)], anchor: loadAnchor(kind.rawValue)
             )
@@ -144,7 +177,9 @@ actor HealthSyncService {
             upload.deleted += result.deletedObjects.map(\.uuid.uuidString)
             anchors[kind.rawValue] = result.newAnchor
         }
-        upload.daily = try await dailyTotals()
+        if groups.contains(.dailyTotals) {
+            upload.daily = try await dailyTotals()
+        }
 
         var summary = HealthUploadSummary()
         for batch in HealthUploadBatcher.batches(upload) {

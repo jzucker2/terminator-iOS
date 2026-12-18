@@ -79,7 +79,7 @@ public extension PreferencesUpdate {
         // A goal a kind, so changing one kind's again replaces only its own.
         if let measurementGoals {
             for kind in measurementGoals.kinds {
-                part { $0.measurementGoals = MeasurementGoalChanges([kind: measurementGoals.goals[kind] ?? nil]) }
+                part { $0.measurementGoals = MeasurementGoalChanges([kind: measurementGoals.goal(for: kind)]) }
             }
         }
         return parts

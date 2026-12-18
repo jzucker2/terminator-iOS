@@ -164,3 +164,40 @@ struct StravaSyncProgressTests {
         #expect(over.allSatisfy { $0.isOver })
     }
 }
+
+@Suite("What Apple Health sends")
+struct HealthSyncChoicesTests {
+    @Test func everythingIsSentUntilSwitchedOff() {
+        let choices = HealthSyncChoices()
+        #expect(choices.sending == [.measurements, .dailyTotals])
+        #expect(choices.sendsAnything)
+    }
+
+    @Test func offAsAWholeNothingIsSentButEachGroupKeepsItsSwitch() {
+        var choices = HealthSyncChoices()
+        choices.set(.dailyTotals, on: false)
+        choices.isOn = false
+        #expect(choices.sending.isEmpty)
+        #expect(!choices.sendsAnything)
+        #expect(choices.isSwitchedOn(.measurements))  // shown as it was, for when it's back on
+        choices.isOn = true
+        #expect(choices.sending == [.measurements])
+    }
+
+    @Test func eachGroupReadsItsOwnTypes() {
+        #expect(HealthSyncGroup.measurements.healthKitIdentifiers.contains("HKQuantityTypeIdentifierBodyMass"))
+        #expect(!HealthSyncGroup.measurements.healthKitIdentifiers.contains("HKQuantityTypeIdentifierStepCount"))
+        #expect(HealthSyncGroup.dailyTotals.healthKitIdentifiers.contains("HKQuantityTypeIdentifierStepCount"))
+        #expect(HealthSyncGroup.dailyTotals.readsWorkouts)  // for running steps
+        #expect(!HealthSyncGroup.measurements.readsWorkouts)
+    }
+
+    @Test func theyreRememberedOnThePhone() throws {
+        let defaults = try #require(UserDefaults(suiteName: "HealthSyncChoicesTests"))
+        defer { defaults.removePersistentDomain(forName: "HealthSyncChoicesTests") }
+        #expect(HealthSyncChoices.saved(in: defaults) == HealthSyncChoices())  // on until changed
+        let choices = HealthSyncChoices(isOn: false, groupsOff: [.measurements])
+        choices.save(in: defaults)
+        #expect(HealthSyncChoices.saved(in: defaults) == choices)
+    }
+}
