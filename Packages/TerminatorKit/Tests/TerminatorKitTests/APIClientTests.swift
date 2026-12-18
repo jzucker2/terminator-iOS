@@ -85,6 +85,31 @@ struct APIClientTests {
         }
     }
 
+    @Test func aFullStravaSyncIsQueuedOnceAndFollowedToTheEnd() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        #expect(API.syncStrava(full: true).query == [URLQueryItem(name: "full", value: "true")])
+        let job = try await api.send(API.syncStrava(full: true))
+        #expect(!job.alreadyQueued)
+        // Sent again while it waits: the same job, as the server's `enqueue_once`.
+        #expect(try await api.send(API.syncStrava(full: true)) == JobAccepted(jobID: job.jobID, status: "queued", alreadyQueued: true))
+        #expect(server.withState { $0.stravaSyncs } == [FakeStravaSync(jobID: job.jobID, full: true)])
+
+        var seen: [StravaSyncProgress] = []
+        repeat {
+            seen.append(StravaSyncProgress(status: try await api.send(API.job(job.jobID)).status))
+        } while !(seen.last?.isOver ?? true)
+        #expect(seen == [.waiting, .running, .finished])
+        await #expect(throws: APIError.http(status: 404, detail: "Job not found")) {
+            try await api.send(API.job("gone"))
+        }
+
+        server.withState { $0.stravaLinked = false }
+        await #expect(throws: APIError.http(status: 404, detail: "No Strava account linked")) {
+            try await api.send(API.syncStrava(full: true))
+        }
+    }
+
     @Test func anActivitysNotificationsAreSentAgainOrRefusedInTheServersWords() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)

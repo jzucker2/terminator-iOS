@@ -29,6 +29,12 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var stravaRateLimited = false
         public var detailsBooked = false
         public var detailsJobs: [UUID] = []
+        /// Strava: linked (else `POST /strava/sync` answers 404), the syncs asked for, whether a
+        /// sync job fails, and every job's state by its id (`GET /jobs/{id}`).
+        public var stravaLinked = true
+        public var stravaSyncs: [FakeStravaSync] = []
+        public var stravaSyncFails = false
+        public var jobs: [String: String] = [:]
         public var sendsNotifications = true
         /// Requests sent with `?dry_run=true`, answered as the real ones but changing nothing.
         public var dryRuns = 0
@@ -341,6 +347,10 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeDetails(parts[1], queued: last == "details-job", state: &state)
         case ("GET", _) where parts.count == 3 && parts[0] == "injuries" && last == "course":
             return try routeInjuryCourse(parts[1], url: url, state: &state)
+        case ("POST", "strava/sync"):
+            return try routeStravaSync(url: url, state: &state)
+        case ("GET", _) where parts.count == 2 && parts[0] == "jobs":
+            return try routeJob(parts[1], state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):

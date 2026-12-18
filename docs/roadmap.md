@@ -21,12 +21,11 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
-- [ ] **Show the change on measurements**: beside each value, its
-  change since the one before (or a week or month ago), as a direction and a percentage, coloured
-  by whether it's good for that kind (weight down is green when losing, steps up is green), never
-  by colour alone (an arrow and the number too, for colour blindness and VoiceOver). To decide:
-  what "good" means for each kind, and whether the user sets their goal (losing, gaining,
-  keeping) or the server knows it.
+- [ ] **Colour the change on measurements** by whether it's good for the user: green when it
+  goes the way they want, never by colour alone. 0.26.0 shows the change, in a neutral colour;
+  colouring waits for the server to keep a goal per kind (lose, gain, keep):
+  [terminator#95](https://github.com/jzucker2/terminator/issues/95). Also open: a change against
+  a week or a month ago, for daily weigh-ins.
 
 ### Notifications
 
@@ -38,25 +37,18 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
-- [ ] **Start a full Strava sync from the app**: the server re-pulls every activity from Strava,
-  as linking Strava does, for when its copy has fallen behind or been changed on Strava's site.
-  The server already has it: `POST /strava/sync?full=true` (`full=false`, the default, pulls only
-  what's new). It queues a job and answers 202 at once, with `already_queued: true` and no second
-  job while one is queued or running. It's rate-limited, and a full sync resumes from where it
-  stopped. The server's 0.68.0 ([terminator#90](https://github.com/jzucker2/terminator/pull/90))
-  notifies when a sync the user started finishes, which the app handles since 0.23.0 (a tap
-  opens Activities). The app doesn't call `/strava/*` at all yet. To
-  decide:
-  - Who may start one. On the server any signed-in user can, for their own account. Keeping it
-    to superusers in the app (`is_superuser` is in `GET /users/me`; the app doesn't decode it
-    yet) or behind a feature switch (a new `FeatureFlag`, which needs the server's
-    `ClientFeatures`) would also stop a casual tap from starting hours of Strava requests. If it
-    should be admin-only for everyone, the server's route changes, not just the app.
-  - Where it goes: Settings, or a Developer or admin section; with a confirmation saying what it
-    does and how long it can take.
-  - What it shows while it runs: the job's state (`GET /jobs/{id}`, if the app should poll),
-    or only "Started" and the notification when it's done. Online only: it's an action, not a
-    change to cache, so it doesn't go through the outbox.
+- [ ] **Get everything from Strava again, for admins**: built in 0.26.0 and shown to nobody
+  (`AppModel.mayStartFullStravaSync` is false). Settings › Sync's button has the server pull every
+  activity from Strava again (`POST /strava/sync?full=true`), after a confirmation, and follows its
+  job (`GET /jobs/{id}`, every 5 seconds while the app is open, whatever screen is), then pulls
+  what changed. One already queued or running is followed, not queued again, and isn't said to be
+  getting everything: the server answers with it even when it isn't full, and its job doesn't say
+  which (the server could say, in `JobAccepted` or the job's status). The user decided it's for the server's
+  admins only, but `GET /users/me` doesn't say who's an admin (`UserPublic` has no
+  `is_superuser`), and the server lets any user start one. Waiting on
+  [terminator#96](https://github.com/jzucker2/terminator/issues/96): `is_superuser` in
+  `GET /users/me`, and a 403 for anyone else. Then: decode it, show the button to admins only, and
+  read a 403 as "only the server's admins can".
 
 ### Apple Health
 
@@ -287,6 +279,16 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A tapped "sync finished" pulls** (0.26.0): tapped while the app is open, it opens
+  Activities and pulls what the sync brought; before, the new activities waited for the next pull.
+- [x] **Settings › Sync's Status row without the gap under it** (0.26.0): its icon and "Online"
+  are one line of text now; a `Label` as a row's value left a tall blank space on iOS 27.
+- [x] **The change on measurements** (0.26.0): beside each value on the Health tab, its change
+  since the one before of the same kind, as an arrow, the amount in the user's units and a
+  percentage (none for body fat, already one), and read out for VoiceOver; "No change" when it
+  rounds to nothing. Worked out from the values as shown (one decimal), so it agrees with the rows,
+  and against the latest strictly earlier one, so two taken at the same moment aren't compared
+  with each other. Neutral, until the server keeps goals (above).
 - [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
   reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
   from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,

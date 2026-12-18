@@ -136,12 +136,16 @@ extension AppModelTests {
 
     @Test func aTappedSyncFinishingOpensActivities() async throws {
         await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         model.selectedActivityID = UUID()
+        let before = server.requests.count
         let payload = try #require(PushPayload.from(userInfo: ["terminator": [
             "v": 2, "event": "sync.done", "full": true, "new_activities": 12
         ]]))
         await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
         #expect(model.selectedTab == .activities)
         #expect(model.selectedActivityID == nil)  // the list, where the new ones are
+        // And pulls what the sync brought: tapped while the app was open, nothing else would.
+        #expect(server.requests.dropFirst(before).contains { $0.hasPrefix("GET changes") })
     }
 }

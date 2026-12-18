@@ -15,6 +15,13 @@ struct HealthView: View {
     private var profile: CachedProfile? { profiles.first }
     private var units: UnitSystem { profile?.unitSystem ?? .metric }
 
+    /// The measurement before `measurement` among `rows` (one kind's, newest first).
+    private func previous(of measurement: CachedMeasurement, in rows: [CachedMeasurement]) -> CachedMeasurement? {
+        guard let index = rows.firstIndex(where: { $0.localID == measurement.localID }),
+              let before = MeasurementChange.previousIndex(of: index, in: rows.map(\.measuredAt)) else { return nil }
+        return rows[before]
+    }
+
     private var kindsWithData: [HealthMeasurementKind] {
         HealthMeasurementKind.allCases.filter { kind in measurements.contains { $0.kind == kind.rawValue } }
     }
@@ -58,7 +65,9 @@ struct HealthView: View {
                     Section {
                         let rows = measurements.filter { $0.kind == kind.rawValue }
                         ForEach(rows.prefix(10)) { measurement in
-                            MeasurementRow(measurement: measurement, kind: kind, units: units)
+                            MeasurementRow(
+                                measurement: measurement, previous: previous(of: measurement, in: rows), kind: kind, units: units
+                            )
                                 .todayHighlight(measurement.measuredAt)
                         }
                         .onDelete { offsets in
@@ -140,14 +149,31 @@ struct DayRow: View {
 
 struct MeasurementRow: View {
     let measurement: CachedMeasurement
+    /// The one before it of the same kind, for its change; nil for the first.
+    let previous: CachedMeasurement?
     let kind: HealthMeasurementKind
     let units: UnitSystem
+
+    private var change: MeasurementChange? {
+        previous.map { MeasurementChange(from: $0.value, to: measurement.value, kind: kind, system: units) }
+    }
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(kind.formatted(storedValue: measurement.value, system: units))
-                    .font(.body.monospacedDigit())
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(kind.formatted(storedValue: measurement.value, system: units))
+                        .font(.body.monospacedDigit())
+                    // Neutral: whether up is good depends on the user's goal, which the server
+                    // doesn't keep yet. An arrow and the numbers, never colour alone.
+                    if let change {
+                        Text(change.text(kind: kind, system: units))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(change.spoken(kind: kind, system: units))
+                            .accessibilityIdentifier("health.measurement.change")
+                    }
+                }
                 Text(source)
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -93,11 +93,10 @@ struct SettingsView: View {
 
     private var syncSection: some View {
         Section {
+            // One Text, icon inline: a Label as a LabeledContent's value is laid out as a row of
+            // its own on iOS 27, leaving a tall blank gap under Status.
             LabeledContent("Status") {
-                Label(
-                    model.isOffline ? "Offline" : "Online",
-                    systemImage: model.isOffline ? "wifi.slash" : "checkmark.circle"
-                )
+                Text("\(Image(systemName: model.isOffline ? "wifi.slash" : "checkmark.circle")) \(model.isOffline ? "Offline" : "Online")")
             }
             if let synced = profile?.lastSyncedAt {
                 LabeledContent("Last synced") {
@@ -117,6 +116,9 @@ struct SettingsView: View {
                 }
             }
             .disabled(model.isSyncing)
+            if model.mayStartFullStravaSync {
+                StravaFullSyncRows()
+            }
             ForEach(issues) { issue in
                 Label(issue.message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
@@ -127,7 +129,10 @@ struct SettingsView: View {
         } header: {
             Text("Sync")
         } footer: {
-            Text("Changes you make offline are kept on this phone and sent in order when the server can be reached.")
+            Text("Changes you make offline are kept on this phone and sent in order when the server can be reached."
+                + (model.mayStartFullStravaSync
+                    ? " Getting everything from Strava again is for when the server's copy is behind, or was changed on Strava's site."
+                    : ""))
         }
     }
 
