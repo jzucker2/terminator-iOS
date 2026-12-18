@@ -11,10 +11,11 @@ final class ActivityUITests: UITestCase {
         // Shoes from the list's menu, without opening it.
         run.press(forDuration: 1.2)
         let shoes = app.buttons["Shoes"]
-        XCTAssertTrue(shoes.waitForExistence(timeout: 5), "the context menu didn't open")
+        // Long waits: on a slow CI runner each check took about 4 seconds, so 5 allowed only one.
+        XCTAssertTrue(shoes.waitForExistence(timeout: 15), "the context menu didn't open")
         shoes.tap()
         let flats = app.buttons["Race flats"]
-        XCTAssertTrue(flats.waitForExistence(timeout: 5))
+        XCTAssertTrue(flats.waitForExistence(timeout: 15))
         flats.tap()
         run.tap()
         let gear = app.descendants(matching: .any)["activity.gear"]

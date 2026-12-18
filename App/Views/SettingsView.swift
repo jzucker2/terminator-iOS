@@ -24,7 +24,8 @@ struct SettingsView: View {
             syncSection
             NotificationSettingsSection(message: $message)
             StretchSettingsSection(message: $message)
-            healthSection
+            HealthSettingsSection(message: $message)
+            MeasurementGoalsSection(message: $message)
             Section {
                 NavigationLink("Devices") { DevicesView() }
                 NavigationLink("About") { AboutView() }
@@ -116,7 +117,7 @@ struct SettingsView: View {
                 }
             }
             .disabled(model.isSyncing)
-            if model.mayStartFullStravaSync {
+            if AppModel.mayStartFullStravaSync(profile) {
                 StravaFullSyncRows()
             }
             ForEach(issues) { issue in
@@ -130,49 +131,9 @@ struct SettingsView: View {
             Text("Sync")
         } footer: {
             Text("Changes you make offline are kept on this phone and sent in order when the server can be reached."
-                + (model.mayStartFullStravaSync
+                + (AppModel.mayStartFullStravaSync(profile)
                     ? " Getting everything from Strava again is for when the server's copy is behind, or was changed on Strava's site."
                     : ""))
-        }
-    }
-
-    @ViewBuilder private var healthSection: some View {
-        if let health = model.health {
-            Section {
-                if health.isConnected {
-                    Button {
-                        Task { await model.uploadHealth() }
-                    } label: {
-                        HStack {
-                            Text("Send Apple Health data now")
-                            if model.isUploadingHealth {
-                                Spacer()
-                                ProgressView()
-                            }
-                        }
-                    }
-                    if let upload = model.lastHealthUpload {
-                        if let error = upload.error {
-                            Text(error).foregroundStyle(.red)
-                        } else {
-                            Text("Sent \(upload.samples) samples, \(upload.days) daily totals and "
-                                + "\(upload.deleted) deletions \(upload.finishedAt.formatted(.relative(presentation: .named))).")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                } else {
-                    Button("Connect Apple Health") {
-                        Task {
-                            do { try await model.connectHealth() } catch { message = error.localizedDescription }
-                        }
-                    }
-                }
-            } header: {
-                Text("Apple Health")
-            } footer: {
-                Text("Weight, body measurements and daily totals go to your server only. "
-                    + "Allow or stop reading each kind in the Health app's Sharing settings.")
-            }
         }
     }
 }

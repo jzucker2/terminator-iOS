@@ -41,6 +41,11 @@ public struct UserDTO: Codable, Sendable, Equatable {
     /// `America/New_York`; nil while it uses the server's. Totals' periods, injuries' dates and the
     /// check-in reminder's hour follow it; Home and the rotation follow the phone's `tz`.
     public var timeZone: String?
+    /// One of the server's admins (the server's 0.71.0): only they may ask for a full Strava sync.
+    public var isSuperuser: Bool = false
+    /// The user's goal for each kind of measurement (the server's 0.71.0), by the server's names:
+    /// `{"weight": "lose"}`. A kind left out has none. See ``MeasurementGoal/byKind(_:)``.
+    public var measurementGoals: [String: String] = [:]
 
     public static let stretchWindowRange = 1...12
     /// The hours a check-in reminder can go at (the server's 0 to 23).
@@ -74,6 +79,8 @@ public struct UserDTO: Codable, Sendable, Equatable {
         case checkInReminderHour = "check_in_reminder_hour"
         case checkInNotifiedAt = "check_in_notified_at"
         case timeZone = "time_zone"
+        case isSuperuser = "is_superuser"
+        case measurementGoals = "measurement_goals"
     }
 }
 
@@ -102,6 +109,8 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
     /// An IANA name, or `""` to go back to the server's (the server's 0.69.0); an unknown name is
     /// a `422`.
     public var timeZone: String?
+    /// Goals to set or remove, by kind (the server's 0.71.0), merged into the user's.
+    public var measurementGoals: MeasurementGoalChanges?
 
     public init(
         units: String? = nil, weekStart: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
@@ -175,6 +184,13 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         return update
     }
 
+    /// One kind's measurement goal; nil removes it. The others stay as they are.
+    public static func measurementGoal(_ goal: MeasurementGoal?, for kind: HealthMeasurementKind) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.measurementGoals = MeasurementGoalChanges([kind: goal])
+        return update
+    }
+
     private enum CodingKeys: String, CodingKey {
         case units
         case weekStart = "week_start"
@@ -192,5 +208,57 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         case checkInReminders = "check_in_reminders"
         case checkInReminderHour = "check_in_reminder_hour"
         case timeZone = "time_zone"
+        case measurementGoals = "measurement_goals"
+    }
+}
+
+/// `measurement_goals` in `PATCH /users/me/preferences`: each kind's new goal, or `null` to
+/// remove it, as `{"weight": "lose", "waist": null}`. The server merges it into the user's.
+public struct MeasurementGoalChanges: Codable, Sendable, Equatable {
+    /// A kind's new goal; nil removes it.
+    public var goals: [HealthMeasurementKind: MeasurementGoal?]
+
+    public init(_ goals: [HealthMeasurementKind: MeasurementGoal?]) {
+        self.goals = goals
+    }
+
+    /// The kind's new goal; nil when it's removed, or not in the change.
+    public func goal(for kind: HealthMeasurementKind) -> MeasurementGoal? {
+        goals[kind].flatMap { $0 }
+    }
+
+    /// Its kinds in a fixed order (the kinds' own), for a body and an outbox key that don't vary.
+    public var kinds: [HealthMeasurementKind] {
+        HealthMeasurementKind.allCases.filter { goals.keys.contains($0) }
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: Key.self)
+        var goals: [HealthMeasurementKind: MeasurementGoal?] = [:]
+        for key in container.allKeys {
+            guard let kind = HealthMeasurementKind(rawValue: key.stringValue) else { continue }
+            // updateValue, not a subscript: setting nil through one would drop the removal.
+            goals.updateValue(try container.decodeIfPresent(MeasurementGoal.self, forKey: key), forKey: kind)
+        }
+        self.goals = goals
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: Key.self)
+        for kind in kinds {
+            let key = Key(stringValue: kind.rawValue)
+            if let goal = goal(for: kind) {
+                try container.encode(goal, forKey: key)
+            } else {
+                try container.encodeNil(forKey: key)  // removes it, as the server reads null
+            }
+        }
     }
 }

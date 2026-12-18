@@ -15,11 +15,10 @@ struct HealthView: View {
     private var profile: CachedProfile? { profiles.first }
     private var units: UnitSystem { profile?.unitSystem ?? .metric }
 
-    /// The measurement before `measurement` among `rows` (one kind's, newest first).
-    private func previous(of measurement: CachedMeasurement, in rows: [CachedMeasurement]) -> CachedMeasurement? {
-        guard let index = rows.firstIndex(where: { $0.localID == measurement.localID }),
-              let before = MeasurementChange.previousIndex(of: index, in: rows.map(\.measuredAt)) else { return nil }
-        return rows[before]
+    /// One kind's measurements in the server's order (``MeasurementChange/listOrder(_:_:)``):
+    /// each one's change is against the next.
+    private func rows(of kind: HealthMeasurementKind) -> [CachedMeasurement] {
+        measurements.filter { $0.kind == kind.rawValue }.sorted { MeasurementChange.listOrder($0.place, $1.place) }
     }
 
     private var kindsWithData: [HealthMeasurementKind] {
@@ -63,10 +62,11 @@ struct HealthView: View {
 
                 ForEach(kindsWithData) { kind in
                     Section {
-                        let rows = measurements.filter { $0.kind == kind.rawValue }
-                        ForEach(rows.prefix(10)) { measurement in
+                        let rows = rows(of: kind)
+                        ForEach(Array(rows.prefix(10).enumerated()), id: \.element.localID) { index, measurement in
                             MeasurementRow(
-                                measurement: measurement, previous: previous(of: measurement, in: rows), kind: kind, units: units
+                                measurement: measurement, previous: rows.indices.contains(index + 1) ? rows[index + 1] : nil,
+                                kind: kind, units: units, goal: profile?.measurementGoals[kind], keepWithin: model.keepLimits[kind]
                             )
                                 .todayHighlight(measurement.measuredAt)
                         }
@@ -89,8 +89,8 @@ struct HealthView: View {
                 }
             }
             .refreshable {
-                // Sends what's new in Health first, then pulls everything, as pull to refresh
-                // does on every tab.
+                // Sends what's new in Health first (if it's on), then pulls everything, as pull
+                // to refresh does on every tab.
                 if model.health?.isConnected == true {
                     await model.uploadHealth()
                 }
@@ -153,9 +153,25 @@ struct MeasurementRow: View {
     let previous: CachedMeasurement?
     let kind: HealthMeasurementKind
     let units: UnitSystem
+    /// The user's goal for the kind, which colours the change; nil: none.
+    let goal: MeasurementGoal?
+    /// How much counts as kept, for a `keep` goal; nil until the server has said.
+    let keepWithin: Double?
 
     private var change: MeasurementChange? {
-        previous.map { MeasurementChange(from: $0.value, to: measurement.value, kind: kind, system: units) }
+        previous.map {
+            MeasurementChange(from: $0.value, to: measurement.value, kind: kind, system: units, goal: goal, keepWithin: keepWithin)
+        }
+    }
+
+    /// Green toward the goal, red away from it, as the server's web app; grey without one. Never
+    /// by colour alone: the arrow and numbers say how it moved, VoiceOver which way that is.
+    private func colour(_ verdict: MeasurementChange.Verdict?) -> Color {
+        switch verdict {
+        case .toward: .green
+        case .away: .red
+        case nil: .secondary
+        }
     }
 
     var body: some View {
@@ -164,12 +180,11 @@ struct MeasurementRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(kind.formatted(storedValue: measurement.value, system: units))
                         .font(.body.monospacedDigit())
-                    // Neutral: whether up is good depends on the user's goal, which the server
-                    // doesn't keep yet. An arrow and the numbers, never colour alone.
                     if let change {
-                        Text(change.text(kind: kind, system: units))
+                        // Which way that is, in words too, as the server's web app says it.
+                        Text(change.text(kind: kind, system: units) + (change.verdict.map { " · \($0.words)" } ?? ""))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(colour(change.verdict))
                             .accessibilityLabel(change.spoken(kind: kind, system: units))
                             .accessibilityIdentifier("health.measurement.change")
                     }

@@ -43,8 +43,9 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.69.0**
-(the account's own time zone: `time_zone` in `GET /users/me` and its preferences). The README's
+The app supports the server's current version only; the oldest it supports is **0.71.0**
+(measurement goals and `is_superuser` in `GET /users/me`, and `keep_within` in
+`GET /apple-health/kinds`). The README's
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 
@@ -145,13 +146,15 @@ team, tell the user to set it there.
 
 - `App/`: the app target. `AppModel` (`@MainActor @Observable`) is the state and the actions
   views call; `AppDelegate` owns it from launch. `Views/` are SwiftUI; `Health/` is
-  `HealthSyncService`; `Push/` is permission, categories and the APNs token; `Diagnostics/` is
-  About's facts (`AppInfo`), bug reports and `LogArchive`.
+  `HealthKitSource` (HealthKit's calls, behind the package's `HealthSource`); `Push/` is
+  permission, categories and the APNs token; `Diagnostics/` is About's facts (`AppInfo`), bug
+  reports and `LogArchive`.
 - `Packages/TerminatorKit/`: everything that doesn't need UIKit or HealthKit, so its tests run
   on the Mac. `API/` (client, endpoints, DTOs), `Auth/` (keychain), `Persistence/` (SwiftData
   models, schema, `SyncStore`), `Sync/` (`SyncEngine`, outbox operations, network monitor),
-  `Health/` (kinds and units, upload batching), `Support/` (formatting, push payloads,
-  server presets, feature switches), `Testing/` (`FakeTerminatorServer`).
+  `Health/` (kinds and units, upload batching, and `HealthSync`, which decides what's read,
+  watched and sent), `Support/` (formatting, push payloads, server presets, feature switches),
+  `Testing/` (`FakeTerminatorServer`, `FakeHealthSource`).
 - `NotificationContent/`: the Notification Content Extension. It builds a notification's
   buttons from its payload (`PushPayload.choices`); the app handles the taps.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).

@@ -421,26 +421,10 @@ public enum SchemaV10: VersionedSchema {
     }
 }
 
-/// 0.24.0: the server's 0.69.0. The profile keeps the account's time zone
-/// (``CachedProfile/timeZone``); an activity keeps what its full details add: calories,
-/// temperature and perceived exertion, and its laps, splits and best efforts
-/// (``CachedActivity/details``). Only those two changed: the other models are SchemaV10's.
-public enum SchemaV11: VersionedSchema {
-    public static let versionIdentifier = Schema.Version(11, 0, 0)
-
-    public static var models: [any PersistentModel.Type] {
-        [
-            CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
-            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
-            CachedHome.self, CachedRotation.self
-        ]
-    }
-}
-
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self]
+         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -449,7 +433,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails. SchemaV9's
         // and SchemaV10's profile fields stay nil until the next pull: Settings shows the switches
         // once it has. SchemaV10's `detailsFetchedAt` too: no activity offers the button until then.
-        // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.)
+        // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.
+        // SchemaV12's goals and admin flag too: no change is coloured, nor full sync offered, till then.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -460,7 +445,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
             .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
             .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self),
-            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self)
+            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self),
+            .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self)
         ]
     }
 }

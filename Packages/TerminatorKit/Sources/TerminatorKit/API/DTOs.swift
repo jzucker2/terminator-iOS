@@ -310,6 +310,24 @@ public struct MeasurementDTO: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// One kind from `GET /apple-health/kinds`.
+public struct MeasurementKindDTO: Codable, Sendable, Equatable {
+    /// The server's kind: `weight`, `waist`, ... (see ``HealthMeasurementKind``).
+    public var kind: String
+    /// For a `keep` goal: a change no bigger than this, in the kind's stored unit, counts as kept.
+    public var keepWithin: Double
+
+    public init(kind: String, keepWithin: Double) {
+        self.kind = kind
+        self.keepWithin = keepWithin
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case keepWithin = "keep_within"
+    }
+}
+
 /// One day's totals from `GET /apple-health/daily`; `nil` for what wasn't sent.
 public struct DayDTO: Codable, Sendable, Equatable {
     public var day: DayKey

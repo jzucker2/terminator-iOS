@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import TerminatorKit
 import Testing
 @testable import Terminator
@@ -7,6 +8,7 @@ import Testing
 /// the server says who they are): the server's full sync, followed to its end while the app is open.
 extension AppModelTests {
     private func loggedIn() async throws {
+        server.withState { $0.user.isSuperuser = true }
         model.stravaSyncPollInterval = .milliseconds(1)
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
@@ -51,6 +53,24 @@ extension AppModelTests {
         #expect(model.stravaSync?.joined == true)
         #expect(model.stravaSync?.text?.hasPrefix("A sync was already under way on the server") == true)
         model.stravaSyncFollower?.cancel()
+    }
+
+    /// Shown to the server's admins only, as it says in `GET /users/me`; anyone else asking
+    /// anyway is told it's theirs.
+    @Test func itsForTheServersAdminsOnly() async throws {
+        server.withState { $0.user.isSuperuser = false }
+        model.stravaSyncPollInterval = .milliseconds(1)
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        let profile = try ModelContext(model.container).fetch(FetchDescriptor<CachedProfile>()).first
+        #expect(!AppModel.mayStartFullStravaSync(profile))
+        await model.startFullStravaSync()
+        #expect(model.stravaSync?.text == "Only the server's admins can get everything from Strava again.")
+        #expect(server.withState { $0.stravaSyncs }.isEmpty)
+        server.withState { $0.user.isSuperuser = true }
+        await model.refresh(everything: true)
+        let pulled = try ModelContext(model.container).fetch(FetchDescriptor<CachedProfile>()).first
+        #expect(AppModel.mayStartFullStravaSync(pulled))
     }
 
     @Test func aFailedSyncOrNoStravaSaysSo() async throws {

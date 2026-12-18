@@ -6,6 +6,13 @@ extension FakeTerminatorServer.State {
     /// The fake's defaults (not the server's names, which `ServerIcon` has).
     public static let defaultNamePresets: [String: [String]] = ["Workout": ["Leg day", "Upper body", "Full body"]]
 
+    /// `GET /apple-health/kinds`' `keep_within`s, as the server's 0.71.0 has them (its `KINDS`).
+    public static let measurementKinds = [
+        MeasurementKindDTO(kind: "weight", keepWithin: 0.5), MeasurementKindDTO(kind: "waist", keepWithin: 0.01),
+        MeasurementKindDTO(kind: "body_fat", keepWithin: 0.005), MeasurementKindDTO(kind: "lean_body_mass", keepWithin: 0.5),
+        MeasurementKindDTO(kind: "bmi", keepWithin: 0.2), MeasurementKindDTO(kind: "height", keepWithin: 0.01)
+    ]
+
     /// The user's name presets by sport type, the defaults until changed.
     public var namePresetsNow: [String: [String]] { namePresets ?? Self.defaultNamePresets }
 
@@ -20,7 +27,9 @@ extension FakeTerminatorServer {
         let prefs = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
         func refuse(_ detail: String) throws -> (Int, Data?) { (422, try encoder.encode(["detail": detail])) }
         // Checked before anything changes, as the server validates the whole body first.
-        if let refused = Self.refusedHours(prefs) ?? Self.refusedTimeZone(prefs) { return try refuse(refused) }
+        if let refused = Self.refusedHours(prefs) ?? Self.refusedTimeZone(prefs) ?? Self.refusedGoals(prefs) {
+            return try refuse(refused)
+        }
         if let units = prefs["units"] as? String {
             guard ["metric", "imperial"].contains(units) else { return try refuse("Input should be 'metric' or 'imperial'") }
             state.user.units = units
@@ -44,6 +53,7 @@ extension FakeTerminatorServer {
             let name = zone.trimmingCharacters(in: .whitespaces)
             state.user.timeZone = name.isEmpty ? nil : name
         }
+        Self.mergeGoals(prefs, into: &state.user)
         return (200, try encoder.encode(state.user))
     }
 
@@ -66,6 +76,29 @@ extension FakeTerminatorServer {
         let name = zone.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !TimeZone.knownTimeZoneIdentifiers.contains(name) else { return nil }
         return "Value error, Unknown time zone: use an IANA name, such as America/New_York"
+    }
+
+    /// Merged, as the server's `set_preferences`: null removes a kind's goal, the others stay.
+    private static func mergeGoals(_ prefs: [String: Any], into user: inout UserDTO) {
+        guard let goals = prefs["measurement_goals"] as? [String: Any] else { return }
+        for (kind, goal) in goals {
+            user.measurementGoals[kind] = goal as? String
+        }
+    }
+
+    /// The server's 422 detail for a measurement goal it doesn't know, or a kind (as Pydantic
+    /// words an enum's).
+    private static func refusedGoals(_ prefs: [String: Any]) -> String? {
+        guard let goals = prefs["measurement_goals"] as? [String: Any] else { return nil }
+        for (kind, goal) in goals {
+            if HealthMeasurementKind(rawValue: kind) == nil {
+                return "Input should be 'weight', 'waist', 'body_fat', 'lean_body_mass', 'bmi' or 'height'"
+            }
+            if let goal = goal as? String, MeasurementGoal(rawValue: goal) == nil {
+                return "Input should be 'lose', 'gain' or 'keep'"
+            }
+        }
+        return nil
     }
 
     /// The preferences' on-off switches: each sent one is set.

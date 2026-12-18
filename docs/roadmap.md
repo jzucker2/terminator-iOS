@@ -18,15 +18,11 @@ where it fails, how, since when, and what it covered. None at the moment.
   now looks right on an iPhone 18 Pro.)
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
+- [ ] **A measurement's change against a week or a month ago**, beside the one since the one
+  before, for daily weigh-ins. To decide with the server, so the web app shows the same.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
-- [ ] **Colour the change on measurements** by whether it's good for the user: green when it
-  goes the way they want, never by colour alone. 0.26.0 shows the change, in a neutral colour;
-  colouring waits for the server to keep a goal per kind (lose, gain, keep):
-  [terminator#95](https://github.com/jzucker2/terminator/issues/95). Also open: a change against
-  a week or a month ago, for daily weigh-ins.
-
 ### Notifications
 
 - [ ] **Show refused notification actions** on the next launch more prominently than
@@ -37,19 +33,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
-- [ ] **Get everything from Strava again, for admins**: built in 0.26.0 and shown to nobody
-  (`AppModel.mayStartFullStravaSync` is false). Settings › Sync's button has the server pull every
-  activity from Strava again (`POST /strava/sync?full=true`), after a confirmation, and follows its
-  job (`GET /jobs/{id}`, every 5 seconds while the app is open, whatever screen is), then pulls
-  what changed. One already queued or running is followed, not queued again, and isn't said to be
-  getting everything: the server answers with it even when it isn't full, and its job doesn't say
-  which (the server could say, in `JobAccepted` or the job's status). The user decided it's for the server's
-  admins only, but `GET /users/me` doesn't say who's an admin (`UserPublic` has no
-  `is_superuser`), and the server lets any user start one. Waiting on
-  [terminator#96](https://github.com/jzucker2/terminator/issues/96): `is_superuser` in
-  `GET /users/me`, and a 403 for anyone else. Then: decode it, show the button to admins only, and
-  read a 403 as "only the server's admins can".
-
 ### Apple Health
 
 - [ ] **More extensive Apple Health support**: send more of what Health keeps, as the server
@@ -57,31 +40,20 @@ where it fails, how, since when, and what it covered. None at the moment.
   their routes, nutrition, mindful minutes), and read back what's useful in the app. To decide
   with the server: which kinds it accepts (its `apple-health.md`), and each kind's permission,
   background delivery and batching here. The items below are parts of it.
-- [ ] **Switches for Apple Health sync**, in Settings › Health, gated on Health's permission like
-  Notifications is on iOS's: "Connect Apple Health" until asked, a way to Health's settings once
-  refused, the switches only once allowed. Health doesn't say whether reading was refused (only
-  writing), so "refused" may have to mean "asked, and nothing comes back".
-  - **First, an overall switch**: "Sync with Apple Health", on or off. Off, nothing is read or
-    sent: the observer queries and their background delivery stop (`disableBackgroundDelivery`)
-    and "Send now" is hidden. Turning it back on picks up from the saved anchors, so nothing
-    is sent twice or missed. Under it, the upload switches below.
-  - **Then, separate switches for background and automatic uploads**, when they're built:
+- [ ] **More switches for Apple Health sync**, after 0.27.0's ("Sync with Apple Health" and a
+  switch each for body measurements and daily totals, in Settings › Apple Health):
+  - **Separate switches for background and automatic uploads**, when they're built:
     "Upload automatically" (sends new Health data on its own, whenever the app runs: on opening,
     after a sync, from Health's observers while it's open) and "Upload in the background"
     (lets iOS wake the app to send: Health's background delivery, and any `BGProcessingTask`
     from "Investigate background uploads"). They overlap (background uploads are automatic
     ones too), so to define then: whether background is a choice under automatic, what each
     turns on and off exactly, and what "Send now" does with both off.
-  - **Later, a switch per group**: body measurements (weight, waist, body fat, ...), daily
-    totals (steps, distance, flights, energy), and activities (workouts) once the app sends
-    them, then per kind within each (weight but not body fat). A kind switched off isn't
-    read, and isn't asked permission for when Health is connected.
-  - Separate from the `healthSync` feature switch (Settings › Developer, set by the server),
-    which says whether the feature is there at all; these are the user's choices. Remembered
-    on the phone; maybe on the server too, if they should apply to every phone (it would need
-    a preference for them). Tested: the switches starting and stopping observers (behind the
-    protocol in "Test `HealthSyncService`"), only switched-on kinds read and sent, and the
-    section's three states.
+  - **A switch per kind** within each group (weight but not body fat), and activities
+    (workouts) once the app sends them. A kind switched off isn't read, and isn't asked
+    permission for.
+  - Maybe remembered on the server too, if they should apply to every phone (it would need a
+    preference for them); 0.27.0's are this phone's.
 - [ ] **Backfill Health history**: send older data on request, in steps of 6 months, 1 year,
   2 years or everything, from Settings › Health. Measurements already go back to the start
   (their first anchored query has no anchor); daily totals go back only seven days, so a
@@ -261,9 +233,13 @@ logs directly from the Collector.
   in its 0.61.0), and `ServerWordingTests` checks them against its "Wording" table.
   Measurement and daily total labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`,
   which agree with the app's today.
-- [ ] **Test `HealthSyncService`** behind a small protocol over `HKHealthStore`, so the
-  simulator can run it without Health permission: the upload stopped by a log out, running
-  steps from workouts, and an upload that fails halfway keeping its anchors.
+- [ ] **Test running steps from workouts**: `HealthKitSource.dailyTotals` (the steps inside
+  each running workout, 0 on days without a run) is HealthKit's side, so it isn't covered by
+  `HealthSyncTests`; it would need HealthKit's own data, on a simulator with Health permission.
+- [ ] **Say whether a Strava sync is a full one** (0.26.0): the server answers a full sync's
+  request with one already queued or running even when it isn't full, and its job doesn't say
+  which, so the app says only that it followed one already under way. The server could say, in
+  `JobAccepted` or the job's status; then the app could say whether it's getting everything.
 - [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
   its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
   catching the exact moment needs a hook in `SyncEngine`.
@@ -279,6 +255,38 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Health's sync tested on the Mac** (0.27.0): `HealthSync` moved into the package behind
+  `HealthSource` (HealthKit's calls only, `HealthKitSource` in the app), with tests against
+  `FakeHealthSource` for what's read, watched and sent, an upload that fails keeping its
+  anchors, a log out stopping the upload under way and one waiting, overlapping switches, and
+  a late permission answer. Background delivery now follows what's watched a type at a time,
+  and a type HealthKit refuses is asked again.
+- [x] **Caught up with the server's 0.71.0** (0.27.0): the oldest supported server is now 0.71.0.
+- [x] **The change on measurements coloured by goal** (0.27.0; the server's 0.71.0,
+  [terminator#95](https://github.com/jzucker2/terminator/issues/95)): green toward the user's goal
+  for the kind and red away from it, said in words too ("toward your goal"), by the server's rule:
+  `lose` and `gain` by the way it moved (no change shown is neither), `keep` within the kind's
+  `keep_within` (`GET /apple-health/kinds`, remembered on the phone; uncoloured until it's read).
+  The change itself now follows the server too, so the app and the web app agree: from the stored
+  values, "the one before" the next in the server's order (two at the same moment included), and
+  body fat in points with a share ("▼ 1.2 pts · 6.1%").
+- [x] **Measurement goals in Settings** (0.27.0): lose, gain, keep or none for each kind
+  (`measurement_goals` in `PATCH /users/me/preferences`), offline too, a kind at a time; kept on
+  the cached profile (SchemaV12).
+- [x] **Get everything from Strava again, for admins** (0.27.0; built in 0.26.0, the server's
+  0.71.0, [terminator#96](https://github.com/jzucker2/terminator/issues/96)): Settings › Sync's
+  button shows only when `GET /users/me`'s `is_superuser` is true (cached, SchemaV12), and a 403
+  says only the server's admins can. It has the server pull every activity from Strava again
+  (`POST /strava/sync?full=true`), after a confirmation, follows its job (`GET /jobs/{id}`, every
+  5 seconds while the app is open, whatever screen is), then pulls what changed; one already
+  under way is followed, not queued again.
+- [x] **Switches for Apple Health sync** (0.27.0): Settings › Apple Health shows "Connect Apple
+  Health" until Health has been asked, then "Sync with Apple Health" and a switch each for body
+  measurements and daily totals. What's off isn't asked permission for, read, watched (its
+  observers and background delivery stop) or sent, and carries on from its anchors once back on;
+  with the sync off, "Send now" is hidden. When nothing has ever come from Health, it says so and
+  links to iOS's Settings (Health doesn't say whether reading was refused). Remembered on the
+  phone. What's left: "More switches for Apple Health sync".
 - [x] **A tapped "sync finished" pulls** (0.26.0): tapped while the app is open, it opens
   Activities and pulls what the sync brought; before, the new activities waited for the next pull.
 - [x] **Settings › Sync's Status row without the gap under it** (0.26.0): its icon and "Online"
@@ -288,7 +296,7 @@ logs directly from the Collector.
   percentage (none for body fat, already one), and read out for VoiceOver; "No change" when it
   rounds to nothing. Worked out from the values as shown (one decimal), so it agrees with the rows,
   and against the latest strictly earlier one, so two taken at the same moment aren't compared
-  with each other. Neutral, until the server keeps goals (above).
+  with each other. Neutral, until the server kept goals (0.27.0 colours it, by the server's rule).
 - [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
   reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
   from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,

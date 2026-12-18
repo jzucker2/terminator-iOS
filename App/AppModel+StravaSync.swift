@@ -7,10 +7,12 @@ import TerminatorKit
 /// (`GET /jobs/{id}`) while it's open, whatever screen is, and pulls from once it's finished;
 /// the server also sends "sync finished" to whoever turned it on.
 extension AppModel {
-    /// Whether Settings shows the button. Only the server's admins should start a full sync (it
-    /// can take hours of Strava requests), but `GET /users/me` doesn't say who's an admin yet,
-    /// so nobody sees it until the server sends `is_superuser`: terminator#96.
-    var mayStartFullStravaSync: Bool { false }
+    /// Whether Settings shows the button: to the server's admins only (`GET /users/me`'s
+    /// `is_superuser`, the server's 0.71.0), since a full sync can take hours of the Strava
+    /// requests every user of the server shares, and the server refuses anyone else one.
+    static func mayStartFullStravaSync(_ profile: CachedProfile?) -> Bool {
+        profile?.isSuperuser == true
+    }
 
     /// Asks the server for a full sync. One already queued or running is followed instead: the
     /// server answers with it again rather than queueing another.
@@ -22,6 +24,9 @@ extension AppModel {
         do {
             let job = try await api.send(API.syncStrava(full: true))
             state = StravaSyncState(jobID: job.jobID, progress: StravaSyncProgress(status: job.status), joined: job.alreadyQueued)
+        } catch APIError.http(status: 403, _) {
+            // No longer an admin since the last pull: the next one hides the button.
+            state = StravaSyncState(message: "Only the server's admins can get everything from Strava again.")
         } catch APIError.http(status: 404, _) {
             state = StravaSyncState(message: "No Strava account is linked. Link one in the server's web app, under Settings.")
         } catch {

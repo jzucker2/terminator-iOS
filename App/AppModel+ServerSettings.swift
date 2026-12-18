@@ -125,13 +125,3 @@ struct ActivityRequestState: Equatable {
     var sending: Bool
     var message: String?
 }
-
-/// What the last Health upload did, for Settings.
-struct HealthUploadSummary: Equatable {
-    var finishedAt = Date.now
-    var samples = 0
-    var deleted = 0
-    var days = 0
-    var refused = 0
-    var error: String?
-}

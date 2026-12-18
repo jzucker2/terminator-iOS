@@ -224,6 +224,12 @@ public enum API {
         Endpoint(.delete, "apple-health/daily/\(day.rawValue)")
     }
 
+    /// The kinds of measurement the server keeps; the app reads only each one's `keep_within`
+    /// (the server's 0.71.0), for a `keep` goal.
+    public static func measurementKinds() -> Endpoint<[MeasurementKindDTO]> {
+        Endpoint(.get, "apple-health/kinds")
+    }
+
     public static func uploadHealth(_ upload: HealthUpload) -> Endpoint<HealthUploadResult> {
         Endpoint(.post, "apple-health/samples", json: upload)
     }

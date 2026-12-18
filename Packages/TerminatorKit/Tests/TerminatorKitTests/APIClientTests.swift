@@ -89,6 +89,14 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         #expect(API.syncStrava(full: true).query == [URLQueryItem(name: "full", value: "true")])
+        // The server's 0.71.0: its admins' only, and `GET /users/me` says who they are.
+        #expect(try await api.send(API.me()).isSuperuser == false)
+        await #expect(throws: APIError.http(status: 403, detail: "Requires a superuser")) {
+            try await api.send(API.syncStrava(full: true))
+        }
+        #expect(server.withState { $0.stravaSyncs }.isEmpty)
+        server.withState { $0.user.isSuperuser = true }
+        #expect(try await api.send(API.me()).isSuperuser)
         let job = try await api.send(API.syncStrava(full: true))
         #expect(!job.alreadyQueued)
         // Sent again while it waits: the same job, as the server's `enqueue_once`.
@@ -108,6 +116,20 @@ struct APIClientTests {
         await #expect(throws: APIError.http(status: 404, detail: "No Strava account linked")) {
             try await api.send(API.syncStrava(full: true))
         }
+    }
+
+    /// The server's 0.71.0: each kind's goal, merged on a change, and how much counts as kept.
+    @Test func measurementGoalsAreMergedAndKeepLimitsRead() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        #expect(try await api.send(API.me()).measurementGoals == ["weight": "lose"])
+        var changed = try await api.send(API.updatePreferences(.measurementGoal(.keep, for: .waist)))
+        #expect(changed.measurementGoals == ["weight": "lose", "waist": "keep"])  // weight's stays
+        changed = try await api.send(API.updatePreferences(.measurementGoal(nil, for: .weight)))
+        #expect(changed.measurementGoals == ["waist": "keep"])
+        let kinds = try await api.send(API.measurementKinds())
+        #expect(MeasurementKeepLimits(kinds: kinds)[.weight] == 0.5)
+        #expect(MeasurementKeepLimits(kinds: kinds).byKind.count == HealthMeasurementKind.allCases.count)
     }
 
     @Test func anActivitysNotificationsAreSentAgainOrRefusedInTheServersWords() async throws {
@@ -153,7 +175,8 @@ struct APIClientTests {
          "workout_notified_at": null, "yoga_notified_at": null, "stretch_reminders": true, "stretch_window_h": 4,
          "notify_run_always": true, "run_stretch_notified_at": "2026-12-15T08:10:00Z",
          "notify_sync_done": true, "sync_done_notified_at": null, "check_in_reminders": true,
-         "check_in_reminder_hour": 7, "check_in_notified_at": "2026-12-16T07:00:05Z"}
+         "check_in_reminder_hour": 7, "check_in_notified_at": "2026-12-16T07:00:05Z",
+         "is_superuser": false, "measurement_goals": {"weight": "lose"}}
         """
         let user = try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(json.utf8))
         let kinds = user.notificationKinds
@@ -297,7 +320,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.69.0")
+        #expect(version.version == "0.71.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -309,7 +332,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.69.0")
+        #expect(version.version == "0.71.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }

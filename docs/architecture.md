@@ -43,7 +43,8 @@ How the app is put together, and how offline mode works. For the server's side s
 | `SyncStore` | `TerminatorKit/Persistence` | Every write to the cache, on a background `ModelContext` |
 | `SyncEngine` | `TerminatorKit/Sync` | Sends the outbox, then pulls; one sync at a time |
 | `AppModel` | `App/AppModel.swift` | The app's state (logged in or not, syncing, offline) and the actions views call |
-| `HealthSyncService` | `App/Health` | Reads HealthKit and uploads it |
+| `HealthSync` | `TerminatorKit/Health` | Decides what's read from Apple Health, watched and sent, and uploads it, through a `HealthSource` |
+| `HealthKitSource` | `App/Health` | HealthKit's calls behind `HealthSource` (`FakeHealthSource` in tests) |
 | `FakeTerminatorServer` | `TerminatorKit/Testing` | An in-memory server for tests, previews and UI tests |
 
 Everything that doesn't need UIKit or HealthKit lives in the `TerminatorKit` package, so its
@@ -403,7 +404,7 @@ Settings › Developer › Reset local data does the same, but stays logged in a
 
 ## Apple Health
 
-`HealthSyncService` sends what the backend's [Apple Health page](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md)
+`HealthSync` sends what the backend's [Apple Health page](https://github.com/jzucker2/terminator/blob/master/docs/apple-health.md)
 asks for:
 
 - **Measurements** (weight, waist, body fat, lean body mass, BMI, height), with an
@@ -427,6 +428,46 @@ another calendar").
 Uploads are split into batches of 1000. The anchors are saved only after every batch is
 taken, so an upload that fails offline is simply made again next time: Health is the queue.
 Observer queries with background delivery (hourly) wake the app when Health gets new data.
+
+**Where it's decided (0.27.0).** `HealthSync` (in the package) decides everything: what's
+watched, which upload runs, when anchors are kept. It reaches Health only through
+`HealthSource`, whose calls are HealthKit's and nothing more (`HealthKitSource` in the app), so
+its tests run on the Mac against `FakeHealthSource` (`HealthSyncTests`), and the app's against it
+too (`AppModelTests+Health`). Calls overlap only at its waits, and each is safe there:
+
+- Observers start and stop at once, with no wait; background delivery then follows what's
+  watched a type at a time, looking again after each wait, so a switch changed meanwhile never
+  leaves delivery on for a type nobody watches. At launch each type is told once, whatever an
+  earlier launch left. A type HealthKit refuses is asked again the next time observers start
+  (a launch or a switch changed), also when that call comes while a pass is under way.
+- An upload asked for while one runs shares it if that one sends every group switched on, and
+  otherwise waits for it to end and then sends what's switched on then (as saved, not as it
+  was when asked). One waiting across a log out or reset sends nothing.
+- A group's switch remembers the last choice asked for, so a permission answer that comes late
+  can't switch a group back on after it was turned off.
+
+**What the user switches on (0.27.0).** Settings › Apple Health shows "Connect Apple Health"
+until Health has been asked, then "Sync with Apple Health" and a switch each for body
+measurements and daily totals (`HealthSyncChoices`, kept in `UserDefaults` on the phone, like
+the anchors). Only the groups on are asked permission for, read, watched and sent: turning one
+off stops its observer queries and their background delivery (`disableBackgroundDelivery`), and
+turning it on asks Health about its types (Health asks only about types not asked about before),
+then watches and sends it. A group off keeps its anchors, so turning it back on carries on from
+where it stopped, nothing sent twice or missed; daily totals send the last week again anyway.
+With the sync off, nothing is read and "Send now" is hidden. Health never says whether reading
+was refused, so when an upload brings nothing and nothing has ever come from Health on this
+phone, Settings says so and links to iOS's Settings. These are the user's choices, apart from
+the `healthSync` feature switch (whether the feature is there at all).
+
+**Measurement goals (0.27.0).** A measurement's change since the one before follows the
+server's rule (its `docs/apple-health.md`, "Goals"), so the app and the web app agree: worked
+out from the stored values; too small to show at one decimal reads "No change"; "the one before"
+is the next in the server's order (newest first, then by its id). With a goal (`GET /users/me`'s
+`measurement_goals`, cached on the profile, SchemaV12) it's green toward it and red away from it,
+said in words too; `keep` counts a change within the kind's `keep_within` (`GET
+/apple-health/kinds`, read once per launch and kept in `UserDefaults`) as kept, and isn't
+coloured until the server has said. Goals change offline like the other preferences, a kind at a
+time (`PreferencesUpdate.measurementGoal`, keyed `preferences:measurement_goals.<kind>`).
 
 ## Push notifications
 
@@ -499,7 +540,8 @@ adds the account's time zone (the server's 0.69.0's `time_zone`) the same way: `
 account uses the server's, which is what Settings sends to go back to it. The app still sends
 the phone's zone (`tz`) on Home and the rotation, so they follow the phone's days wherever it is;
 the account's is for what the server works out alone (Totals, injuries' days, the check-in
-reminder's hour).
+reminder's hour). 0.27.0 (SchemaV12) adds the server's 0.71.0's measurement goals (as JSON) and
+whether the user is one of its admins (`is_superuser`, never queued) the same way.
 
 **Notifications about no activity (0.23.0).** A sync finishing and a check-in reminder carry no
 `activity_id` and offer no buttons. A tap opens what they're about

@@ -171,6 +171,11 @@ public final class CachedMeasurement {
 
     public var measurementKind: HealthMeasurementKind? { HealthMeasurementKind(rawValue: kind) }
 
+    /// Where it goes in its kind's list, for ``MeasurementChange/listOrder(_:_:)``.
+    public var place: MeasurementChange.Place {
+        MeasurementChange.Place(date: measuredAt, remoteID: remoteID, localID: localID)
+    }
+
     init(
         localID: UUID = UUID(), remoteID: UUID?, kind: String, value: Double, unit: String, measuredAt: Date,
         source: String, sourceName: String?, syncState: SyncState
@@ -285,6 +290,12 @@ public final class CachedProfile {
     /// while it uses the server's. Nil until the first pull after 0.24.0; shown as the fields
     /// above are.
     public var timeZone: String?
+    // SchemaV12 (0.27.0): the server's 0.71.0. Nil until the first pull after 0.27.0.
+    /// Each kind's measurement goal, as JSON (`{"weight": "lose"}`, the server's names); shown as
+    /// the fields above are. Read it through ``measurementGoals``.
+    public var measurementGoalsJSON: String?
+    /// One of the server's admins, who may ask for a full Strava sync. The server's, never queued.
+    public var isSuperuser: Bool?
     /// ``Preferences`` as JSON: the server's, as last pulled or answered, shown again when a
     /// queued change is refused. Nil until the first pull after 0.22.0.
     public var serverPreferencesData: Data?
@@ -302,6 +313,18 @@ public final class CachedProfile {
     }
 
     public var unitSystem: UnitSystem { UnitSystem(rawValue: units) ?? .metric }
+
+    /// Each kind's goal, by the server's names; empty until the first pull after 0.27.0.
+    public var measurementGoalNames: [String: String] {
+        get { measurementGoalsJSON.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:] }
+        set {
+            let data = try? JSONCoding.makeEncoder().encode(newValue)
+            measurementGoalsJSON = data.flatMap { String(data: $0, encoding: .utf8) }
+        }
+    }
+
+    /// Each kind's goal; a kind without one is left out.
+    public var measurementGoals: [HealthMeasurementKind: MeasurementGoal] { MeasurementGoal.byKind(measurementGoalNames) }
 
     /// The first day of the user's week, as `Calendar.firstWeekday` numbers it (Sunday 1,
     /// Monday 2). Monday, as on the server, until it has said.
@@ -328,6 +351,7 @@ public final class CachedProfile {
         runStretchNotifiedAt = dto.runStretchNotifiedAt
         syncDoneNotifiedAt = dto.syncDoneNotifiedAt
         checkInNotifiedAt = dto.checkInNotifiedAt
+        isSuperuser = dto.isSuperuser
         let server = Preferences(dto)
         serverPreferences = server
         show(server)
@@ -352,6 +376,7 @@ public final class CachedProfile {
         setShown(\.checkInReminders, to: preferences.checkInReminders)
         setShown(\.checkInReminderHour, to: preferences.checkInReminderHour)
         setShown(\.timeZone, to: preferences.timeZone)
+        if let goals = preferences.measurementGoals { measurementGoalNames = goals }
     }
 
     /// Shows a change: each setting it sets. A step goal of 0 is none, as the server stores it.
@@ -372,6 +397,13 @@ public final class CachedProfile {
         setShown(\.checkInReminders, to: update.checkInReminders)
         setShown(\.checkInReminderHour, to: update.checkInReminderHour)
         setShown(\.timeZone, to: update.timeZone)
+        if let changes = update.measurementGoals {
+            var goals = measurementGoalNames
+            for kind in changes.kinds {
+                goals[kind.rawValue] = changes.goal(for: kind)?.rawValue  // nil removes it, as the server merges
+            }
+            measurementGoalNames = goals
+        }
     }
 
     /// Sets a setting the change sets; nil leaves it as it is.
