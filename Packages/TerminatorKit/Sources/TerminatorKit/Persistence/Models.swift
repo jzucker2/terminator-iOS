@@ -246,7 +246,7 @@ public final class CachedProfile {
     // pull after 0.23.0, and shown as the fields above are.
     public var notifySyncDone: Bool?
     public var checkInReminders: Bool?
-    /// 0 to 23, in the server's time zone.
+    /// 0 to 23, in the account's time zone on the server (else the server's).
     public var checkInReminderHour: Int?
     public var syncDoneNotifiedAt: Date?
     public var checkInNotifiedAt: Date?

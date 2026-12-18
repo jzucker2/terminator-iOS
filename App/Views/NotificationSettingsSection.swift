@@ -128,8 +128,9 @@ struct NotificationSettingsSection: View {
         .accessibilityIdentifier("settings.notifications.\(kind.rawValue)")
     }
 
-    /// An hour of the day as the phone writes times (19:00, or 7 PM). The server's clock: the
-    /// footer says so, since the app doesn't know its time zone.
+    /// An hour of the day as the phone writes times (19:00, or 7 PM). In the account's time zone
+    /// on the server (its `time_zone`, else the server's), which the app doesn't show yet: the
+    /// footer says so.
     static func hourName(_ hour: Int) -> String {
         var components = DateComponents()
         components.hour = hour
@@ -175,7 +176,7 @@ struct NotificationSettingsSection: View {
                 + "A sample sends your newest one's "
                 + "notifications, every button offered, to try them: the server says what one would do, "
                 + "and nothing changes. A Strava sync finishing and the injury check-in reminder have their own "
-                + "switches; the reminder goes at that hour on the server's clock, only on a day with a current "
+                + "switches; the reminder goes at that hour in your account's time zone on the server, only on a day with a current "
                 + "injury you haven't checked in on. Switches change offline; a test or sample needs the network."
         }
     }

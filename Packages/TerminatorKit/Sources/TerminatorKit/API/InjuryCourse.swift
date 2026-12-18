@@ -1,7 +1,7 @@
 import Foundation
 
 /// One date of an injury's course (`GET /injuries/{id}/course`): its check-ins and that day's
-/// activities. Dates are in the server's time zone.
+/// activities. Dates are in the account's time zone on the server, else the server's.
 public struct CourseDayDTO: Codable, Sendable, Equatable, Identifiable {
     public var date: DayKey
     /// Oldest first within the day.

@@ -32,7 +32,7 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var notifySyncDone: Bool
     public var syncDoneNotifiedAt: Date?
     /// A daily reminder to check in on a current injury with no check-in that day (the server's
-    /// 0.68.0), at `checkInReminderHour` in the server's time zone, and when the last went. Off
+    /// 0.68.0), at `checkInReminderHour` in the account's time zone, and when the last went. Off
     /// by default, and not under `notify_new_activities`.
     public var checkInReminders: Bool
     public var checkInReminderHour: Int
@@ -91,7 +91,8 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
     public var stretchWindowHours: Int?
     public var notifySyncDone: Bool?
     public var checkInReminders: Bool?
-    /// 0 to 23 (``UserDTO/checkInReminderHours``), in the server's time zone.
+    /// 0 to 23 (``UserDTO/checkInReminderHours``), in the account's time zone (its `time_zone`
+    /// on the server since its 0.69.0, else the server's).
     public var checkInReminderHour: Int?
 
     public init(
