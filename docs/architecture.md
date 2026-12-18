@@ -339,17 +339,24 @@ needs the network. Nothing prunes it yet (a roadmap item).
   screen. It goes on from the cursor the pull's last page gave, kept beside the `/changes`
   cursor (`ChangesCursors`, name `olderActivities`) with the activity it starts after. That
   holds only while that activity is cached: once the cache has started over, the list reads
-  from the newest again, past the pages already cached. A pull doesn't move a cursor that older
-  pages have taken further back. An older page checks only the stretch it covers for
-  activities deleted on the server (`applyOlderActivities`), and the last also those older
-  than it, so storing one never touches newer rows; `/changes` keeps them all up to date as it
-  does the rest.
+  from the newest again, past the pages already cached. An ordinary pull doesn't move a cursor
+  that older pages have taken further back; a `reset` does (a full Strava sync may have brought
+  older ones), and the list then goes on past the pages it has. An older page checks only the
+  stretch strictly inside it for activities deleted on the server (`applyOlderActivities`), and
+  the last also those as old or older, so storing one never touches newer rows, nor one sharing
+  the page's first or last start time, which may sit on the page beside it. For the same reason
+  a pull's window leaves alone a row as old as its oldest. `/changes` keeps them all up to date
+  as it does the rest.
 - **A Health chart's "All"** reads that chart's whole history once a launch: every measurement
   of its kind, following `GET /apple-health/measurements`' `Link` header to the end (a cursor
   that loses none of several measured at the same moment, as asking again with `before` would),
   or every day's totals, a page of days at a time back with `until`. They replace that kind's,
   or every day's, cached rows. `APIClient.sendPage` follows a `Link` only on the logged-in
   server's own host, so the token never goes anywhere else.
+
+Both kinds of read check for deleted rows only among those cached before they asked, so what a
+sync stores meanwhile is never taken for deleted. They run as tasks `cancelSyncs` stops and waits
+for, as it does a sync, so a read cut off by logging out or resetting stores nothing after.
 `GET /injuries` has each injury's latest check-in only, so the rest come one injury at a time,
 for current ones and any whose latest check-in isn't the one cached
 (`SyncStore.injuriesNeedingCheckIns`); one without check-ins needs none.

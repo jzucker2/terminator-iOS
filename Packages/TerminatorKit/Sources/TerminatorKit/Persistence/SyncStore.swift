@@ -85,11 +85,10 @@ public actor SyncStore {
         return byID
     }
 
-    /// As ``applyActivities(_:complete:)``; `kind`: these are that kind's only (a chart's "All").
-    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool, kind: String? = nil) throws {
+    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool) throws {
         let byRemoteID = try upsertMeasurements(dtos)
         let oldest = dtos.map(\.measuredAt).min()
-        for row in byRemoteID.values where row.syncState == .synced && (kind == nil || row.kind == kind) {
+        for row in byRemoteID.values where row.syncState == .synced {
             if complete || Self.isWithinWindow(row.measuredAt, oldest: oldest) {
                 modelContext.delete(row)
             }
@@ -97,7 +96,7 @@ public actor SyncStore {
         try modelContext.save()
     }
 
-    private func upsertMeasurements(_ dtos: [MeasurementDTO]) throws -> [UUID: CachedMeasurement] {
+    func upsertMeasurements(_ dtos: [MeasurementDTO]) throws -> [UUID: CachedMeasurement] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedMeasurement>())
         var byRemoteID: [UUID: CachedMeasurement] = [:]
         for row in existing {
@@ -126,7 +125,7 @@ public actor SyncStore {
         try modelContext.save()
     }
 
-    private func upsertDays(_ dtos: [DayDTO]) throws -> [String: CachedDay] {
+    func upsertDays(_ dtos: [DayDTO]) throws -> [String: CachedDay] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedDay>())
         // Every cached day's date again from its day, as an unchanged day isn't sent again: one saved
         // before days were read as Gregorian, or in another time zone, would keep its old date.
@@ -185,9 +184,11 @@ public actor SyncStore {
         try modelContext.save()
     }
 
+    /// Newer than the oldest a pull sent. One as old may share its time and sort after it, on a
+    /// page the pull didn't read (one the list or a chart read since), so it stays.
     nonisolated private static func isWithinWindow(_ date: Date?, oldest: Date?) -> Bool {
         guard let date, let oldest else { return false }
-        return date >= oldest
+        return date > oldest
     }
 
     // MARK: Changes made in the app

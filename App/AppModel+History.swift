@@ -6,6 +6,15 @@ import TerminatorKit
 /// history. Both are stored in the cache, so they show offline afterwards; reading them needs
 /// the server.
 extension AppModel {
+    /// Back to not knowing, for a cache that's been wiped (log out, reset, start over): the list
+    /// asks again, and every chart reads its history again. A read cut off by the wipe changes
+    /// nothing after (it ends cancelled).
+    func forgetHistoryReads() {
+        historyEpoch += 1
+        olderActivities = .unknown
+        historyReads = [:]
+    }
+
     /// Asks the engine whether there are older activities, if not known yet.
     func checkOlderActivities() async {
         guard olderActivities == .unknown, let engine, let remain = await engine.olderActivitiesRemain() else { return }
@@ -15,17 +24,19 @@ extension AppModel {
     /// Reads the next older page of activities into the cache, as the list's last row shows.
     func loadOlderActivities() async {
         guard let engine, olderActivities != .loading, olderActivities != .none else { return }
-        let session = sessionNumber
+        let epoch = historyEpoch
         olderActivities = .loading
         let next: OlderActivitiesState
         do {
             next = try await engine.loadOlderActivities() ? .more : .none
         } catch APIError.offline {
             next = .failed("Older activities show once you're online.")
+        } catch is CancellationError {
+            next = .unknown  // stopped before it stored anything: the row tries again
         } catch {
             next = .failed(error.localizedDescription)
         }
-        guard session == sessionNumber else { return }  // logged out meanwhile
+        guard epoch == historyEpoch else { return }  // the cache was wiped meanwhile
         olderActivities = next
     }
 
@@ -35,9 +46,9 @@ extension AppModel {
         guard let engine else { return }
         let name = kind?.rawValue ?? "days"
         guard historyReads[name] != .reading else { return }
-        let session = sessionNumber
+        let epoch = historyEpoch
         historyReads[name] = .reading
-        let result: HistoryRead
+        let result: HistoryRead?
         do {
             if let kind {
                 try await engine.loadAllMeasurements(kind: kind.rawValue)
@@ -48,11 +59,11 @@ extension AppModel {
         } catch APIError.offline {
             result = .failed("The rest shows once you're online: this is what the phone keeps.")
         } catch is CancellationError {
-            result = .done  // the chart closed: nothing to say
+            result = nil  // stopped before it stored anything: read again next time
         } catch {
             result = .failed(error.localizedDescription)
         }
-        guard session == sessionNumber else { return }
+        guard epoch == historyEpoch else { return }  // the cache was wiped meanwhile
         historyReads[name] = result
     }
 }

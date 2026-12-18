@@ -66,10 +66,82 @@ extension StoreSuites {
             #expect(try await !engine.loadOlderActivities())
             #expect(requests("GET activities") == 4)  // nothing left: not asked again
 
-            // Pulling everything again brings the newest 4, and keeps the older ones read.
+            // Pulling everything again brings the newest 4, and keeps the older ones read; the
+            // list goes on from the pull's end again, in case older ones came meanwhile.
             await engine.sync(.everything)
             #expect(try cachedNames().count == 7)
+            #expect(await engine.olderActivitiesRemain() == true)
+        }
+
+        /// A full Strava sync can bring activities older than every one the list has read. The
+        /// server then answers `reset`, and the list goes on past what it has, to them.
+        @Test func olderOnesBroughtAfterTheListReachedTheEndAreReadToo() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            while try await engine.loadOlderActivities() {}
             #expect(await engine.olderActivitiesRemain() == false)
+            server.withState {
+                $0.activities.append(ActivityDTO.sample(name: "Imported", sport: "Run", start: .now - Self.day * 30, meters: 1, seconds: 1))
+            }
+            await engine.sync(.everything)
+            while try await engine.loadOlderActivities() {}
+            #expect(try cachedNames() == (0..<7).map { "Run \($0)" } + ["Imported"])
+        }
+
+        /// Activities sharing a start time can be split between pages: one cached from the next
+        /// page (or the one before) isn't taken for deleted. Nor is an older one a pull didn't
+        /// reach that shares the pull's oldest time.
+        @Test func activitiesSharingAStartTimeAreNeverTakenForDeleted() async throws {
+            let store = await SyncStore.make(container: container)
+            let all = server.withState { $0.activities }
+            var twin = all[3]
+            twin.id = UUID()
+            twin.name = "Twin"
+            try await store.applyActivities(all + [twin], complete: true)
+            let cached = try await store.cachedActivityIDs()
+            // A page ending at Run 3, its twin on the next; and one starting at it.
+            try await store.applyOlderActivities([all[2], all[3]], last: false, cached: cached)
+            try await store.applyOlderActivities([all[3], all[4]], last: false, cached: cached)
+            #expect(try cachedNames().contains("Twin"))
+            // A pull of the newest 4, whose oldest is Run 3: the twin is on its next page.
+            try await store.applyActivities(Array(all.prefix(4)), complete: false)
+            #expect(try cachedNames().count == 8)
+        }
+
+        /// What a sync stores while a page or a chart's history is being read isn't the read's to
+        /// drop: only rows cached before it asked are checked.
+        @Test func aReadNeverDropsWhatASyncStoredMeanwhile() async throws {
+            let store = await SyncStore.make(container: container)
+            let all = server.withState { $0.activities }
+            try await store.applyActivities([all[0], all[2], all[4]], complete: true)
+            let cached = try await store.cachedActivityIDs()
+            try await store.applyChanges(ChangesDTO(cursor: "c", activities: [all[3]]))  // a sync, meanwhile
+            try await store.applyOlderActivities([all[2], all[4]], last: false, cached: cached)
+            #expect(try cachedNames() == ["Run 0", "Run 2", "Run 3", "Run 4"])
+
+            let weight = MeasurementDTO(
+                id: UUID(), kind: "weight", value: 70, unit: "kg", measuredAt: .now - Self.day,
+                source: "health", sourceName: "Scale", sampleID: UUID().uuidString
+            )
+            let before = try await store.cachedMeasurementIDs(kind: "weight")
+            try await store.applyChanges(ChangesDTO(cursor: "c", measurements: [weight]))
+            try await store.applyHistory(measurements: [], kind: "weight", cached: before)
+            #expect(try ModelContext(container).fetch(FetchDescriptor<CachedMeasurement>()).map(\.remoteID) == [weight.id])
+        }
+
+        /// Logging out or resetting stops a read under way, as it does a sync: what it brings
+        /// afterwards isn't stored in the cache that's about to be wiped.
+        @Test func stoppingTheSyncsStopsAReadUnderWay() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            server.gate.hold("GET activities")
+            let read = Task { try await engine.loadOlderActivities() }
+            await server.gate.arrival(of: "GET activities")
+            let stopping = Task { await engine.cancelSyncs() }
+            server.gate.release("GET activities")
+            await stopping.value
+            await #expect(throws: CancellationError.self) { try await read.value }
+            #expect(try cachedNames().count == 4)
         }
 
         /// The cursor starts right after the last page's last activity, so one added at the top
@@ -104,9 +176,10 @@ extension StoreSuites {
             let all = server.withState { $0.activities }  // newest first
             try await store.applyActivities(all, complete: true)
             try await store.renameActivity(all[6].id, to: "Kept", onStrava: false)
-            try await store.applyOlderActivities([all[2], all[4]], last: false)
+            let cached = try await store.cachedActivityIDs()
+            try await store.applyOlderActivities([all[2], all[4]], last: false, cached: cached)
             #expect(try cachedNames() == ["Run 0", "Run 1", "Run 2", "Run 4", "Run 5", "Kept"])
-            try await store.applyOlderActivities([all[4]], last: true)
+            try await store.applyOlderActivities([all[4]], last: true, cached: cached)
             #expect(try cachedNames() == ["Run 0", "Run 1", "Run 2", "Run 4", "Kept"])
         }
 

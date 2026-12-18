@@ -80,6 +80,9 @@ public actor SyncEngine {
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
     var historyRead: [String: String] = [:]
+    /// History reads under way (older activities, a chart's "All"), which ``cancelSyncs()``
+    /// stops with the syncs.
+    var historyReads: [UUID: HistoryReadTask] = [:]
 
     /// `cursors`: where the `/changes` cursor is kept (the app's UserDefaults; in memory for tests).
     public init(
@@ -220,11 +223,16 @@ public actor SyncEngine {
         retry?.cancel()
         retry = nil
         let tasks = [running, followUp].compactMap(\.self)
+        let reads = Array(historyReads.values)
         for task in tasks {
             task.cancel()
         }
+        reads.forEach { $0.cancel() }
         for task in tasks {
             _ = await task.value
+        }
+        for read in reads {
+            await read.done.value
         }
         // A sync cancelled after sending may have scheduled a try before it ended.
         retry?.cancel()
@@ -327,7 +335,7 @@ public actor SyncEngine {
 
     /// Everything `/changes` covers, the usual way: after a `reset`.
     private func pullEverything() async throws {
-        try await pullActivities()
+        try await pullActivities(fresh: true)
 
         let measurements = try await api.send(API.measurements(limit: limits.measurements))
         try Task.checkCancellation()
@@ -350,8 +358,10 @@ public actor SyncEngine {
     /// The newest activities, in pages, as the server has them now. Each page starts right after
     /// the last one's last activity (its `next_cursor`), so one added or deleted meanwhile never
     /// makes another come twice or go missing. Where the next page would start is kept, for the
-    /// list to go on from there as it scrolls.
-    private func pullActivities() async throws {
+    /// list to go on from there as it scrolls. `fresh`: the server said to start again (a `reset`:
+    /// a full Strava sync may have brought older ones), so the list goes on from this pull's end,
+    /// past the pages it has, whatever older pages were read before.
+    private func pullActivities(fresh: Bool = false) async throws {
         var activities: [ActivityDTO] = []
         var cursor: String?
         repeat {
@@ -362,7 +372,7 @@ public actor SyncEngine {
         try Task.checkCancellation()
         try await store.applyActivities(activities, complete: cursor == nil)
         if let last = activities.last {
-            try await keepOlderActivities(OlderActivities(next: cursor, after: last.id), unlessFurther: cursor != nil)
+            try await keepOlderActivities(OlderActivities(next: cursor, after: last.id), unlessFurther: !fresh && cursor != nil)
         }
     }
 

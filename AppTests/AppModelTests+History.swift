@@ -42,6 +42,14 @@ extension AppModelTests {
         await model.loadOlderActivities()  // nothing left: not asked
         #expect(server.requests.filter { $0 == "GET activities" }.count == 4)
 
+        // Reset local data: the pull brings the newest 600 again, and the list can go on again.
+        await model.resetLocalData()
+        #expect(model.olderActivities == .unknown)
+        await model.checkOlderActivities()
+        #expect(model.olderActivities == .more)
+        await model.loadOlderActivities()
+        #expect(try activities() == 604)
+
         await model.logOut()
         #expect(model.olderActivities == .unknown)
     }

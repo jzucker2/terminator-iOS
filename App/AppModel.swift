@@ -117,6 +117,8 @@ final class AppModel {
     var olderActivities = OlderActivitiesState.unknown
     /// A chart's "All" reading its whole history, by chart (`days`, a kind), and what came of it.
     var historyReads: [String: HistoryRead] = [:]
+    /// Goes up each time the cache is wiped, so a history read cut off by it says nothing after.
+    @ObservationIgnored var historyEpoch = 0
     /// Activities whose laps and splits are being read from the server, so a page opened again
     /// meanwhile doesn't ask twice.
     @ObservationIgnored var loadingDetails: Set<UUID> = []
@@ -326,6 +328,7 @@ final class AppModel {
         lastReport = nil
         selectedActivityID = nil
         openedInjuryID = nil
+        forgetHistoryReads()
         Log.sync.notice("Local data reset")
         await refresh()
     }
@@ -355,6 +358,7 @@ final class AppModel {
         storeCouldNotOpen = false
         selectedActivityID = nil
         openedInjuryID = nil
+        forgetHistoryReads()
         if engine != nil {
             engine = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: changesCursors)
         }
@@ -396,8 +400,7 @@ final class AppModel {
         stravaSync = nil
         stravaSyncFollower?.cancel()
         stravaSyncFollower = nil
-        olderActivities = .unknown
-        historyReads = [:]
+        forgetHistoryReads()
         // Reads still on their way end without storing (another login's): the next login's pages
         // start their own rather than waiting on them.
         loadingDetails = []

@@ -43,14 +43,19 @@ extension SyncEngine {
     /// from the newest, past the pages already cached, to the first that brings any new.
     @discardableResult
     public func loadOlderActivities() async throws -> Bool {
+        try await untilCancelled { try await self.readOlderActivities() }
+    }
+
+    private func readOlderActivities() async throws -> Bool {
         let kept = try await keptOlderActivities()
         if let kept, kept.next == nil { return false }
         var cursor = kept?.next
         while true {
+            // Before asking: what a sync stores meanwhile isn't the page's to drop.
+            let cached = try await store.cachedActivityIDs()
             let page = try await api.send(API.activities(limit: limits.activityPageSize, cursor: cursor))
             try Task.checkCancellation()
-            let cached = try await store.cachedActivities(among: page.items.map(\.id))
-            try await store.applyOlderActivities(page.items, last: page.nextCursor == nil)
+            try await store.applyOlderActivities(page.items, last: page.nextCursor == nil, cached: cached)
             cursor = page.nextCursor
             guard let last = page.items.last else { return false }
             try await keepOlderActivities(OlderActivities(next: cursor, after: last.id), unlessFurther: false)
@@ -86,8 +91,13 @@ extension SyncEngine {
     /// Reads every measurement of `kind` into the cache, following the server's pages (its
     /// `Link` header), for a chart's "All". Once a launch: after that, `/changes` keeps it up.
     public func loadAllMeasurements(kind: String) async throws {
+        try await untilCancelled { try await self.readAllMeasurements(kind: kind) }
+    }
+
+    private func readAllMeasurements(kind: String) async throws {
         let name = "measurements \(kind)"
         if let oldest = historyRead[name].flatMap(UUID.init(uuidString:)), try await store.hasMeasurement(oldest) { return }
+        let cached = try await store.cachedMeasurementIDs(kind: kind)
         var all: [MeasurementDTO] = []
         var next: Endpoint<[MeasurementDTO]>? = API.measurements(limit: limits.historyPageSize, kind: kind)
         while let request = next {
@@ -96,15 +106,20 @@ extension SyncEngine {
             next = page.next
         }
         try Task.checkCancellation()
-        try await store.applyMeasurements(all, complete: true, kind: kind)
+        try await store.applyHistory(measurements: all, kind: kind, cached: cached)
         historyRead[name] = all.last?.id.uuidString
     }
 
     /// Reads every day's totals into the cache, a page of days at a time back from the newest
     /// (`until` the day before the oldest one read), for a chart's "All". Once a launch.
     public func loadAllDays() async throws {
+        try await untilCancelled { try await self.readAllDays() }
+    }
+
+    private func readAllDays() async throws {
         let name = "days"
         if let oldest = historyRead[name].flatMap(DayKey.init(rawValue:)), try await store.hasDay(oldest) { return }
+        let cached = try await store.cachedDayKeys()
         var all: [DayDTO] = []
         var until: DayKey?
         while true {
@@ -115,9 +130,25 @@ extension SyncEngine {
             until = oldest.dayBefore
         }
         try Task.checkCancellation()
-        try await store.applyDays(all, complete: true)
+        try await store.applyHistory(days: all, cached: cached)
         historyRead[name] = all.map(\.day).min()?.rawValue
     }
+
+    /// Runs a read as a task ``cancelSyncs()`` cancels and waits for, as it does a sync, so
+    /// nothing it read is stored once the cache is wiped (log out, reset).
+    private func untilCancelled<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        let task = Task { try await work() }
+        let id = UUID()
+        historyReads[id] = HistoryReadTask(cancel: { task.cancel() }, done: Task { _ = try? await task.value })
+        defer { historyReads[id] = nil }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+}
+
+/// A history read under way: how to stop it, and a task that ends when it has.
+struct HistoryReadTask {
+    let cancel: @Sendable () -> Void
+    let done: Task<Void, Never>
 }
 
 extension DayKey {
