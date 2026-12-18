@@ -37,6 +37,16 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
+- [ ] **Get everything from Strava again, for admins**: built in 0.26.0 and shown to nobody
+  (`AppModel.mayStartFullStravaSync` is false). Settings › Sync's button has the server pull every
+  activity from Strava again (`POST /strava/sync?full=true`), after a confirmation, and follows its
+  job (`GET /jobs/{id}`, every 5 seconds while Settings is open), then pulls what changed; one
+  already queued or running is followed, not queued again. The user decided it's for the server's
+  admins only, but `GET /users/me` doesn't say who's an admin (`UserPublic` has no
+  `is_superuser`), and the server lets any user start one. Waiting on
+  [terminator#96](https://github.com/jzucker2/terminator/issues/96): `is_superuser` in
+  `GET /users/me`, and a 403 for anyone else. Then: decode it, show the button to admins only, and
+  read a 403 as "only the server's admins can".
 
 ### Apple Health
 
@@ -267,13 +277,6 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Get everything from Strava again** (0.26.0): Settings › Sync's button has the server
-  pull every activity from Strava again (`POST /strava/sync?full=true`), after a confirmation, and
-  shows its job's progress (`GET /jobs/{id}`, every 5 seconds while Settings is open: waiting,
-  running, done or failed), then pulls what changed. One already queued or running is followed,
-  not queued again. Any signed-in user can, as on the server; "No Strava account is linked" says
-  so. Online only, not through the outbox. The server's "sync finished" notification still comes
-  to whoever turned it on.
 - [x] **Settings › Sync's Status row without the gap under it** (0.26.0): its icon and "Online"
   are one line of text now; a `Label` as a row's value left a tall blank space on iOS 27.
 - [x] **The change on measurements** (0.26.0): beside each value on the Health tab, its change

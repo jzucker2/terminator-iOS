@@ -116,7 +116,9 @@ struct SettingsView: View {
                 }
             }
             .disabled(model.isSyncing)
-            StravaFullSyncRows()
+            if model.mayStartFullStravaSync {
+                StravaFullSyncRows()
+            }
             ForEach(issues) { issue in
                 Label(issue.message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
@@ -127,8 +129,10 @@ struct SettingsView: View {
         } header: {
             Text("Sync")
         } footer: {
-            Text("Changes you make offline are kept on this phone and sent in order when the server can be reached. "
-                + "Getting everything from Strava again is for when the server's copy is behind, or was changed on Strava's site.")
+            Text("Changes you make offline are kept on this phone and sent in order when the server can be reached."
+                + (model.mayStartFullStravaSync
+                    ? " Getting everything from Strava again is for when the server's copy is behind, or was changed on Strava's site."
+                    : ""))
         }
     }
 

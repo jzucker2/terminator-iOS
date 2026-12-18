@@ -6,6 +6,11 @@ import TerminatorKit
 /// behind or was changed on Strava's site. It's a job on the server, which Settings follows
 /// (`GET /jobs/{id}`) while it's open; the server also sends "sync finished" to whoever turned it on.
 extension AppModel {
+    /// Whether Settings shows the button. Only the server's admins should start a full sync (it
+    /// can take hours of Strava requests), but `GET /users/me` doesn't say who's an admin yet,
+    /// so nobody sees it until the server sends `is_superuser`: terminator#96.
+    var mayStartFullStravaSync: Bool { false }
+
     /// Asks the server for a full sync. One already queued or running is followed instead: the
     /// server answers with it again rather than queueing another.
     func startFullStravaSync() async {

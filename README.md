@@ -53,8 +53,6 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 - **Health:** body measurements and daily step totals from Apple Health, each with a chart over
   a month, three months, a year or all that's kept (steps with your goal). Each measurement
   shows its change since the one before. Swipe to delete.
-- **Get everything from Strava again:** Settings › Sync has the server pull every activity from
-  Strava again, for when its copy is behind, and shows how it's getting on.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
   and Totals open their page in the server's web app, in Safari.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
