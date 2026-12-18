@@ -55,6 +55,32 @@ struct ActivityTotalsTests {
         #expect(ActivityFilter().matches(sportType: nil, gearID: nil, startDate: nil))
     }
 
+    /// "Running, every kind", as the server's web app offers it (its 0.72.0): a group's name stands
+    /// for its sport types, in the list and in what Totals sends (the server takes types only).
+    @Test func runningMatchesEveryKindOfRun() throws {
+        let running = ActivityFilter(sportTypes: ["Running", "Yoga"])
+        for sport in ["Run", "TrailRun", "VirtualRun", "Yoga"] {
+            #expect(running.matches(sportType: sport, gearID: nil, startDate: now))
+        }
+        #expect(!running.matches(sportType: "Ride", gearID: nil, startDate: now))
+        // Switched on in the menu, after the filter was made, and off again.
+        var menu = ActivityFilter()
+        menu.sportTypes.insert("Running")
+        #expect(menu.matches(sportType: "TrailRun", gearID: nil, startDate: now))
+        menu.sportTypes.remove("Running")
+        #expect(menu.matchedSportTypes.isEmpty)
+        let query = API.activityTotals(period: .week, filter: running).query.filter { $0.name == "sport_type" }.compactMap(\.value)
+        #expect(query == ["Run", "TrailRun", "VirtualRun", "Yoga"])
+    }
+
+    /// Offered on its own only with more than one kind of run cached (one is a choice already),
+    /// or once chosen, as the web app's `_group_counts`.
+    @Test func runningIsOfferedWithMoreThanOneKindOfRun() {
+        #expect(SportGroup.offered(among: ["Run", "Yoga"]).isEmpty)
+        #expect(SportGroup.offered(among: ["Run", "TrailRun"]).map(\.name) == ["Running"])
+        #expect(SportGroup.offered(among: ["Yoga"], chosen: ["Running"]).map(\.name) == ["Running"])
+    }
+
     @Test func theTotalsQuerySendsTheFilter() throws {
         let filter = ActivityFilter(sportTypes: ["TrailRun", "Run"], gearIDs: ["g1"], dates: .thisYear)
         let endpoint = API.activityTotals(period: .week, bySport: true, filter: filter, now: now, calendar: calendar)

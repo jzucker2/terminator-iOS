@@ -1,0 +1,122 @@
+import Foundation
+import SwiftData
+import TerminatorKit
+import Testing
+@testable import Terminator
+
+/// What's older than a pull brings (the server's 0.73.0): the activities list going on past
+/// the newest 600, and a chart's "All" reading its whole history, both into the cache.
+extension AppModelTests {
+    private func loggedIn() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+    }
+
+    private func activities() throws -> Int {
+        try model.container.mainContext.fetchCount(FetchDescriptor<CachedActivity>())
+    }
+
+    /// 600 more, older than the sample's 4: the pull keeps the newest 600.
+    private func olderOnes() {
+        server.withState { state in
+            let template = state.activities[0]
+            state.activities += (1...600).map { index in
+                var old = template
+                old.id = UUID()
+                old.startDate = .now - 86400 * Double(10 + index)
+                return old
+            }
+        }
+    }
+
+    @Test func olderActivitiesAreReadIntoTheCacheAsTheListGoesOn() async throws {
+        olderOnes()
+        try await loggedIn()
+        #expect(try activities() == 600)
+        await model.checkOlderActivities()
+        #expect(model.olderActivities == .more)
+
+        await model.loadOlderActivities()
+        #expect(try activities() == 604)
+        #expect(model.olderActivities == .none)
+        await model.loadOlderActivities()  // nothing left: not asked
+        #expect(server.requests.filter { $0 == "GET activities" }.count == 4)
+
+        // A full Strava sync brings an older one, and the server answers `reset`: the list,
+        // which had reached the end, goes on again to it.
+        server.withState { state in
+            var imported = state.activities[0]
+            imported.id = UUID()
+            imported.startDate = .now - 86400 * 2000
+            state.activities.append(imported)
+        }
+        await model.refresh(everything: true)
+        #expect(model.olderActivities == .more)
+        while model.olderActivities == .more { await model.loadOlderActivities() }
+        #expect(model.olderActivities == .none)
+        #expect(try activities() == 605)
+
+        // Reset local data: the pull brings the newest 600 again, and the list can go on again.
+        await model.resetLocalData()
+        #expect(model.olderActivities == .unknown)
+        await model.checkOlderActivities()
+        #expect(model.olderActivities == .more)
+        while model.olderActivities == .more { await model.loadOlderActivities() }
+        #expect(try activities() == 605)
+
+        await model.logOut()
+        #expect(model.olderActivities == .unknown)
+    }
+
+    /// A page the syncs' stop cut off (for a log out, reset or start over) isn't tried again until
+    /// the cache is wiped: tried at once, it would be refused over and over while they stop, and
+    /// could then write into the cache about to go.
+    @Test func aPageCutOffByStoppingTheSyncsWaitsForTheWipe() async throws {
+        olderOnes()
+        try await loggedIn()
+        server.gate.hold("GET activities")
+        let load = Task { await model.loadOlderActivities() }
+        await server.gate.arrival(of: "GET activities")
+        let asked = server.requests.filter { $0 == "GET activities" }.count
+        await model.engine?.cancelSyncs()
+        await load.value
+        #expect(model.olderActivities == .loading)
+        server.gate.release("GET activities")
+        await model.loadOlderActivities()  // the row, still showing loading: not asked again
+        #expect(server.requests.filter { $0 == "GET activities" }.count == asked)
+
+        await model.resetLocalData()
+        #expect(model.olderActivities == .unknown)
+    }
+
+    @Test func offlineTheListSaysOlderOnesComeOnline() async throws {
+        olderOnes()
+        try await loggedIn()
+        server.isOffline = true
+        await model.loadOlderActivities()
+        #expect(model.olderActivities == .failed("Older activities show once you're online."))
+        server.isOffline = false
+        await model.loadOlderActivities()  // the row's Try again
+        #expect(model.olderActivities == .none)
+        #expect(try activities() == 604)
+    }
+
+    @Test func aChartsAllReadsItsWholeHistoryOrSaysItCant() async throws {
+        try await loggedIn()
+        let old = server.withState { state in
+            var old = state.measurements[0]  // the sample's weight
+            old.id = UUID()
+            old.measuredAt = .now - 86400 * 2000
+            state.measurements.append(old)
+            return old
+        }
+        await model.readHistory(of: .weight)
+        #expect(model.historyReads["weight"] == .done)
+        let weights = try model.container.mainContext.fetch(FetchDescriptor<CachedMeasurement>()).filter { $0.kind == "weight" }
+        #expect(weights.contains { $0.remoteID == old.id })
+
+        server.isOffline = true
+        await model.readHistory(of: nil)
+        #expect(model.historyReads["days"] == .failed("The rest shows once you're online: this is what the phone keeps."))
+    }
+}

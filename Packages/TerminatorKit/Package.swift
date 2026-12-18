@@ -9,7 +9,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "TerminatorKit"),
-        // name_cases.json is the server's own, copied as it is (ServerNameTidyingTests).
-        .testTarget(name: "TerminatorKitTests", dependencies: ["TerminatorKit"], resources: [.copy("Resources/name_cases.json")])
+        // The server's own cases, copied as they are: name_cases.json (ServerNameTidyingTests) and
+        // measurement_change_cases.json (ServerMeasurementChangeTests).
+        .testTarget(
+            name: "TerminatorKitTests", dependencies: ["TerminatorKit"],
+            resources: [.copy("Resources/name_cases.json"), .copy("Resources/measurement_change_cases.json")]
+        )
     ]
 )

@@ -26,15 +26,19 @@ public enum StravaSyncProgress: Equatable, Sendable {
         }
     }
 
-    /// What Settings says. `joined`: the server answered with a sync already queued or running
-    /// (`already_queued`), which it does even when that one isn't full, and doesn't say which, so
-    /// it isn't said to be getting everything.
-    public func message(joined: Bool = false) -> String {
+    /// What Settings says. `full`: whether the sync followed gets everything, as the server says
+    /// (nil until it does). False is an ordinary update that was already under way when
+    /// everything was asked for, which the app follows and then asks again (`askedAgain`, once).
+    public func message(full: Bool? = true, askedAgain: Bool = false) -> String {
         switch self {
-        case .waiting where joined, .running where joined:
-            "A sync was already under way on the server, so this follows it. It may not get everything: "
-                + "once it's done, start this again if anything's still missing."
-        case .finished where joined: "The sync that was under way is done. If anything's still missing, start this again."
+        case .waiting where full == false, .running where full == false:
+            askedAgain
+                ? "An update from Strava is under way again. Once it's done, start this again to get everything."
+                : "An update from Strava was already under way. Once it's done, this asks for everything."
+        case .finished where full == false, .gone where full == false:
+            askedAgain
+                ? "The update that was under way is done, but it didn't get everything. Start this again."
+                : "The update that was under way is done. Asking for everything now."
         case .waiting: "Waiting its turn on the server."
         case .running:
             "Getting every activity from Strava again. This can take a while: Strava lets the server ask for only so many at a time."

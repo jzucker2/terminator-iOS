@@ -10,14 +10,29 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
     /// The server's word for an activity without gear.
     public static let noGear = "none"
 
-    public var sportTypes: Set<String>
+    /// Sport types, and sport groups by name (``SportGroup``: "Running", every kind of run), as
+    /// the server's web app offers them since its 0.72.0. A group's name is never a sport type.
+    public var sportTypes: Set<String> {
+        didSet { matchedSportTypes = Self.expand(sportTypes) }
+    }
     public var gearIDs: Set<String>
     public var dates: DateRange
+
+    /// The sport types chosen, each group's in place of its name: what the list matches, and what
+    /// Totals sends, since the server's `GET /activities/totals` takes sport types only (its web
+    /// app turns a group into its types before asking too). Worked out when they change, not for
+    /// each activity matched (the list can hold thousands since 0.29.0).
+    public private(set) var matchedSportTypes: Set<String>
 
     public init(sportTypes: Set<String> = [], gearIDs: Set<String> = [], dates: DateRange = .all) {
         self.sportTypes = sportTypes
         self.gearIDs = gearIDs
         self.dates = dates
+        matchedSportTypes = Self.expand(sportTypes)
+    }
+
+    private static func expand(_ sports: Set<String>) -> Set<String> {
+        Set(sports.flatMap { SportGroup.named($0)?.sportTypes ?? [$0] })
     }
 
     public var isEmpty: Bool { sportTypes.isEmpty && gearIDs.isEmpty && dates == .all }
@@ -38,7 +53,7 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
     public func matches(
         sportType: String?, gearID: String?, startDate: Date?, now: Date = .now, calendar: Calendar = .current
     ) -> Bool {
-        if !sportTypes.isEmpty, !sportTypes.contains(Self.sport(sportType)) { return false }
+        if !sportTypes.isEmpty, !matchedSportTypes.contains(Self.sport(sportType)) { return false }
         if !gearIDs.isEmpty, !gearIDs.contains(Self.gear(gearID)) { return false }
         if let after = dates.after(now: now, calendar: calendar) {
             guard let startDate, startDate >= after else { return false }
@@ -48,7 +63,7 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
 
     /// `sport_type`, `gear_id` (each repeated, sorted) and `after`, for the server's filters.
     func query(now: Date = .now, calendar: Calendar = .current) -> [URLQueryItem] {
-        var items = sportTypes.sorted().map { URLQueryItem(name: "sport_type", value: $0) }
+        var items = matchedSportTypes.sorted().map { URLQueryItem(name: "sport_type", value: $0) }
             + gearIDs.sorted().map { URLQueryItem(name: "gear_id", value: $0) }
         if let after = dates.after(now: now, calendar: calendar) {
             // With its offset, so the server doesn't read it in its own time zone.

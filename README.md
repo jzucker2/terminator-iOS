@@ -46,16 +46,21 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
   Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
-  notifications again, without opening it. Filter the list by sport, gear and date, and see
+  notifications again, without opening it. Filter the list by sport (or "Running, every kind"),
+  gear and date, and see
   totals of what the filter matches per week, month or year, charted by sport (totals need the
   network). An activity's page can have the server get its full details from Strava, which a
   sync leaves out (the description, laps, splits and best efforts among them), or in the
   background when Strava is busy, and get them again once it has them. They're kept with the
   activity, so they show offline, with its calories, temperature and perceived exertion.
+  A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
+  them too.
 - **Health:** body measurements and daily step totals from Apple Health, each with a chart over
-  a month, three months, a year or all that's kept (steps with your goal). Each measurement
+  a month, three months, a year or all of it (steps with your goal): "All" reads the rest of
+  the history from the server once, and keeps it. Each measurement
   shows its change since the one before, green toward your goal for it and red away (goals are
-  picked in Settings, lose, gain or keep). Swipe to delete.
+  picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
+  server's web app has them, for daily weigh-ins. Swipe to delete.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
   and Totals open their page in the server's web app, in Safari.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
@@ -97,7 +102,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   the notification and stretch settings; editing name presets needs the network.
 - **Get everything from Strava again:** for the server's admins, Settings › Sync has the server
   pull every activity from Strava again, follows it while the app is open, then pulls what it
-  brought.
+  brought. When an ordinary update was already under way, it says so, follows that, and asks
+  for everything once it's done.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
   login tokens, resetting local data.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, the
@@ -129,6 +135,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.29.0 | 0.73.0 | Paging past the cache (`next_cursor`, the `Link` header), and whether a Strava sync gets everything (`full`) |
 | 0.27.0 | 0.71.0 | Measurement goals (`measurement_goals`, `keep_within`), and whether you're an admin (`is_superuser`) |
 | 0.24.0 | 0.69.0 | Your time zone in Settings (`time_zone`) |
 | 0.23.0 | 0.68.0 | A sync finishing and check-in reminders (`notify_sync_done`, `check_in_reminders`), and an activity's full details |

@@ -65,7 +65,7 @@ public actor SyncStore {
     }
 
     /// Stores these as the server has them, and returns the cached rows that weren't among them.
-    private func upsertActivities(_ dtos: [ActivityDTO]) throws -> [UUID: CachedActivity] {
+    func upsertActivities(_ dtos: [ActivityDTO]) throws -> [UUID: CachedActivity] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedActivity>())
         var byID = Dictionary(existing.map { ($0.remoteID, $0) }, uniquingKeysWith: { first, _ in first })
         let queued = try queuedActivityChanges()
@@ -96,7 +96,7 @@ public actor SyncStore {
         try modelContext.save()
     }
 
-    private func upsertMeasurements(_ dtos: [MeasurementDTO]) throws -> [UUID: CachedMeasurement] {
+    func upsertMeasurements(_ dtos: [MeasurementDTO]) throws -> [UUID: CachedMeasurement] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedMeasurement>())
         var byRemoteID: [UUID: CachedMeasurement] = [:]
         for row in existing {
@@ -125,7 +125,7 @@ public actor SyncStore {
         try modelContext.save()
     }
 
-    private func upsertDays(_ dtos: [DayDTO]) throws -> [String: CachedDay] {
+    func upsertDays(_ dtos: [DayDTO]) throws -> [String: CachedDay] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedDay>())
         // Every cached day's date again from its day, as an unchanged day isn't sent again: one saved
         // before days were read as Gregorian, or in another time zone, would keep its old date.
@@ -143,13 +143,6 @@ public actor SyncStore {
             }
         }
         return byKey
-    }
-
-    /// Whether this user's profile is cached: if not, the cache is new (logged in again, or
-    /// started over) and a `/changes` cursor kept from before would leave it empty.
-    public func hasProfile(_ userID: UUID) throws -> Bool {
-        let target = userID
-        return try modelContext.fetchCount(FetchDescriptor<CachedProfile>(predicate: #Predicate { $0.userID == target })) > 0
     }
 
     /// Stores a `/changes` answer's activities, measurements and days, and its deleted check-ins,
@@ -191,9 +184,11 @@ public actor SyncStore {
         try modelContext.save()
     }
 
+    /// Newer than the oldest a pull sent. One as old may share its time and sort after it, on a
+    /// page the pull didn't read (one the list or a chart read since), so it stays.
     nonisolated private static func isWithinWindow(_ date: Date?, oldest: Date?) -> Bool {
         guard let date, let oldest else { return false }
-        return date >= oldest
+        return date > oldest
     }
 
     // MARK: Changes made in the app

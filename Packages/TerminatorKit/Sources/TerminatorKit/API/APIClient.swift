@@ -43,7 +43,7 @@ public actor APIClient {
     public func logIn(server: URL, email: String, password: String, device: DeviceInfo) async throws -> Credentials {
         let tokens = try await perform(
             API.deviceLogin(email: email, password: password, device: device), server: server, token: nil
-        )
+        ).value
         let login = Credentials(
             serverURL: server, email: email, accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken, deviceID: tokens.deviceID
@@ -57,7 +57,7 @@ public actor APIClient {
     /// the login. A code works once: a used, wrong or expired one is `401`.
     @discardableResult
     public func logIn(pairing: PairingLink, device: DeviceInfo) async throws -> Credentials {
-        let tokens = try await perform(API.devicePair(code: pairing.code, device: device), server: pairing.server, token: nil)
+        let tokens = try await perform(API.devicePair(code: pairing.code, device: device), server: pairing.server, token: nil).value
         let login = Credentials(
             serverURL: pairing.server, email: nil, accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken, deviceID: tokens.deviceID
@@ -137,10 +137,31 @@ public actor APIClient {
     /// a bug report from the login screen asks the server being logged in to.
     public func send<Response>(_ endpoint: Endpoint<Response>, to server: URL) async throws -> Response {
         guard !endpoint.requiresAuth else { throw APIError.notLoggedIn }
-        return try await perform(endpoint, server: server, token: nil)
+        return try await perform(endpoint, server: server, token: nil).value
     }
 
     public func send<Response>(_ endpoint: Endpoint<Response>) async throws -> Response {
+        try await exchange(endpoint).value
+    }
+
+    /// A page of a list the server pages with a `Link` header (`GET /apple-health/measurements`,
+    /// its 0.73.0), and the request for the next page when there's one: the header's address,
+    /// a path on this server, resolved against this request's.
+    public func sendPage<Item>(_ endpoint: Endpoint<[Item]>) async throws -> LinkedPage<Item> {
+        let (items, response) = try await exchange(endpoint)
+        let next = response.value(forHTTPHeaderField: "Link")
+            .flatMap(LinkedPage<Item>.nextTarget)
+            .flatMap { URL(string: $0, relativeTo: response.url) }
+            .map { address -> Endpoint<[Item]> in
+                var page = endpoint
+                page.address = address.absoluteURL
+                return page
+            }
+        return LinkedPage(items: items, next: next)
+    }
+
+    /// Sends a request with the login, refreshing it once when it's refused.
+    private func exchange<Response>(_ endpoint: Endpoint<Response>) async throws -> (value: Response, response: HTTPURLResponse) {
         guard let login = credentials.load() else { throw APIError.notLoggedIn }
         guard endpoint.requiresAuth else {
             return try await perform(endpoint, server: login.serverURL, token: nil)
@@ -201,7 +222,7 @@ public actor APIClient {
             return current  // another request refreshed it already
         }
         let task = Task<Credentials, any Error> {
-            let tokens = try await perform(API.refresh(stale.refreshToken), server: stale.serverURL, token: nil)
+            let tokens = try await perform(API.refresh(stale.refreshToken), server: stale.serverURL, token: nil).value
             // The login may have changed while the refresh was out (logged out, or logged in
             // again): saving now would bring the old one back. Checked and saved in one step on
             // this actor.
@@ -231,16 +252,16 @@ public actor APIClient {
 
     private func perform<Response>(
         _ endpoint: Endpoint<Response>, server: URL, token: String?
-    ) async throws -> Response {
+    ) async throws -> (value: Response, response: HTTPURLResponse) {
         let request = try Self.makeRequest(endpoint, server: server, token: token)
         let (data, response) = try await transport.send(request)
         switch response.statusCode {
         case 200..<300:
             if Response.self == EmptyResponse.self, let empty = EmptyResponse() as? Response {
-                return empty
+                return (empty, response)
             }
             do {
-                return try decoder.decode(Response.self, from: data)
+                return (try decoder.decode(Response.self, from: data), response)
             } catch {
                 throw APIError.decoding(String(describing: error))
             }
@@ -253,16 +274,7 @@ public actor APIClient {
     }
 
     static func makeRequest<Response>(_ endpoint: Endpoint<Response>, server: URL, token: String?) throws -> URLRequest {
-        let base = endpoint.outsideAPI ? server : server.appending(path: apiPrefix)
-        let url = base.appending(path: endpoint.path)
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            throw APIError.transport("Bad server address: \(server)")
-        }
-        if !endpoint.query.isEmpty {
-            components.queryItems = endpoint.query
-        }
-        guard let finalURL = components.url else { throw APIError.transport("Bad address: \(url)") }
-        var request = URLRequest(url: finalURL)
+        var request = URLRequest(url: try address(of: endpoint, server: server))
         request.httpMethod = endpoint.method.rawValue
         request.timeoutInterval = endpoint.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -274,5 +286,44 @@ public actor APIClient {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         return request
+    }
+
+    private static func address<Response>(of endpoint: Endpoint<Response>, server: URL) throws -> URL {
+        if let given = endpoint.address {
+            // An address from an answer goes only to the server it came from: the login's
+            // token is never sent anywhere else.
+            guard given.scheme == server.scheme, given.host() == server.host(), given.port == server.port else {
+                throw APIError.transport("The server gave an address on another server: \(given.host() ?? "none")")
+            }
+            return given
+        }
+        let base = endpoint.outsideAPI ? server : server.appending(path: apiPrefix)
+        let url = base.appending(path: endpoint.path)
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            throw APIError.transport("Bad server address: \(server)")
+        }
+        if !endpoint.query.isEmpty {
+            components.queryItems = endpoint.query
+        }
+        guard let finalURL = components.url else { throw APIError.transport("Bad address: \(url)") }
+        return finalURL
+    }
+}
+
+/// A page of a list paged with a `Link` header, and the request for the next one (nil: the last).
+public struct LinkedPage<Item: Decodable & Sendable>: Sendable {
+    public var items: [Item]
+    public var next: Endpoint<[Item]>?
+
+    /// The target of a `Link` header's `rel="next"`: `</api/v1/...?cursor=...>; rel="next"`.
+    static func nextTarget(_ header: String) -> String? {
+        for link in header.split(separator: ",") {
+            let parts = link.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let target = parts.first, target.hasPrefix("<"), target.hasSuffix(">"),
+                  parts.dropFirst().contains(where: { $0.replacingOccurrences(of: "\"", with: "") == "rel=next" })
+            else { continue }
+            return String(target.dropFirst().dropLast())
+        }
+        return nil
     }
 }

@@ -193,8 +193,8 @@ Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrow
 activities as the server's filters would match them (`unknown` for no sport, `none` for no
 gear), so it works offline. Its totals (`GET /activities/totals`) send the same filter and are
 read from the server as the Totals screen shows them, not cached: they add up every activity,
-and the cache holds only the newest 600. So the list and the totals can differ for a date range
-reaching back past the cache.
+and the cache holds only the newest 600 and those older ones the list has scrolled to. So the
+list and the totals can differ for a date range reaching back past the cache.
 
 The workout rotation's rules (`GET`/`PUT /rotation/rules`: its days, the workouts paused, and
 whether Home shows it) are one row, `CachedRotation`, kept as JSON (lists of lists, only shown
@@ -325,6 +325,40 @@ again, so every cached activity gets its calories, temperature and perceived exe
 
 A full pull fetches the newest activities (pages of 200, up to 600), measurements (500), daily
 totals (366 days), all the gear and all the injuries, and applies each with `SyncStore.apply…`.
+Activities' pages go by `next_cursor` (the server's 0.73.0, sent back as `cursor`), which starts
+right after the last page's last activity, so one added or deleted meanwhile never makes another
+come twice or go missing, as an offset would.
+
+### Older than a pull brings
+
+What's older than a full pull is read as the screens ask for it and kept in the cache like the
+rest (`SyncEngine+History`, `SyncStore+History`), so it shows offline afterwards; reading it
+needs the network. Nothing prunes it yet (a roadmap item).
+
+- **Activities**, as the list scrolls: its last row reads the next page of 200 while it's on
+  screen. It goes on from the cursor the pull's last page gave, kept beside the `/changes`
+  cursor (`ChangesCursors`, name `olderActivities`) with the activity it starts after. That
+  holds only while that activity is cached: once the cache has started over, the list reads
+  from the newest again, past the pages already cached. An ordinary pull doesn't move a cursor
+  that older pages have taken further back; a `reset` does (a full Strava sync may have brought
+  older ones), and the list then goes on past the pages it has. An older page checks only the
+  stretch strictly inside it for activities deleted on the server (`applyOlderActivities`), and
+  the last also those as old or older, so storing one never touches newer rows, nor one sharing
+  the page's first or last start time, which may sit on the page beside it. For the same reason
+  a pull's window leaves alone a row as old as its oldest. `/changes` keeps them all up to date
+  as it does the rest.
+- **A Health chart's "All"** reads that chart's whole history once a launch: every measurement
+  of its kind, following `GET /apple-health/measurements`' `Link` header to the end (a cursor
+  that loses none of several measured at the same moment, as asking again with `before` would),
+  or every day's totals, a page of days at a time back with `until`. They replace that kind's,
+  or every day's, cached rows. `APIClient.sendPage` follows a `Link` only on the logged-in
+  server's own host, so the token never goes anywhere else.
+
+Both kinds of read check for deleted rows only among those cached before they asked, so what a
+sync stores meanwhile is never taken for deleted. They run as tasks `cancelSyncs` stops and waits
+for, as it does a sync, and none starts while it runs (it ends cancelled), so a read cut off by
+logging out or resetting stores nothing after. After each sync the list asks the engine again
+whether older activities remain, so one that had reached the end goes on after a `reset`.
 `GET /injuries` has each injury's latest check-in only, so the rest come one injury at a time,
 for current ones and any whose latest check-in isn't the one cached
 (`SyncStore.injuriesNeedingCheckIns`); one without check-ins needs none.
@@ -471,6 +505,25 @@ said in words too; `keep` counts a change within the kind's `keep_within` (`GET
 /apple-health/kinds`, read once per launch and kept in `UserDefaults`) as kept, and isn't
 coloured until the server has said. Goals change offline like the other preferences, a kind at a
 time (`PreferencesUpdate.measurementGoal`, keyed `preferences:measurement_goals.<kind>`).
+
+**Over a week and a month (0.29.0).** Beside the change since the one before, each measurement
+shows its change against the last one on or before the day 7 and 30 days back
+(`MeasurementChange.over`), saying how many days it covers after a gap, and nothing further
+back than 10 and 45 days. The rule is the server's (its 0.74.0, "Against a week and a month ago"
+in its `docs/apple-health.md`), worked out here from the cache so it shows offline and with
+changes queued; `ServerMeasurementChangeTests` checks it against the server's
+`tests/measurement_change_cases.json`, copied as it is.
+
+- **Days are the phone's, not the account's.** The server counts the days in the account's time
+  zone (or its own `TIMEZONE` until one is picked); the app counts them in the phone's, the zone
+  the list shows each measurement's date in, so the days it counts are the days you see. When the
+  two zones differ, a measurement near midnight falls on another day for each, so the app and the
+  web app can compare it with different earlier ones, or one shows a change and the other none
+  (just inside 7 days back for one, just outside for the other). Home's week does the same (see
+  "The cache"). The user's decision (0.29.0); counting in the account's zone instead would mean
+  passing it to `DayKey(date:calendar:)` for both the row and the ones before it.
+- Days are counted by the date alone (`DayKey`), so a clock change between the two never makes
+  one more or less.
 
 ## Push notifications
 

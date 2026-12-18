@@ -21,6 +21,9 @@ public struct Endpoint<Response: Decodable & Sendable>: Sendable {
     public var outsideAPI: Bool
     /// How long to wait for an answer, in seconds.
     public var timeout: TimeInterval
+    /// An address the server gave, sent as it is in place of `path` and `query`: a list's next
+    /// page (its `Link` header). Only ever on the logged-in server (``APIClient`` checks).
+    public var address: URL?
 
     public init(
         _ method: HTTPMethod, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
@@ -159,11 +162,11 @@ public enum API {
         Endpoint(.get, "jobs/\(id)")
     }
 
-    public static func activities(limit: Int, offset: Int) -> Endpoint<ActivityPage> {
-        Endpoint(.get, "activities", query: [
-            URLQueryItem(name: "limit", value: String(limit)),
-            URLQueryItem(name: "offset", value: String(offset))
-        ])
+    /// The newest activities, then each page after with the last one's `next_cursor` (the
+    /// server's 0.73.0), which starts right after it whatever was added or deleted meanwhile.
+    public static func activities(limit: Int, cursor: String? = nil) -> Endpoint<ActivityPage> {
+        Endpoint(.get, "activities", query: [URLQueryItem(name: "limit", value: String(limit))]
+            + (cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []))
     }
 
     /// `dryRun`: every check runs and the answer is the activity as it would be, but nothing
@@ -208,16 +211,23 @@ public enum API {
         Endpoint(.get, "client-config")
     }
 
-    public static func measurements(limit: Int) -> Endpoint<[MeasurementDTO]> {
-        Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))])
+    /// The newest measurements (of `kind`, if given). When there are more, the answer's `Link`
+    /// header has the next page (the server's 0.73.0): ``APIClient/sendPage(_:)`` follows it.
+    public static func measurements(limit: Int, kind: String? = nil) -> Endpoint<[MeasurementDTO]> {
+        Endpoint(.get, "apple-health/measurements", query: [URLQueryItem(name: "limit", value: String(limit))]
+            + (kind.map { [URLQueryItem(name: "kind", value: $0)] } ?? []))
     }
 
     public static func deleteMeasurement(_ id: UUID) -> Endpoint<EmptyResponse> {
         Endpoint(.delete, "apple-health/measurements/\(id.uuidString.lowercased())")
     }
 
-    public static func days(limit: Int) -> Endpoint<[DayDTO]> {
-        Endpoint(.get, "apple-health/daily", query: [URLQueryItem(name: "limit", value: String(limit))])
+    /// The newest `limit` days with totals, up to `until` (included) if given: the next page is
+    /// asked for with the day before the oldest one received, until one comes back with fewer
+    /// than `limit` days (the last; no empty page is asked for to find out).
+    public static func days(limit: Int, until: DayKey? = nil) -> Endpoint<[DayDTO]> {
+        Endpoint(.get, "apple-health/daily", query: [URLQueryItem(name: "limit", value: String(limit))]
+            + (until.map { [URLQueryItem(name: "until", value: $0.rawValue)] } ?? []))
     }
 
     public static func deleteDay(_ day: DayKey) -> Endpoint<EmptyResponse> {

@@ -60,7 +60,7 @@ struct APIClientTests {
         let run = try #require(server.withState { $0.activities.first })
         #expect(run.detailsFetchedAt == nil)
         #expect(API.fetchDetails(run.id).path == "activities/\(run.id.uuidString.lowercased())/fetch-details")
-        let listed = try #require(try await api.send(API.activities(limit: 50, offset: 0)).items.first { $0.id == run.id })
+        let listed = try #require(try await api.send(API.activities(limit: 50)).items.first { $0.id == run.id })
         #expect(!listed.missing.isEmpty)
         let fetched = try await api.send(API.fetchDetails(run.id))
         #expect(fetched.id == run.id)
@@ -100,7 +100,10 @@ struct APIClientTests {
         let job = try await api.send(API.syncStrava(full: true))
         #expect(!job.alreadyQueued)
         // Sent again while it waits: the same job, as the server's `enqueue_once`.
-        #expect(try await api.send(API.syncStrava(full: true)) == JobAccepted(jobID: job.jobID, status: "queued", alreadyQueued: true))
+        #expect(job.full == true)
+        #expect(try await api.send(API.syncStrava(full: true)) == JobAccepted(
+            jobID: job.jobID, status: "queued", alreadyQueued: true, full: true
+        ))
         #expect(server.withState { $0.stravaSyncs } == [FakeStravaSync(jobID: job.jobID, full: true)])
 
         var seen: [StravaSyncProgress] = []
@@ -262,7 +265,7 @@ struct APIClientTests {
     @Test func anActivitysOwnEndpointsSendItsDetails() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
-        let page = try await api.send(API.activities(limit: 50, offset: 0)).items
+        let page = try await api.send(API.activities(limit: 50)).items
         #expect(page.allSatisfy { $0.details == nil })
         let fetched = try #require(page.first { $0.detailsFetchedAt != nil })  // fetched by the server on its own
         #expect(fetched.caloriesKcal != nil && fetched.perceivedExertion != nil)  // on every activity
@@ -320,7 +323,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.71.0")
+        #expect(version.version == "0.73.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -332,7 +335,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.71.0")
+        #expect(version.version == "0.73.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }
@@ -441,9 +444,9 @@ struct APIClientTests {
 
     @Test func buildsRequestsUnderTheAPIPrefix() throws {
         let request = try APIClient.makeRequest(
-            API.activities(limit: 20, offset: 40), server: URL(string: "https://example.com/terminator")!, token: "abc"
+            API.activities(limit: 20, cursor: "eyJ0IjpudWxsfQ"), server: URL(string: "https://example.com/terminator")!, token: "abc"
         )
-        #expect(request.url?.absoluteString == "https://example.com/terminator/api/v1/activities?limit=20&offset=40")
+        #expect(request.url?.absoluteString == "https://example.com/terminator/api/v1/activities?limit=20&cursor=eyJ0IjpudWxsfQ")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer abc")
         #expect(request.httpMethod == "GET")
     }

@@ -112,6 +112,13 @@ final class AppModel {
     var stravaSyncPollInterval: Duration = .seconds(5)
     /// Follows that job while the app is open, whichever screen is (`followStravaSync`).
     @ObservationIgnored var stravaSyncFollower: Task<Void, Never>?
+    /// Whether there are activities older than the cache, and a page of them being read, for
+    /// the list's last row (`AppModel+History`).
+    var olderActivities = OlderActivitiesState.unknown
+    /// A chart's "All" reading its whole history, by chart (`days`, a kind), and what came of it.
+    var historyReads: [String: HistoryRead] = [:]
+    /// Goes up each time the cache is wiped, so a history read cut off by it says nothing after.
+    @ObservationIgnored var historyEpoch = 0
     /// Activities whose laps and splits are being read from the server, so a page opened again
     /// meanwhile doesn't ask twice.
     @ObservationIgnored var loadingDetails: Set<UUID> = []
@@ -321,6 +328,7 @@ final class AppModel {
         lastReport = nil
         selectedActivityID = nil
         openedInjuryID = nil
+        forgetHistoryReads()
         Log.sync.notice("Local data reset")
         await refresh()
     }
@@ -344,12 +352,14 @@ final class AppModel {
         } catch {
             // The alert comes back at the next launch, and the log says why.
             Log.app.error("Couldn't start over with new saved data: \(error.localizedDescription, privacy: .public)")
+            forgetHistoryReads()  // a read the stop cut off tries again, on the same cache
             return
         }
         storeProblem = nil
         storeCouldNotOpen = false
         selectedActivityID = nil
         openedInjuryID = nil
+        forgetHistoryReads()
         if engine != nil {
             engine = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: changesCursors)
         }
@@ -391,6 +401,7 @@ final class AppModel {
         stravaSync = nil
         stravaSyncFollower?.cancel()
         stravaSyncFollower = nil
+        forgetHistoryReads()
         // Reads still on their way end without storing (another login's): the next login's pages
         // start their own rather than waiting on them.
         loadingDetails = []
@@ -437,6 +448,9 @@ final class AppModel {
         await presets
         await kinds
         lastReport = .newest(lastReport, report)
+        // A `reset` pull starts the list's older pages again from its own end (a full Strava sync
+        // may have brought older ones): a list that had reached the end goes on again.
+        await recheckOlderActivities()
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
         }
