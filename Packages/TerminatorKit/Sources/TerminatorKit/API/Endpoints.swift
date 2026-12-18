@@ -146,6 +146,19 @@ public enum API {
         Endpoint(.post, "activities/\(id.uuidString.lowercased())/details-job")
     }
 
+    /// Has the server pull activities from Strava: with `full`, every one again, as linking Strava
+    /// does. `202` at once with the job; while one is queued or running, that one again
+    /// (`already_queued`), so sending it twice queues one. `404` with no Strava account linked.
+    public static func syncStrava(full: Bool) -> Endpoint<JobAccepted> {
+        Endpoint(.post, "strava/sync", query: full ? [URLQueryItem(name: "full", value: "true")] : [])
+    }
+
+    /// A background job of the user's. `404` once the server has let it go (a finished one is kept
+    /// for a while) or for another user's.
+    public static func job(_ id: String) -> Endpoint<JobStatusDTO> {
+        Endpoint(.get, "jobs/\(id)")
+    }
+
     public static func activities(limit: Int, offset: Int) -> Endpoint<ActivityPage> {
         Endpoint(.get, "activities", query: [
             URLQueryItem(name: "limit", value: String(limit)),

@@ -178,6 +178,26 @@ public struct JobAccepted: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /jobs/{id}`: a background job's state, as RQ names it (`queued`, `started`, `deferred`,
+/// `scheduled`, `finished`, `failed`, `stopped`, `canceled`), and the first line of its error when
+/// it failed. Its `result` isn't read.
+public struct JobStatusDTO: Codable, Sendable, Equatable {
+    public var jobID: String
+    public var status: String
+    public var error: String?
+
+    public init(jobID: String, status: String, error: String? = nil) {
+        self.jobID = jobID
+        self.status = status
+        self.error = error
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case status, error
+        case jobID = "job_id"
+    }
+}
+
 // MARK: - Activities
 
 public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {

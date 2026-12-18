@@ -96,6 +96,12 @@ final class AppModel {
     var notifyAgain: [UUID: ActivityRequestState] = [:]
     /// Each activity's "get its full details", while it's asked and what came of it.
     var fullDetails: [UUID: ActivityRequestState] = [:]
+    /// "Get everything from Strava again": the job and how far it's got, kept here so Settings
+    /// closing and opening again finds it.
+    var stravaSync: StravaSyncState?
+    /// How often Settings asks how that job is getting on (a full sync takes minutes or more);
+    /// tests make it short.
+    var stravaSyncPollInterval: Duration = .seconds(5)
     /// Activities whose laps and splits are being read from the server, so a page opened again
     /// meanwhile doesn't ask twice.
     @ObservationIgnored var loadingDetails: Set<UUID> = []
@@ -376,6 +382,7 @@ final class AppModel {
         namePresets = nil
         notifyAgain = [:]
         fullDetails = [:]
+        stravaSync = nil
         // Reads still on their way end without storing (another login's): the next login's pages
         // start their own rather than waiting on them.
         loadingDetails = []
