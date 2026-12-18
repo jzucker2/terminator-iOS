@@ -69,8 +69,8 @@ extension CachedDay {
     /// Its totals, for a chart. Its date is worked out again from its day ("2026-12-17"): the
     /// stored one is that day's midnight where the phone was when the row was first saved, which a
     /// later time zone would put on another day.
-    public func totals(timeZone: TimeZone = .current) -> DayTotals {
-        let date = HealthChart.midnight(ofDay: dayKey, timeZone: timeZone) ?? date
+    public func totals(calendar: Calendar = .current) -> DayTotals {
+        let date = DayKey(rawValue: dayKey)?.date(calendar: calendar) ?? date
         return DayTotals(
             date: date, steps: steps, distanceMeters: distanceMeters, flightsClimbed: flightsClimbed, activeEnergyKcal: activeEnergyKcal
         )
@@ -145,15 +145,6 @@ public enum HealthChart {
             .compactMap { day in kind.value(of: day, system: system).map { (date: day.date, value: $0) } }
             .enumerated()
             .map { index, point in ChartPoint(id: index, date: point.date, value: point.value) }
-    }
-
-    /// The start of a day the server names ("2026-12-17") in `timeZone`. The server's days are
-    /// Gregorian whatever the phone's calendar is: read in a Japanese or Buddhist one, "2026" would
-    /// be a year of its era.
-    public static func midnight(ofDay key: String, timeZone: TimeZone) -> Date? {
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = timeZone
-        return DayKey(rawValue: key)?.date(calendar: gregorian)
     }
 
     /// Whether a change is nothing at the one decimal the charts write it with.

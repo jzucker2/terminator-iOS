@@ -67,16 +67,6 @@ import Testing
         #expect(Set(points.map(\.id)).count == 2)
     }
 
-    /// A day's key is a Gregorian date, read at its midnight in the phone's time zone, whatever
-    /// calendar the phone uses.
-    @Test func aDayIsReadAsGregorianInTheTimeZone() {
-        let newYork = TimeZone(identifier: "America/New_York")!
-        #expect(HealthChart.midnight(ofDay: "2026-12-17", timeZone: newYork) == date(2026, 12, 17, hour: 0))
-        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
-        #expect(HealthChart.midnight(ofDay: "2026-12-17", timeZone: tokyo)?.timeIntervalSince1970 == 1_797_433_200)
-        #expect(HealthChart.midnight(ofDay: "not a day", timeZone: tokyo) == nil)
-    }
-
     /// A change too small to show at one decimal is no change.
     @Test func aChangeTooSmallToShowIsNone() {
         #expect(HealthChart.isNoChange(0.04))

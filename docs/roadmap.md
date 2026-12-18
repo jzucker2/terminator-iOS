@@ -224,12 +224,6 @@ logs directly from the Collector.
   `WEB_ENABLED=false` answers the links with a 404, and nothing tells the app. The server's
   `GET /client-config` (or `/version`) could say whether its web app is on; the app would then
   show the links only when it is. Needs the server's side first.
-- [ ] **Read the server's dates in the Gregorian calendar** (found in 0.21.0): `DayKey` reads and
-  writes the server's `yyyy-MM-dd` with whatever calendar it's given, by default the phone's
-  (`Calendar.current`). On a phone set to another calendar (Buddhist, Japanese, Hebrew…) every
-  server date the app shows is misread: injuries and check-ins, Home, steps, the course, and
-  totals' period titles. Fix it in `DayKey` (a Gregorian calendar in the given calendar's time
-  zone), with tests run under a non-Gregorian `Calendar.current`.
 - [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
   (`by_preset`) as well as by sport; Totals only offers sports.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
@@ -286,6 +280,13 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
+  reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
+  from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,
+  Hebrew…) the app used to misread every server date (injuries and check-ins, Home, steps, the
+  course, totals' titles) and upload Health's days under that calendar's years; dates are still
+  shown in the phone's own calendar. Day rows already cached keep their stored date until their
+  next pull; the charts read it from the key.
 - [x] **"Not in use" collapsed on the Gear screen** (0.25.0): retired gear is one row with how
   many there are, which opens to list them; closed to start with, and remembered open or closed
   between launches (on the phone, not the account). Not in a UI test: the simulator would keep
