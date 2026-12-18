@@ -67,6 +67,15 @@ public enum DisplayFormat {
         isToday(date, now: now, calendar: calendar) ? "Today" : date.formatted(format)
     }
 
+    /// When gear was last used, for its row: "Last used today", "Last used Dec 16", or with the
+    /// year when it isn't this one ("Last used Mar 3, 2025").
+    public static func lastUsed(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        var format = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) { format = format.year() }
+        format.timeZone = calendar.timeZone
+        return "Last used " + (isToday(date, now: now, calendar: calendar) ? "today" : date.formatted(format))
+    }
+
     /// When something started, in the phone's time zone and clock: "Today 7:42 AM", or
     /// "Mon, Dec 14 7:42 AM" (as the locale writes them).
     public static func start(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {

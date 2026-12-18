@@ -55,9 +55,22 @@ struct HomeSummaryTests {
         #expect(week.distanceMeters == 21000)
         #expect(week.movingTimeSeconds == 9480)
         #expect(week.elevationGainMeters == 40)
-        #expect(sports.map(\.sport) == ["Run", "Workout", ""])
+        #expect(sports.map(\.sport) == ["Running", "Workout", ""])
         #expect(sports.first?.count == 2)
         #expect(sports.first?.distanceMeters == 20000)
+    }
+
+    @Test func runsOfEveryKindCountAsOneRunning() {
+        let (week, sports) = HomeSummary.totals(of: [
+            .init(sport: "Run", distanceMeters: 8000, movingTimeSeconds: 2580, elevationGainMeters: nil),
+            .init(sport: "TrailRun", distanceMeters: 10000, movingTimeSeconds: 4000, elevationGainMeters: 300),
+            .init(sport: "VirtualRun", distanceMeters: 5000, movingTimeSeconds: 1500, elevationGainMeters: nil),
+            .init(sport: "Ride", distanceMeters: 30000, movingTimeSeconds: 3600, elevationGainMeters: nil)
+        ])
+        #expect(week.count == 4)
+        #expect(sports.map(\.sport) == ["Running", "Ride"])
+        #expect(sports.first?.count == 3)
+        #expect(sports.first?.distanceMeters == 23000)
     }
 
     @Test func anEmptyWeekHasNoSports() {

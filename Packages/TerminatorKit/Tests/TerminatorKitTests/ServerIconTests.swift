@@ -130,9 +130,39 @@ struct ServerIconTests {
         #expect(ServerIcon.forPreset("My own preset") == nil)
     }
 
+    /// `SPORT_GROUPS` and `GROUP_ICONS` (from its 0.72.0), as `GET /labels`' `sport_groups` lists
+    /// them: name, label, icon and sport types.
+    static let sportGroups: [ServerGroup] = [
+        ServerGroup(group: "Running", label: "Running", icon: "run", sportTypes: ["Run", "TrailRun", "VirtualRun"])
+    ]
+
+    struct ServerGroup {
+        var group: String
+        var label: String
+        var icon: String
+        var sportTypes: [String]
+    }
+
+    @Test func sportTypesCountTogetherAsTheServerGroupsThem() {
+        #expect(SportGroup.all.map(\.name) == Self.sportGroups.map(\.group))
+        for server in Self.sportGroups {
+            let (group, label, icon, types) = (server.group, server.label, server.icon, server.sportTypes)
+            let ours = SportGroup.named(group)
+            #expect(ours?.label == label)
+            #expect(ours?.icon == icon)
+            #expect(ours?.sportTypes == types)
+            #expect(!SportType.all.contains(group), "a group's name is never a sport type")
+            #expect(SportType.displayName(group) == label)
+            #expect(ServerIcon.forSport(group) == "ServerIcon/\(icon)")
+            for type in types { #expect(SportGroup.countedAs(type) == group) }
+        }
+        #expect(SportGroup.countedAs("Ride") == "Ride")
+        #expect(SportGroup.countedAs(nil) == nil)
+    }
+
     @Test func everyIconUsedIsInTheCatalogList() {
         let used = Set(ServerIcon.sports.values).union(ServerIcon.gear.values).union(ServerIcon.presets.values)
-            .union([ServerIcon.generic])
+            .union([ServerIcon.generic]).union(SportGroup.all.map(\.icon))
         #expect(used.isSubset(of: Set(ServerIcon.all)))
     }
 

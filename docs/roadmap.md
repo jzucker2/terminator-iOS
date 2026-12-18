@@ -19,7 +19,15 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **A measurement's change against a week or a month ago**, beside the one since the one
-  before, for daily weigh-ins. To decide with the server, so the web app shows the same.
+  before, for daily weigh-ins. To decide with the server, so the web app shows the same
+  (asked on the server's repo, its issue #99). To decide:
+  - which measurement is "a week ago": the nearest to 7 days back, or the last on or before that
+    day; and what shows when there's none near it (a gap in weigh-ins).
+  - whether "a month" is 30 days or the same day last month.
+  - where it's worked out: each side from its own data (the app from its cache, offline and with
+    changes queued, as Home's weeks are since 0.28.0), or sent by the server with each
+    measurement or kind.
+  - whether it's coloured by the kind's goal, as the change since the one before is (0.27.0).
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
@@ -30,6 +38,22 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Activities
 
+- [ ] **"Running" in the Activities and Totals filters**, as the server's web app offers since its
+  0.72.0: one choice for runs of every kind (its `sport_groups`, already copied into
+  `SportGroup` for Home). The Activities list filters the cache, so that's the app's; Totals asks
+  the server, whose `GET /activities/totals` takes `sport_type` repeated and only sport types
+  (its web app turns a group into its types before asking, as of its 0.72.0), so the app would
+  send each of the group's sport types.
+- [ ] **Revisit: Home's last weeks from the cache or from `GET /home`** (decided for 0.28.0: the
+  cache). Home works out this week against last and the 8 weeks' charts from cached activities,
+  as it does the week, so they show offline and with changes still queued, from one source. The
+  server's 0.72.0 sends the same sums in `GET /home` (`recent_weeks`, `recent_garmin_devices`),
+  which the app doesn't read. Reasons to switch: matching the web app exactly (its week is in
+  the server's time zone, the phone's in its own; it groups by `sport_groups` as they are on the
+  server that day), or a cache that no longer holds 8 weeks (it keeps the newest 600 activities,
+  so only at about ten a day; see "Page through all activities"). Switching would mean decoding
+  both, saving them with `CachedHome` (a new schema version), and adding them to the server's
+  `tests/test_mobile_app.py`; queued changes would then show only after the next pull.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
@@ -255,6 +279,20 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **When gear was last used, on Gear's list** (0.28.0): each row says "Last used today" or
+  "Last used Dec 16" (with the year when it isn't this one) under its kind and distance, from
+  the server's `last_used_at`, which the app already kept for ordering gear in Edit. Gear never
+  used shows nothing.
+- [x] **Home: this week against last, and the last 8 weeks** (0.28.0; issue #48, the server's
+  0.72.0): each sport on Home says how this week compares with the whole of last week ("▲ 7.00 km
+  vs last week", by distance, or by time for a sport without any; "Same as last week", "None last
+  week"), a line under the week's totals gives last week's, and a new "Last 8 weeks" section
+  charts the three sports with the most activities, one bar a week, with the Garmin devices
+  behind them. Runs of every kind are one "Running" (`SportGroup`, copied from the server's
+  `sport_groups`), on Home's week too. The week's activities show only the newest 5 at first,
+  with "Show all" for the rest, so a busy week doesn't push Home's other sections far down.
+  Worked out from the cache (`HomeSummary+Weeks`), not
+  read from `GET /home`: see "Revisit" under Activities.
 - [x] **Health's sync tested on the Mac** (0.27.0): `HealthSync` moved into the package behind
   `HealthSource` (HealthKit's calls only, `HealthKitSource` in the app), with tests against
   `FakeHealthSource` for what's read, watched and sent, an upload that fails keeping its

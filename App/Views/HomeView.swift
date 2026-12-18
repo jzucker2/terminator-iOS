@@ -28,6 +28,13 @@ struct HomeView: View {
             let thisWeek = activities.filter {
                 $0.syncState != .pendingDelete && HomeSummary.isIn(week, start: $0.startDate)
             }
+            // The last weeks, for this week against last and the charts.
+            let weeks = HomeSummary.weeks(endingWith: week)
+            let span = DateInterval(start: weeks.first?.start ?? week.start, end: week.end)
+            let inWeeks = activities.filter {
+                $0.syncState != .pendingDelete && HomeSummary.isIn(span, start: $0.startDate)
+            }
+            let totals = HomeSummary.totals(of: inWeeks.map { ($0.startDate, $0.amounts) }, in: weeks)
             // What's missing from the last week's activities: older ones aren't asked about, as
             // the server only sends a notification for recent ones.
             let recent = now.addingTimeInterval(-HomeSummary.needsDoingDays * 24 * 3600)
@@ -43,9 +50,10 @@ struct HomeView: View {
                     RotationSection(rotation: rotation, now: now)
                 }
                 WeekSection(
-                    week: week, activities: thisWeek, units: units,
+                    week: week, activities: thisWeek, lastWeek: totals.dropLast().last, units: units,
                     note: activityNote(starts: activities.filter { $0.syncState != .pendingDelete }.map(\.startDate), now: now)
                 )
+                WeekTrendSection(weeks: totals, garminDevices: HomeSummary.garminDevices(inWeeks.map(\.attribution)), units: units)
                 InjuriesHomeSection()
                 needsDoing(unfinished)
                 status
@@ -291,34 +299,41 @@ private struct WeekSection: View {
     @Environment(AppModel.self) private var model
     let week: DateInterval
     let activities: [CachedActivity]
+    /// Last week's totals, to compare this week's with.
+    let lastWeek: HomeSummary.Week?
     let units: UnitSystem
     /// Why today has no activity (nil: it has one).
     let note: TodayNote.Activities?
     @ScaledMetric(relativeTo: .body) private var iconSize = 22.0
+    /// Whether the week's whole list shows; Home opens with only the newest few.
+    @State private var showsAll = false
+    /// How many of the week's activities show before "Show all".
+    static let collapsedCount = 5
 
     var body: some View {
-        let (total, sports) = HomeSummary.totals(of: activities.map {
-            HomeSummary.Amounts(
-                sport: $0.sportType, distanceMeters: $0.distanceMeters, movingTimeSeconds: $0.movingTimeSeconds,
-                elevationGainMeters: $0.elevationGainMeters
-            )
-        })
+        let (total, sports) = HomeSummary.totals(of: activities.map(\.amounts))
         Section {
             if activities.isEmpty {
                 Label("No activities this week yet", systemImage: "figure.run")
                     .foregroundStyle(.secondary)
+                lastWeekRow
                 noteRow
             } else {
-                LabeledContent(total.count == 1 ? "1 activity" : "\(total.count) activities") {
+                LabeledContent(Self.activities(total.count)) {
                     Text(amounts(total))
                 }
                 .font(.headline)
+                lastWeekRow
                 ForEach(sports) { sport in
                     LabeledContent {
                         Text(amounts(sport))
                     } label: {
                         Label {
                             Text("\(SportType.displayName(sport.sport)) · \(sport.count)")
+                            Text(HomeSummary.versus(sport, before: lastWeek?.sport(sport.sport), units: units))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("home.versus")
                         } icon: {
                             Image(ServerIcon.forSport(sport.sport))
                                 .resizable()
@@ -330,7 +345,8 @@ private struct WeekSection: View {
                     }
                 }
                 noteRow
-                ForEach(activities) { activity in
+                // The newest few, so a busy week doesn't push the rest of Home far down.
+                ForEach(showsAll ? activities : Array(activities.prefix(Self.collapsedCount))) { activity in
                     Button {
                         model.selectedActivityID = activity.remoteID
                         model.selectedTab = .activities
@@ -339,6 +355,12 @@ private struct WeekSection: View {
                     }
                     .foregroundStyle(.primary)
                     .todayHighlight(activity.startDate)
+                }
+                if activities.count > Self.collapsedCount {
+                    Button(showsAll ? "Show fewer" : "Show all \(activities.count) activities") {
+                        withAnimation { showsAll.toggle() }
+                    }
+                    .accessibilityIdentifier("home.weekMore")
                 }
             }
         } header: {
@@ -350,6 +372,22 @@ private struct WeekSection: View {
             let devices = HomeSummary.garminDevices(activities.map(\.attribution))
             Text(devices.isEmpty ? range : range + "\n" + devices.joined(separator: ", "))
         }
+    }
+
+    /// The whole of last week, to set this one against.
+    @ViewBuilder private var lastWeekRow: some View {
+        if let lastWeek {
+            let total = lastWeek.total
+            Text(total.isEmpty ? "Nothing last week" : "Last week: " + ([Self.activities(total.count)] + [amounts(total)])
+                .filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("home.lastWeek")
+        }
+    }
+
+    static func activities(_ count: Int) -> String {
+        count == 1 ? "1 activity" : "\(count) activities"
     }
 
     /// Why today has nothing, quietly: a rest day isn't a problem.

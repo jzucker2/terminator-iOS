@@ -29,6 +29,7 @@ public enum SportType {
     /// after capitals ("EBikeRide" as "E Bike Ride").
     public static func displayName(_ sport: String?) -> String {
         guard let sport, !sport.isEmpty else { return "Other" }
+        if let group = SportGroup.named(sport) { return group.label }
         let letters = Array(sport)
         var name = ""
         for (index, letter) in letters.enumerated() {

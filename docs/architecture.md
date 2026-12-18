@@ -128,7 +128,10 @@ to match no version. `SchemaFreezeTests` holds each version's shape as Core Data
 fails when one changes (AGENTS.md, "SwiftData schema").
 
 Home works only from the cache (`HomeSummary`): today's steps, this week's activities and
-their totals per sport, the changes waiting or refused, and when the last sync and Health
+their totals per sport (runs of every kind as one "Running", `SportGroup`), each sport against
+last week and the main sports over the last 8 weeks (`HomeSummary+Weeks`, since 0.28.0; the
+server's `GET /home` has the same sums in `recent_weeks`, which the app doesn't read, so they
+too show offline and with queued changes), the changes waiting or refused, and when the last sync and Health
 upload were. So it opens at once and offline, with no request of its own. What only the server
 knows, the workout rotation and when it last heard from Strava, comes from `GET /home`, which
 each pull fetches last and saves as one `CachedHome` row, replaced each time (nothing changes it

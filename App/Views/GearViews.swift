@@ -23,6 +23,12 @@ struct GearRow: View {
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // A line of its own, so it doesn't wrap mid-phrase beside a Default tag.
+                if let last = gear.lastUsedAt {
+                    Text(DisplayFormat.lastUsed(last))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             if let kind = gear.defaultKind {

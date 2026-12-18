@@ -49,6 +49,9 @@ public enum HomeSummary {
 
         public var id: String { sport ?? "" }
 
+        /// Whether nothing was counted.
+        public var isEmpty: Bool { count < 1 }
+
         public init(sport: String? = nil) {
             self.sport = sport
         }
@@ -61,15 +64,16 @@ public enum HomeSummary {
         }
     }
 
-    /// The whole week's totals, and each sport's: most time first, then most activities, then
-    /// by name, so the order holds still between refreshes.
+    /// The whole week's totals, and each sport's (runs of every kind together, as one
+    /// ``SportGroup``): most time first, then most activities, then by name, so the order holds
+    /// still between refreshes.
     public static func totals(of activities: [Amounts]) -> (week: Totals, sports: [Totals]) {
         var week = Totals()
         var sports: [String: Totals] = [:]
         for amounts in activities {
             week.add(amounts)
-            let key = amounts.sport ?? ""
-            sports[key, default: Totals(sport: amounts.sport ?? "")].add(amounts)
+            let key = SportGroup.countedAs(amounts.sport) ?? ""
+            sports[key, default: Totals(sport: key)].add(amounts)
         }
         let ordered = sports.values.sorted {
             ($0.movingTimeSeconds, $0.count, $1.id) > ($1.movingTimeSeconds, $1.count, $0.id)
