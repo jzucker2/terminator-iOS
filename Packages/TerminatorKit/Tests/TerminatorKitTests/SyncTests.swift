@@ -43,6 +43,23 @@ extension StoreSuites {
             #expect(try fetch(CachedProfile.self).first?.weekStart == "monday")
         }
 
+        /// A day cached with the wrong date (saved under another calendar or time zone) gets the
+        /// right one at the next sync, though the server hasn't changed it.
+        @Test func aPulledDayGetsItsDateAgain() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            let context = ModelContext(container)
+            let rows = try context.fetch(FetchDescriptor<CachedDay>())
+            for row in rows { row.date = .distantPast }
+            try context.save()
+            await engine.sync()
+            let days = try fetch(CachedDay.self)
+            #expect(!days.isEmpty)
+            for day in days {
+                #expect(day.date == DayKey(rawValue: day.dayKey)?.date())
+            }
+        }
+
         @Test func deletionsOnTheServerReachTheCache() async throws {
             let engine = try await makeEngine()
             await engine.sync()

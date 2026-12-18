@@ -62,11 +62,17 @@ public enum InjuryDates {
     }
 
     private static func isThisYear(_ day: DayKey, now: Date, calendar: Calendar) -> Bool {
-        year(day, calendar) == calendar.component(.year, from: now)
+        year(day, calendar) == year(of: now, calendar)
     }
 
-    private static func year(_ day: DayKey, _ calendar: Calendar) -> Int? {
-        day.date(calendar: calendar).map { calendar.component(.year, from: $0) }
+    /// Its year in `calendar`, with its era: a Japanese year's number starts again with each era.
+    private static func year(_ day: DayKey, _ calendar: Calendar) -> [Int]? {
+        day.date(calendar: calendar).map { year(of: $0, calendar) }
+    }
+
+    private static func year(of date: Date, _ calendar: Calendar) -> [Int] {
+        let parts = calendar.dateComponents([.era, .year], from: date)
+        return [parts.era ?? 0, parts.year ?? 0]
     }
 
     private static func daysBetween(_ from: DayKey, _ to: DayKey, calendar: Calendar) -> Int? {
