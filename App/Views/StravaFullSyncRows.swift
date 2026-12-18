@@ -3,7 +3,7 @@ import TerminatorKit
 
 /// Settings › Sync's "Get everything from Strava again": asks first (it re-pulls every activity,
 /// which takes a while and uses the server's share of Strava's rate limit), then shows how the
-/// server's job is getting on while Settings is open.
+/// server's job is getting on.
 struct StravaFullSyncRows: View {
     @Environment(AppModel.self) private var model
     @State private var confirming = false
@@ -31,7 +31,6 @@ struct StravaFullSyncRows: View {
             Text("The server pulls every activity from Strava again, as when Strava was first linked. "
                 + "It can take a while; new activities keep coming as usual meanwhile.")
         }
-        .task(id: model.stravaSync?.jobID) { await model.followStravaSync() }
         if let text = model.stravaSync?.text {
             Text(text)
                 .font(.footnote)

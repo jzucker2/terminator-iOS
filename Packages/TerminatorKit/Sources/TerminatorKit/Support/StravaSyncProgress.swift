@@ -26,8 +26,15 @@ public enum StravaSyncProgress: Equatable, Sendable {
         }
     }
 
-    public var message: String {
+    /// What Settings says. `joined`: the server answered with a sync already queued or running
+    /// (`already_queued`), which it does even when that one isn't full, and doesn't say which, so
+    /// it isn't said to be getting everything.
+    public func message(joined: Bool = false) -> String {
         switch self {
+        case .waiting where joined, .running where joined:
+            "A sync was already under way on the server, so this follows it. It may not get everything: "
+                + "once it's done, start this again if anything's still missing."
+        case .finished where joined: "The sync that was under way is done. If anything's still missing, start this again."
         case .waiting: "Waiting its turn on the server."
         case .running:
             "Getting every activity from Strava again. This can take a while: Strava lets the server ask for only so many at a time."

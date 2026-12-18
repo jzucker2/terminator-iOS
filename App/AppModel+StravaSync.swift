@@ -3,8 +3,9 @@ import TerminatorKit
 
 /// A full Strava sync the user started from Settings: the server pulls every activity from Strava
 /// again, as linking Strava does (`POST /strava/sync?full=true`), for when its copy has fallen
-/// behind or was changed on Strava's site. It's a job on the server, which Settings follows
-/// (`GET /jobs/{id}`) while it's open; the server also sends "sync finished" to whoever turned it on.
+/// behind or was changed on Strava's site. It's a job on the server, which the app follows
+/// (`GET /jobs/{id}`) while it's open, whatever screen is, and pulls from once it's finished;
+/// the server also sends "sync finished" to whoever turned it on.
 extension AppModel {
     /// Whether Settings shows the button. Only the server's admins should start a full sync (it
     /// can take hours of Strava requests), but `GET /users/me` doesn't say who's an admin yet,
@@ -20,7 +21,7 @@ extension AppModel {
         let state: StravaSyncState
         do {
             let job = try await api.send(API.syncStrava(full: true))
-            state = StravaSyncState(jobID: job.jobID, progress: StravaSyncProgress(status: job.status))
+            state = StravaSyncState(jobID: job.jobID, progress: StravaSyncProgress(status: job.status), joined: job.alreadyQueued)
         } catch APIError.http(status: 404, _) {
             state = StravaSyncState(message: "No Strava account is linked. Link one in the server's web app, under Settings.")
         } catch {
@@ -28,17 +29,21 @@ extension AppModel {
         }
         guard session == sessionNumber else { return }  // logged out meanwhile
         stravaSync = state
+        guard state.jobID != nil else { return }
+        stravaSyncFollower?.cancel()
+        stravaSyncFollower = Task { await followStravaSync() }
     }
 
-    /// Follows the job until it's over, while the screen that calls this is open (its `.task`
-    /// cancels it on leaving); opening it again carries on. Once it's finished, pulls what changed.
+    /// Follows the job until it's over, then pulls what changed. Run by `startFullStravaSync`, not
+    /// by Settings, so leaving Settings doesn't stop it; logging out cancels it. In the
+    /// background it waits with the app, and coming back pulls anyway.
     func followStravaSync() async {
         let session = sessionNumber
         while let jobID = stravaSync?.jobID, stravaSync?.progress?.isOver == false {
             do {
                 try await Task.sleep(for: stravaSyncPollInterval)
             } catch {
-                return  // the screen closed
+                return  // logged out, or another sync started
             }
             let next: StravaSyncProgress
             do {
@@ -61,6 +66,8 @@ struct StravaSyncState: Equatable {
     var sending = false
     var jobID: String?
     var progress: StravaSyncProgress?
+    /// The server answered with a sync already queued or running, which may not be a full one.
+    var joined = false
     /// Why it couldn't start.
     var message: String?
 
@@ -68,5 +75,5 @@ struct StravaSyncState: Equatable {
     var isUnderWay: Bool { sending || !(progress?.isOver ?? true) }
 
     /// What Settings says under the button.
-    var text: String? { message ?? progress?.message }
+    var text: String? { message ?? progress?.message(joined: joined) }
 }

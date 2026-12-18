@@ -9,7 +9,7 @@ extension AppModel {
     func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
         await start()  // may be launching right now: wait for it
         guard let activityID = payload.activityID else {
-            openFromNotification(payload)
+            await openFromNotification(payload)
             return
         }
         let tapped = PushAction(identifier: action, text: text, payload: payload)
@@ -45,7 +45,7 @@ extension AppModel {
     /// A tap on a notification about no activity (the server's 0.68.0's): a check-in reminder
     /// opens its injury's page, or Profile's list of current injuries when it names several; a
     /// sync finishing opens Activities, where the new ones are. Others (the test) open the app.
-    func openFromNotification(_ payload: PushPayload) {
+    func openFromNotification(_ payload: PushPayload) async {
         if let first = payload.injuryIDs.first {
             selectedTab = .profile
             showsSettings = false
@@ -54,6 +54,8 @@ extension AppModel {
         } else if payload.event == "sync.done" {
             selectedTab = .activities
             selectedActivityID = nil
+            // Pulls what the sync brought: tapped while the app was open, nothing else would.
+            await refresh()
         }
     }
 }

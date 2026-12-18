@@ -102,6 +102,8 @@ final class AppModel {
     /// How often Settings asks how that job is getting on (a full sync takes minutes or more);
     /// tests make it short.
     var stravaSyncPollInterval: Duration = .seconds(5)
+    /// Follows that job while the app is open, whichever screen is (`followStravaSync`).
+    @ObservationIgnored var stravaSyncFollower: Task<Void, Never>?
     /// Activities whose laps and splits are being read from the server, so a page opened again
     /// meanwhile doesn't ask twice.
     @ObservationIgnored var loadingDetails: Set<UUID> = []
@@ -383,6 +385,8 @@ final class AppModel {
         notifyAgain = [:]
         fullDetails = [:]
         stravaSync = nil
+        stravaSyncFollower?.cancel()
+        stravaSyncFollower = nil
         // Reads still on their way end without storing (another login's): the next login's pages
         // start their own rather than waiting on them.
         loadingDetails = []
