@@ -21,6 +21,16 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
+- [ ] **"Open on the server" links**, beside "View on Strava", to the server's web app's page
+  for what's shown: an activity (`/activities/{id}`), an injury (`/injuries/{id}`), a piece of
+  gear (`/gear/{id}`), and the lists that have no page of one (measurements, `/measurements`;
+  the rotation, `/rotation`; Totals, `/totals`), at the logged-in server's address. It opens
+  in Safari (or an in-app `SFSafariViewController`), which logs in to the web app with its own
+  cookie, not the app's token, so the first one may ask to log in. To decide: which screens get
+  one, where it goes (a toolbar menu or a link at the bottom, as Strava's), and the browser. The
+  server needs nothing, as long as those paths stay; a sign-in that hands over the app's login
+  would be a server change (a short-lived link from `POST /auth/...`), to ask for only if
+  logging in again proves a nuisance.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
