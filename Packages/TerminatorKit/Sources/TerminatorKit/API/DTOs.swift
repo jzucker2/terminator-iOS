@@ -170,9 +170,20 @@ public struct JobAccepted: Codable, Sendable, Equatable {
     public var jobID: String
     public var status: String
     public var alreadyQueued: Bool
+    /// A Strava sync's: whether the job answered with gets everything (the server's 0.73.0),
+    /// whatever was asked: one already under way may be an ordinary update. Nil for other jobs,
+    /// and for a sync another request is still queueing (`GET /jobs/{id}` says, once it's in).
+    public var full: Bool?
+
+    public init(jobID: String, status: String, alreadyQueued: Bool, full: Bool? = nil) {
+        self.jobID = jobID
+        self.status = status
+        self.alreadyQueued = alreadyQueued
+        self.full = full
+    }
 
     private enum CodingKeys: String, CodingKey {
-        case status
+        case status, full
         case jobID = "job_id"
         case alreadyQueued = "already_queued"
     }
@@ -185,15 +196,19 @@ public struct JobStatusDTO: Codable, Sendable, Equatable {
     public var jobID: String
     public var status: String
     public var error: String?
+    /// A Strava sync's, as in ``JobAccepted``: what it decided when it started (before that,
+    /// what it will do). Nil for other jobs.
+    public var full: Bool?
 
-    public init(jobID: String, status: String, error: String? = nil) {
+    public init(jobID: String, status: String, error: String? = nil, full: Bool? = nil) {
         self.jobID = jobID
         self.status = status
         self.error = error
+        self.full = full
     }
 
     private enum CodingKeys: String, CodingKey {
-        case status, error
+        case status, error, full
         case jobID = "job_id"
     }
 }
@@ -266,11 +281,23 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// A page of `GET /activities`. `total` counts every activity; `next_cursor` (the server's
+/// 0.73.0) is sent back as `cursor` for the next page, and is null on the last.
 public struct ActivityPage: Codable, Sendable, Equatable {
     public var items: [ActivityDTO]
     public var total: Int
-    public var limit: Int
-    public var offset: Int
+    public var nextCursor: String?
+
+    public init(items: [ActivityDTO], total: Int, nextCursor: String? = nil) {
+        self.items = items
+        self.total = total
+        self.nextCursor = nextCursor
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case items, total
+        case nextCursor = "next_cursor"
+    }
 }
 
 public struct ActivityRename: Codable, Sendable, Equatable {

@@ -26,11 +26,15 @@ public struct SyncReport: Sendable, Equatable {
 /// thread.
 public actor SyncEngine {
     public struct Limits: Sendable {
-        /// Activities pulled, newest first, in pages of `activityPageSize`.
+        /// Activities pulled, newest first, in pages of `activityPageSize`. Older ones come a page
+        /// at a time as the list scrolls past them (``SyncEngine/loadOlderActivities()``).
         public var activities = 600
         public var activityPageSize = 200
+        /// Measurements and days pulled; a chart's "All" reads the rest of its history, in
+        /// pages of `historyPageSize` (the most the server sends at once).
         public var measurements = 500
         public var days = 366
+        public var historyPageSize = 5000
         /// Tries at a queued change that keeps failing (5xx, 429) before giving up on it. Being
         /// offline doesn't count.
         public var maxAttempts = 5
@@ -73,6 +77,9 @@ public actor SyncEngine {
     /// The sync that callers arriving while one runs share (see ``sync(_:)``).
     private var followUp: Task<SyncReport, Never>?
     private var followUpPull = Pull.none
+    /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
+    /// with the oldest row each brought: while that's still cached, there's nothing to read again.
+    var historyRead: [String: String] = [:]
 
     /// `cursors`: where the `/changes` cursor is kept (the app's UserDefaults; in memory for tests).
     public init(
@@ -340,18 +347,23 @@ public actor SyncEngine {
         try await pullInjuries(injuries, checkIns: try await store.injuriesNeedingCheckIns(injuries))
     }
 
-    /// The newest activities, in pages, as the server has them now.
+    /// The newest activities, in pages, as the server has them now. Each page starts right after
+    /// the last one's last activity (its `next_cursor`), so one added or deleted meanwhile never
+    /// makes another come twice or go missing. Where the next page would start is kept, for the
+    /// list to go on from there as it scrolls.
     private func pullActivities() async throws {
         var activities: [ActivityDTO] = []
-        var total = 0
+        var cursor: String?
         repeat {
-            let page = try await api.send(API.activities(limit: limits.activityPageSize, offset: activities.count))
+            let page = try await api.send(API.activities(limit: limits.activityPageSize, cursor: cursor))
             activities += page.items
-            total = page.total
-            if page.items.isEmpty { break }
-        } while activities.count < min(total, limits.activities)
+            cursor = page.nextCursor
+        } while cursor != nil && activities.count < limits.activities
         try Task.checkCancellation()
-        try await store.applyActivities(activities, complete: activities.count >= total)
+        try await store.applyActivities(activities, complete: cursor == nil)
+        if let last = activities.last {
+            try await keepOlderActivities(OlderActivities(next: cursor, after: last.id), unlessFurther: cursor != nil)
+        }
     }
 
     /// Stores the injuries, with the check-ins of those in `ids`, fetched one injury at a time.

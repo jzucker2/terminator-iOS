@@ -74,7 +74,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.71.0"
+        public var serverVersion = "0.73.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -135,23 +135,31 @@ public final class FakeTerminatorServer: HTTPTransport {
         if let delay {
             try await Task.sleep(for: delay)
         }
-        let (status, body): (Int, Data?) = try state.withLock { state in
+        let answer: FakeAnswer = try state.withLock { state in
             if state.isOffline {
                 throw APIError.offline("The fake server is offline.")
             }
             state.requests.append("\(method) \(path)")
             if let forced = state.forcedStatus {
-                return (forced, nil)
+                return FakeAnswer(status: forced)
             }
             let line = "\(method) \(path)"
             if let failing = state.failingRoutes.first(where: { line.hasPrefix($0.key) }) {
-                return (failing.value, nil)
+                return FakeAnswer(status: failing.value)
             }
-            return try route(method: method, path: path, url: url, body: request.httpBody, token: token, state: &state)
+            // The one route that answers with a header of its own (its next page's `Link`).
+            if method == "GET", path.split(separator: "/").joined(separator: "/") == "apple-health/measurements" {
+                guard let token, token == state.validAccessToken else {
+                    return FakeAnswer(status: 401, body: try encoder.encode(["detail": "Could not validate credentials"]))
+                }
+                return try routeMeasurements(url: url, state: &state)
+            }
+            let (status, body) = try route(method: method, path: path, url: url, body: request.httpBody, token: token, state: &state)
+            return FakeAnswer(status: status, body: body)
         }
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)
+        let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers)
         guard let response else { throw APIError.invalidResponse }
-        return (body ?? Data(), response)
+        return (answer.body ?? Data(), response)
     }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length function_parameter_count
@@ -256,12 +264,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         case ("GET", "activities/totals"):
             return try routeActivityTotals(url: url, state: &state)
         case ("GET", "activities"):
-            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let limit = query.first { $0.name == "limit" }?.value.flatMap(Int.init) ?? 50
-            let offset = query.first { $0.name == "offset" }?.value.flatMap(Int.init) ?? 0
-            let sorted = state.activities.sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
-            let items = sorted.dropFirst(offset).prefix(limit).map { Self.served($0, state: state) }
-            return (200, try encoder.encode(ActivityPage(items: items, total: sorted.count, limit: limit, offset: offset)))
+            return try routeActivities(url: url, state: &state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "rename":
             let id = parts[1]
             var rename = try decoder.decode(ActivityRename.self, from: body ?? Data())
@@ -315,15 +318,13 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeNamePresets(method: method, parts: parts, body: body, state: &state)
         case ("GET", "apple-health/kinds"):
             return (200, try encoder.encode(State.measurementKinds))
-        case ("GET", "apple-health/measurements"):
-            return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
         case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/measurements/"):
             let id = last
             let before = state.measurements.count
             state.measurements.removeAll { $0.id.uuidString.lowercased() == id }
             return (state.measurements.count < before ? 204 : 404, nil)
         case ("GET", "apple-health/daily"):
-            return (200, try encoder.encode(state.days.sorted { $0.day > $1.day }))
+            return try routeDays(url: url, state: &state)
         case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/daily/"):
             let day = last
             let before = state.days.count

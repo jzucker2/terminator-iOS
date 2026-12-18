@@ -23,6 +23,20 @@ struct ChartHeader<Destination: View>: View {
     }
 }
 
+/// Under the range picker: on "All", how reading the rest of the history from the server is
+/// going (the cache keeps only the newest, until "All" has read the rest once).
+private struct HistoryFooter: View {
+    let read: HistoryRead?
+
+    var body: some View {
+        switch read {
+        case .reading: Text("Reading the rest from the server…")
+        case .failed(let message): Text(message)
+        case .done, nil: Text("All of it, kept on this phone once read.")
+        }
+    }
+}
+
 /// The range picker every chart has, above it.
 private struct RangePicker: View {
     @Binding var range: ChartRange
@@ -36,9 +50,11 @@ private struct RangePicker: View {
     }
 }
 
-/// One kind of measurement over time, from the cache, so it shows offline.
+/// One kind of measurement over time, from the cache, so it shows offline. "All" reads the rest
+/// of its history into the cache first (the server's 0.73.0).
 struct MeasurementChartView: View {
     let kind: HealthMeasurementKind
+    @Environment(AppModel.self) private var model
     @Query(filter: CachedMeasurement.visible, sort: \CachedMeasurement.measuredAt) private var measurements: [CachedMeasurement]
     @Query private var profiles: [CachedProfile]
     @State private var range = ChartRange.threeMonths
@@ -56,7 +72,7 @@ struct MeasurementChartView: View {
             Section {
                 RangePicker(range: $range)
             } footer: {
-                Text("What this phone keeps: your newest 500 measurements.")
+                if range == .all { HistoryFooter(read: model.historyReads[kind.rawValue]) }
             }
             if points.isEmpty {
                 ContentUnavailableView("Nothing in this range", systemImage: "chart.xyaxis.line")
@@ -76,6 +92,10 @@ struct MeasurementChartView: View {
         }
         .navigationTitle(kind.label)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: range) {
+            // Apart from the view's task, so changing the range doesn't stop a read half done.
+            if range == .all { Task { await model.readHistory(of: kind) } }
+        }
     }
 
     private func chart(_ points: [ChartPoint]) -> some View {
@@ -100,7 +120,9 @@ struct MeasurementChartView: View {
 }
 
 /// A daily total over time: steps, distance, flights or energy, as bars, with the step goal.
+/// "All" reads every day's totals into the cache first.
 struct DailyTotalsChartView: View {
+    @Environment(AppModel.self) private var model
     @Query(filter: CachedDay.visible, sort: \CachedDay.date) private var days: [CachedDay]
     @Query private var profiles: [CachedProfile]
     @State private var kind = DailyChartKind.steps
@@ -120,7 +142,7 @@ struct DailyTotalsChartView: View {
                 .accessibilityIdentifier("chart.kind")
                 RangePicker(range: $range)
             } footer: {
-                Text("What this phone keeps: the last year.")
+                if range == .all { HistoryFooter(read: model.historyReads["days"]) }
             }
             if points.isEmpty {
                 ContentUnavailableView("Nothing in this range", systemImage: "chart.bar")
@@ -143,6 +165,9 @@ struct DailyTotalsChartView: View {
         }
         .navigationTitle("Daily totals")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: range) {
+            if range == .all { Task { await model.readHistory(of: nil) } }
+        }
     }
 
     private func chart(_ points: [ChartPoint]) -> some View {

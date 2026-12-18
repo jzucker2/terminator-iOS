@@ -55,7 +55,11 @@ struct ActivitiesView: View {
                         )
                     }
                 }
+                if !filtered.isEmpty {
+                    OlderActivitiesRow()
+                }
             }
+            .task { await model.checkOlderActivities() }
             .accessibilityIdentifier("activities.list")
             .overlay {
                 if activities.isEmpty {
@@ -107,6 +111,44 @@ struct ActivitiesView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(quickMessage ?? "")
+        }
+    }
+}
+
+/// The list's last row while the server has older activities than the cache: on screen, it
+/// reads the next page into the cache (the server's 0.73.0), and the list goes on.
+private struct OlderActivitiesRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        switch model.olderActivities {
+        case .none:
+            EmptyView()
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Try again") { Task { await model.loadOlderActivities() } }
+                    .disabled(model.isOffline)
+                    .accessibilityIdentifier("activities.older.retry")
+            }
+        case .unknown, .more, .loading:
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Older activities")
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("activities.older")
+            // Each time the state changes while the row's on screen (a page in, and still more),
+            // so it goes on until the row scrolls away. Run apart from the view's task, which
+            // this very change cancels.
+            .task(id: model.olderActivities) {
+                guard model.olderActivities == .unknown || model.olderActivities == .more else { return }
+                Task { await model.loadOlderActivities() }
+            }
         }
     }
 }

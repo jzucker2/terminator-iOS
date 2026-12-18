@@ -65,7 +65,7 @@ public actor SyncStore {
     }
 
     /// Stores these as the server has them, and returns the cached rows that weren't among them.
-    private func upsertActivities(_ dtos: [ActivityDTO]) throws -> [UUID: CachedActivity] {
+    func upsertActivities(_ dtos: [ActivityDTO]) throws -> [UUID: CachedActivity] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedActivity>())
         var byID = Dictionary(existing.map { ($0.remoteID, $0) }, uniquingKeysWith: { first, _ in first })
         let queued = try queuedActivityChanges()
@@ -85,10 +85,11 @@ public actor SyncStore {
         return byID
     }
 
-    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool) throws {
+    /// As ``applyActivities(_:complete:)``; `kind`: these are that kind's only (a chart's "All").
+    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool, kind: String? = nil) throws {
         let byRemoteID = try upsertMeasurements(dtos)
         let oldest = dtos.map(\.measuredAt).min()
-        for row in byRemoteID.values where row.syncState == .synced {
+        for row in byRemoteID.values where row.syncState == .synced && (kind == nil || row.kind == kind) {
             if complete || Self.isWithinWindow(row.measuredAt, oldest: oldest) {
                 modelContext.delete(row)
             }
@@ -143,13 +144,6 @@ public actor SyncStore {
             }
         }
         return byKey
-    }
-
-    /// Whether this user's profile is cached: if not, the cache is new (logged in again, or
-    /// started over) and a `/changes` cursor kept from before would leave it empty.
-    public func hasProfile(_ userID: UUID) throws -> Bool {
-        let target = userID
-        return try modelContext.fetchCount(FetchDescriptor<CachedProfile>(predicate: #Predicate { $0.userID == target })) > 0
     }
 
     /// Stores a `/changes` answer's activities, measurements and days, and its deleted check-ins,

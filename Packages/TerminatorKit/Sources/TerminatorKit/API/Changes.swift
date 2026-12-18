@@ -124,9 +124,10 @@ public extension API {
     }
 }
 
-/// The last `/changes` cursor, by server and account. Kept in UserDefaults: not secret (it says
-/// only when the last pull was), and the server answers `reset` to one it no longer takes, so
-/// losing it costs one full pull. Forgotten on log out.
+/// The last `/changes` cursor, by server and account, and the other cursors a pull leaves to
+/// go on from (by name: where the next older page of activities starts). Kept in UserDefaults:
+/// not secret (they say only where a list was read up to), and losing one costs a pull again.
+/// Forgotten on log out.
 public final class ChangesCursors: @unchecked Sendable {
     private let defaults: UserDefaults?
     /// Renamed when an update needs a full pull, which the old cursor would skip:
@@ -152,13 +153,23 @@ public final class ChangesCursors: @unchecked Sendable {
     public static func inMemory() -> ChangesCursors { ChangesCursors(defaults: nil) }
 
     public func cursor(server: URL, user: UUID) -> String? {
-        lock.withLock { all()[Self.slot(server, user)] }
+        cursor(nil, server: server, user: user)
     }
 
     public func set(_ cursor: String, server: URL, user: UUID) {
+        set(cursor, name: nil, server: server, user: user)
+    }
+
+    /// One of the other cursors, by its name; nil `name` is `/changes`'.
+    public func cursor(_ name: String?, server: URL, user: UUID) -> String? {
+        lock.withLock { all()[Self.slot(server, user, name)] }
+    }
+
+    /// Keeps it, or forgets it when nil.
+    public func set(_ cursor: String?, name: String?, server: URL, user: UUID) {
         lock.withLock {
             var cursors = all()
-            cursors[Self.slot(server, user)] = cursor
+            cursors[Self.slot(server, user, name)] = cursor
             store(cursors)
         }
     }
@@ -181,7 +192,7 @@ public final class ChangesCursors: @unchecked Sendable {
         }
     }
 
-    private static func slot(_ server: URL, _ user: UUID) -> String {
-        "\(server.absoluteString) \(user.uuidString.lowercased())"
+    private static func slot(_ server: URL, _ user: UUID, _ name: String?) -> String {
+        "\(server.absoluteString) \(user.uuidString.lowercased())" + (name.map { " \($0)" } ?? "")
     }
 }

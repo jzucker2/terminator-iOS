@@ -1,8 +1,8 @@
 import Foundation
 
-/// How far back a Health chart goes. Charts are drawn from the cache, which keeps the last 366
-/// days of daily totals and the newest 500 measurements (``SyncEngine/Limits``), so "All" is
-/// what's cached, not everything the server has.
+/// How far back a Health chart goes. Charts are drawn from the cache, which a pull fills with the
+/// last 366 days of daily totals and the newest 500 measurements (``SyncEngine/Limits``); "All"
+/// reads the rest of a chart's history into it first (``SyncEngine/loadAllMeasurements(kind:)``).
 public enum ChartRange: String, CaseIterable, Identifiable, Sendable {
     case month, threeMonths, year, all
 
