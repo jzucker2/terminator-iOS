@@ -65,12 +65,18 @@ final class HealthKitSource: HealthSource {
         queries.forEach(store.execute)
     }
 
-    func setBackgroundDelivery(_ on: Bool, for identifier: String) async {
+    func setBackgroundDelivery(_ on: Bool, for identifier: String) async -> Bool {
         let type = Self.quantityType(identifier)
-        if on {
-            try? await store.enableBackgroundDelivery(for: type, frequency: .hourly)
-        } else {
-            try? await store.disableBackgroundDelivery(for: type)
+        do {
+            if on {
+                try await store.enableBackgroundDelivery(for: type, frequency: .hourly)
+            } else {
+                try await store.disableBackgroundDelivery(for: type)
+            }
+            return true
+        } catch {
+            Log.health.error("Background delivery not changed: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 

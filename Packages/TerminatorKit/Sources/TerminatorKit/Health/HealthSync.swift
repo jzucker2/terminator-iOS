@@ -82,10 +82,11 @@ public actor HealthSync {
     public func startObserving(_ groups: [HealthSyncGroup], onChange: @escaping @Sendable () async -> Void) async {
         guard isConnected else { return }
         let types = groups.flatMap(\.healthKitIdentifiers)
-        guard types != observedTypes else { return }
-        source.observe(types, onChange: onChange)  // at once: a call let in later sees it done
-        observedTypes = types
-        await matchDelivery()
+        if types != observedTypes {
+            source.observe(types, onChange: onChange)  // at once: a call let in later sees it done
+            observedTypes = types
+        }
+        await matchDelivery()  // also when unchanged: what HealthKit refused last time is asked again
     }
 
     /// Stops watching, and HealthKit waking the app, for every type.
@@ -98,17 +99,22 @@ public actor HealthSync {
 
     /// Turns background delivery on or off, a type at a time, until it matches what's watched.
     /// One call does it: a later one let in during its waits changes what's watched, which the
-    /// one under way sees before its next step, so it never ends with a type left wrong.
+    /// one under way sees before its next step, so it never ends with a type left wrong. A type
+    /// HealthKit refuses is left unknown, so the next call asks again, and skipped until then.
     private func matchDelivery() async {
         guard !changingDelivery else { return }
         changingDelivery = true
         defer { changingDelivery = false }
         let types = HealthSyncGroup.allCases.flatMap(\.healthKitIdentifiers)
+        var refused: Set<String> = []
         // Looked for again after each wait: a type switched off during one is turned off next.
-        while let type = types.first(where: { delivery[$0] != observedTypes.contains($0) }) {
+        while let type = types.first(where: { !refused.contains($0) && delivery[$0] != observedTypes.contains($0) }) {
             let on = observedTypes.contains(type)
             delivery[type] = on
-            await source.setBackgroundDelivery(on, for: type)
+            if await !source.setBackgroundDelivery(on, for: type) {
+                delivery[type] = nil
+                refused.insert(type)
+            }
         }
     }
 

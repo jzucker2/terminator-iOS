@@ -12,8 +12,9 @@ public protocol HealthSource: Sendable {
     /// so two callers can't interleave halfway through.
     func observe(_ identifiers: [String], onChange: @escaping @Sendable () async -> Void)
 
-    /// Turns HealthKit waking the app for a type on (at most hourly) or off.
-    func setBackgroundDelivery(_ on: Bool, for identifier: String) async
+    /// Turns HealthKit waking the app for a type on (at most hourly) or off; false if HealthKit
+    /// refused, so it's asked again next time.
+    func setBackgroundDelivery(_ on: Bool, for identifier: String) async -> Bool
 
     /// What's new in a measurement kind since the anchor (nil: everything), and what was deleted.
     func readMeasurements(_ kind: HealthMeasurementKind, since anchor: Data?) async throws -> MeasurementRead

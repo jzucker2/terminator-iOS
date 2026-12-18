@@ -15,6 +15,8 @@ public final class FakeHealthSource: HealthSource {
         public var refusesAuthorization = false
         public var watched: [String] = []
         public var delivery: Set<String> = []
+        /// Types whose background delivery HealthKit refuses to change.
+        public var refusesDelivery: Set<String> = []
         /// The kinds read, in order (``HealthSync`` reads only the groups switched on).
         public var reads: [HealthMeasurementKind] = []
         public var dailyReads = 0
@@ -53,10 +55,12 @@ public final class FakeHealthSource: HealthSource {
         self.onChange.withLock { $0 = identifiers.isEmpty ? nil : onChange }
     }
 
-    public func setBackgroundDelivery(_ on: Bool, for identifier: String) async {
+    public func setBackgroundDelivery(_ on: Bool, for identifier: String) async -> Bool {
         try? await gate.pass("delivery \(on ? "on" : "off") \(identifier)")
-        withState { state in
+        return withState { state in
+            guard !state.refusesDelivery.contains(identifier) else { return false }
             if on { state.delivery.insert(identifier) } else { state.delivery.remove(identifier) }
+            return true
         }
     }
 

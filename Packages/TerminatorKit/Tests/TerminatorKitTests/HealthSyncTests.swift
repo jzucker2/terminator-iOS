@@ -142,6 +142,17 @@ import Testing
         #expect(source.withState { $0.delivery } == measured)
     }
 
+    /// HealthKit refusing to wake the app for a type: asked again the next time observers start.
+    @Test func backgroundDeliveryRefusedIsAskedAgain() async throws {
+        let weight = HealthMeasurementKind.weight.healthKitIdentifier
+        source.withState { $0.refusesDelivery = [weight] }
+        await health.startObserving([.measurements]) {}
+        #expect(!source.withState { $0.delivery }.contains(weight))
+        source.withState { $0.refusesDelivery = [] }
+        await health.startObserving([.measurements]) {}  // as at the next launch or switch change
+        #expect(source.withState { $0.delivery } == Set(HealthSyncGroup.measurements.healthKitIdentifiers))
+    }
+
     @Test func notConnectedWatchesNothing() async throws {
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
         let fresh = HealthSync(source: source, api: api, defaults: UserDefaults(suiteName: UUID().uuidString)!)
