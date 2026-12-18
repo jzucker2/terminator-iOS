@@ -65,7 +65,7 @@ struct HealthView: View {
                         let rows = rows(of: kind)
                         ForEach(Array(rows.prefix(10).enumerated()), id: \.element.localID) { index, measurement in
                             MeasurementRow(
-                                measurement: measurement, previous: rows.indices.contains(index + 1) ? rows[index + 1] : nil,
+                                measurement: measurement, earlier: rows[(index + 1)...],
                                 kind: kind, units: units, goal: profile?.measurementGoals[kind], keepWithin: model.keepLimits[kind]
                             )
                                 .todayHighlight(measurement.measuredAt)
@@ -149,8 +149,9 @@ struct DayRow: View {
 
 struct MeasurementRow: View {
     let measurement: CachedMeasurement
-    /// The one before it of the same kind, for its change; nil for the first.
-    let previous: CachedMeasurement?
+    /// The ones before it of the same kind, in the list's order (newest first): the first is the
+    /// one before, for its change, and the rest are for its change over a week and a month.
+    let earlier: ArraySlice<CachedMeasurement>
     let kind: HealthMeasurementKind
     let units: UnitSystem
     /// The user's goal for the kind, which colours the change; nil: none.
@@ -159,8 +160,31 @@ struct MeasurementRow: View {
     let keepWithin: Double?
 
     private var change: MeasurementChange? {
-        previous.map {
+        earlier.first.map {
             MeasurementChange(from: $0.value, to: measurement.value, kind: kind, system: units, goal: goal, keepWithin: keepWithin)
+        }
+    }
+
+    /// Against about a week and a month ago, by days in the phone's time zone, as each row's day
+    /// is shown (the server's rule, `MeasurementChange.over`).
+    private func over(_ back: MeasurementChange.Lookback) -> MeasurementChange.Over? {
+        MeasurementChange.over(
+            back, of: MeasurementChange.Earlier(day: DayKey(date: measurement.measuredAt), value: measurement.value),
+            earlier: earlier.lazy.map { MeasurementChange.Earlier(day: DayKey(date: $0.measuredAt), value: $0.value) },
+            kind: kind, system: units, goal: goal, keepWithin: keepWithin
+        )
+    }
+
+    /// A change over a week or a month, with the name the row gives it.
+    private struct OverTime {
+        let name: String
+        let back: MeasurementChange.Lookback
+        let over: MeasurementChange.Over
+    }
+
+    private var overTime: [OverTime] {
+        [("Week", MeasurementChange.Lookback.week), ("Month", .month)].compactMap { name, back in
+            over(back).map { OverTime(name: name, back: back, over: $0) }
         }
     }
 
@@ -188,6 +212,20 @@ struct MeasurementRow: View {
                             .accessibilityLabel(change.spoken(kind: kind, system: units))
                             .accessibilityIdentifier("health.measurement.change")
                     }
+                }
+                let overTime = overTime
+                if !overTime.isEmpty {
+                    // Daily weigh-ins wobble: a week and a month back say more, as the web app's
+                    // "Over a week" and "Over a month" do.
+                    HStack(spacing: 12) {
+                        ForEach(overTime, id: \.name) { item in
+                            Text("\(item.name) \(item.over.text(kind: kind, system: units))")
+                                .foregroundStyle(colour(item.over.change.verdict))
+                                .accessibilityLabel(item.over.spoken(item.back, kind: kind, system: units))
+                        }
+                    }
+                    .font(.caption.monospacedDigit())
+                    .accessibilityIdentifier("health.measurement.overTime")
                 }
                 Text(source)
                     .font(.caption)

@@ -58,7 +58,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   a month, three months, a year or all of it (steps with your goal): "All" reads the rest of
   the history from the server once, and keeps it. Each measurement
   shows its change since the one before, green toward your goal for it and red away (goals are
-  picked in Settings, lose, gain or keep). Swipe to delete.
+  picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
+  server's web app has them, for daily weigh-ins. Swipe to delete.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
   and Totals open their page in the server's web app, in Safari.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its

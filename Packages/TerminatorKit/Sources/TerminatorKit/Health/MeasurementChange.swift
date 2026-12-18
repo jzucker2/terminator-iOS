@@ -87,13 +87,16 @@ public struct MeasurementChange: Equatable, Sendable {
         return "\(arrow) \(([amountText(kind: kind, system: system, locale: locale)] + percentText(locale)).joined(separator: " · "))"
     }
 
-    /// For VoiceOver: "Up 0.4 kg, 0.5%, since the one before, toward your goal".
-    public func spoken(kind: HealthMeasurementKind, system: UnitSystem, locale: Locale = .current) -> String {
+    /// For VoiceOver: "Up 0.4 kg, 0.5%, since the one before, toward your goal". `since`: what
+    /// it's against ("over a week").
+    public func spoken(
+        kind: HealthMeasurementKind, system: UnitSystem, since: String = "since the one before", locale: Locale = .current
+    ) -> String {
         let judged = verdict.map { ", \($0.words)" } ?? ""
-        guard direction != .none else { return "No change since the one before" + judged }
+        guard direction != .none else { return "No change \(since)" + judged }
         let way = direction == .up ? "Up" : "Down"
         let parts = [amountText(kind: kind, system: system, locale: locale)] + percentText(locale)
-        return "\(way) \(parts.joined(separator: ", ")), since the one before" + judged
+        return "\(way) \(parts.joined(separator: ", ")), \(since)" + judged
     }
 
     private func amountText(kind: HealthMeasurementKind, system: UnitSystem, locale: Locale) -> String {

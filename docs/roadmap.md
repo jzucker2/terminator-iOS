@@ -18,16 +18,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   now looks right on an iPhone 18 Pro.)
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
-- [ ] **A measurement's change against a week or a month ago**, beside the one since the one
-  before, for daily weigh-ins. To decide with the server, so the web app shows the same
-  (asked on the server's repo, its issue #99). To decide:
-  - which measurement is "a week ago": the nearest to 7 days back, or the last on or before that
-    day; and what shows when there's none near it (a gap in weigh-ins).
-  - whether "a month" is 30 days or the same day last month.
-  - where it's worked out: each side from its own data (the app from its cache, offline and with
-    changes queued, as Home's weeks are since 0.28.0), or sent by the server with each
-    measurement or kind.
-  - whether it's coloured by the kind's goal, as the change since the one before is (0.27.0).
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
@@ -211,6 +201,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Copy the measurement change cases again once the server's pull request #102 merges**:
+  `TerminatorKitTests/Resources/measurement_change_cases.json` came from that pull request's
+  branch (its commit 8aa66e7), before it reached the server's `master`. If its cases changed,
+  copy the file as it is and make `MeasurementChange.over` pass them.
 - [ ] **The server's contract test for 0.29.0** (its `tests/test_mobile_app.py`): its issues for
   the app's 0.29.0 (the app's #50, #51 and #52) say it adds `next_cursor` to its page and `full`
   to its `JOB` once the app reads them, which it now does. The server's to do: asked in
@@ -286,6 +280,16 @@ logs directly from the Collector.
   finished items on its roadmap to Done; open.
 
 ## Done
+
+- [x] **A measurement's change over a week and a month** (0.29.0; issue #53, the server's
+  0.74.0, its pull request #102): beside the change since the one before, each measurement in
+  Health shows its change against the last one on or before the day 7 and 30 days back, by
+  days in the phone's time zone, saying how many days it covers after a gap and nothing past 10
+  and 45 days, coloured by the kind's goal. Worked out from the cache, so it shows offline.
+  `ServerMeasurementChangeTests` checks it against the server's
+  `tests/measurement_change_cases.json`, copied as it is; copy it again when the server adds
+  cases. Copied from the server's open pull request #102: copy it again once that merges, in
+  case it changed.
 
 - [x] **Activities past the newest 600, and every chart's whole history** (0.29.0; issues #50 and
   #51, the server's 0.73.0): scrolling the Activities list past what a sync keeps reads the
