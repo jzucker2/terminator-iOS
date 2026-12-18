@@ -158,6 +158,17 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   from the app. The run before, on the commit before, passed shard 1. So it's the
   same loss of the app's process as the entry above, from the other end, and the retry now
   counts it as a launch failure: before that, it failed the shard with no retry of either test.
+- **"The test runner crashed while preparing to run tests … `handleStalledWait`" (0.23.0's CI,
+  2026-12-18, not retried).** Shard 3, after its 72 unit tests passed: the UI test runner
+  started ("Running tests..."), printed nothing for about four minutes, and was killed by
+  XCTest's stall handler. No UI test started and the app never launched. Its crash report
+  (`DiagnosticReports/TerminatorUITests-Runner-….ips`) has the runner's main thread in
+  `XCUIInitializeForUITesting` → `-[XCAXClient_iOS loadAccessibility:]`, waiting while
+  accessibility bundles loaded (`_accessibilityInit`, `dlopen`), so the stall was XCTest setting
+  up UI automation on the simulator, before any test's code. Shards 1 and 2 passed on the same
+  commit, and the same app code passed `make check` locally. The retry script didn't retry it,
+  since it isn't one of its launch messages. Seen once; if it comes back, it qualifies for
+  `LAUNCH_FAILURES` (it happens before the test's own code), with this as the evidence.
 - **One retry for the app failing to launch (0.8.4).** Both launch failures above happen before
   the test's own code runs, are the simulator's, and can't be fixed in the app or the test. So
   when every failure in a shard is a launch failure, `scripts/retry-launch-failures.sh` runs
