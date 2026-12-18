@@ -23,6 +23,7 @@ where it fails, how, since when, and what it covered. None at the moment.
   (asked on the server's repo, its issue #99). To decide:
   - which measurement is "a week ago": the nearest to 7 days back, or the last on or before that
     day; and what shows when there's none near it (a gap in weigh-ins).
+  - whether "a month" is 30 days or the same day last month.
   - where it's worked out: each side from its own data (the app from its cache, offline and with
     changes queued, as Home's weeks are since 0.28.0), or sent by the server with each
     measurement or kind.
