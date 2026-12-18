@@ -43,8 +43,8 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.68.0**
-(a sync finishing and check-in reminders: their preferences in `GET /users/me`). The README's
+The app supports the server's current version only; the oldest it supports is **0.69.0**
+(the account's own time zone: `time_zone` in `GET /users/me` and its preferences). The README's
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 

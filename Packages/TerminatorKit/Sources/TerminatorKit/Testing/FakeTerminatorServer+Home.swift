@@ -9,7 +9,8 @@ extension FakeTerminatorServer {
             return (422, try encoder.encode(["detail": "Unknown time zone"]))
         }
         var home = state.home
-        home.timeZone = zone ?? state.serverTimeZone  // as the server: the zone asked for, or its own
+        // As the server: the zone asked for, or the account's (its 0.69.0), or its own.
+        home.timeZone = zone ?? state.user.timeZone ?? state.serverTimeZone
         return (200, try encoder.encode(home))
     }
 

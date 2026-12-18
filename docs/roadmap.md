@@ -21,6 +21,16 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
+- [ ] **"Open on the server" links**, beside "View on Strava", to the server's web app's page
+  for what's shown: an activity (`/activities/{id}`), an injury (`/injuries/{id}`), a piece of
+  gear (`/gear/{id}`), and the lists that have no page of one (measurements, `/measurements`;
+  the rotation, `/rotation`; Totals, `/totals`), at the logged-in server's address. It opens
+  in Safari (or an in-app `SFSafariViewController`), which logs in to the web app with its own
+  cookie, not the app's token, so the first one may ask to log in. To decide: which screens get
+  one, where it goes (a toolbar menu or a link at the bottom, as Strava's), and the browser. The
+  server needs nothing, as long as those paths stay; a sign-in that hands over the app's login
+  would be a server change (a short-lived link from `POST /auth/...`), to ask for only if
+  logging in again proves a nuisance.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
@@ -38,11 +48,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Page through all activities** rather than the newest 600, fetching older ones as you
   scroll.
-- [ ] **Show more of an activity's full details**: once the server has fetched them (0.23.0's
-  button), the page shows only the description, as before. The server's `GET /activities/{id}`
-  has more (`calories_kcal`, `average_temp_c`, `perceived_exertion`, and in `raw` laps, splits
-  and best efforts). To decide which are worth a place, and whether to cache them (a new schema
-  version) or fetch them when the page opens (online only).
 - [ ] **Start a full Strava sync from the app**: the server re-pulls every activity from Strava,
   as linking Strava does, for when its copy has fallen behind or been changed on Strava's site.
   The server already has it: `POST /strava/sync?full=true` (`full=false`, the default, pulls only
@@ -149,16 +154,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
-- [ ] **Your time zone in Settings** (the server's 0.69.0, shipped:
-  [terminator#91](https://github.com/jzucker2/terminator/pull/91)): a time zone of each user's
-  own (`time_zone` in `GET /users/me` and `PATCH /users/me/preferences`, an IANA name, `""` for
-  the server's `TIMEZONE`, an unknown one a 422), used for Totals' periods, injuries' dates, the
-  web app's times and the check-in reminder's hour (Home and the rotation already follow the
-  phone's `tz`). The server's roadmap asks the app to show and change it beside the week start,
-  perhaps offering the phone's own zone. Through the outbox like the other preferences (a new
-  field in `Preferences` and `CachedProfile`: a new schema version). Until then it's set on the
-  web app, and Settings' footer says the reminder's hour is in the account's time zone on the
-  server (since 0.23.0).
 - [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
   full below what's in use, so a long history pushes nothing useful but takes the screen. Show
   it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
@@ -291,9 +286,28 @@ logs directly from the Collector.
 - [ ] **The server's iOS page for preferences offline** (0.22.0): its `docs/ios-app.md` says
   Settings sends `PATCH /users/me/preferences` with only what changed, which still holds; it
   could add that since the app's 0.22.0 they're queued offline and sent a setting at a time.
-  Nothing for the server's code. Mention it at its next contract catch-up.
+  Nothing for the server's code. Asked in
+  [terminator#92](https://github.com/jzucker2/terminator/issues/92), with moving the app's
+  finished items on its roadmap to Done; open.
 
 ## Done
+
+- [x] **Your time zone in Settings** (0.24.0; the server's 0.69.0,
+  [terminator#91](https://github.com/jzucker2/terminator/pull/91),
+  [#42](https://github.com/jzucker2/terminator-iOS/issues/42)): Settings › Preferences shows
+  and changes the account's own time zone beside the week start: the server's, or this phone's
+  (and the account's, when it's another). It changes offline through the outbox like the other
+  preferences, and an unknown zone's 422 puts the server's back. It's what the server uses for
+  Totals, injuries' days and the check-in reminder's hour; the app still sends the phone's `tz`
+  on Home and the rotation. About's "Time zone" under Server is the one the server uses for
+  you. The oldest supported server is 0.69.0.
+- [x] **More of an activity's full details** (0.24.0,
+  [#41](https://github.com/jzucker2/terminator-iOS/issues/41)): calories, temperature and
+  perceived exertion on every activity, and once its full details are fetched, its laps, splits
+  (in the user's units, a short last one by its length) and best efforts from `raw`, all kept with the activity (SchemaV11) so
+  they show offline. When a sync says the server has newer ones (fetched on its own or from
+  another phone), the page reads them from `GET /activities/{id}` as it opens. "Get them again
+  from Strava" once it has them, for an activity changed on Strava since.
 
 - [x] **A sync finishing, and check-in reminders** (0.23.0; the server's 0.68.0,
   [terminator#90](https://github.com/jzucker2/terminator/pull/90)): the server's two new kinds of
@@ -311,8 +325,8 @@ logs directly from the Collector.
   limit is used up (429) it queues `POST /activities/{id}/details-job` instead and says they'll
   show after a sync. Online only, like sending notifications again. The first sync after
   updating is a full one (a new `/changes` cursor key), so every cached activity gets
-  `details_fetched_at`. What the page shows of them beyond the description (the device,
-  splits) is "Show more of an activity's full details", under Activities.
+  `details_fetched_at`. The page showed only the description of them until 0.24.0
+  ("More of an activity's full details", above).
 - [x] **Preferences offline** (0.22.0): units, the week's first day, the daily step goal, the
   notification switches ("For every activity", "For every run", each kind's) and the post-run
   stretch change offline: shown at once from the cache, queued in the outbox a setting at a time

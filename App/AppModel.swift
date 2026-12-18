@@ -96,6 +96,12 @@ final class AppModel {
     var notifyAgain: [UUID: ActivityRequestState] = [:]
     /// Each activity's "get its full details", while it's asked and what came of it.
     var fullDetails: [UUID: ActivityRequestState] = [:]
+    /// Activities whose laps and splits are being read from the server, so a page opened again
+    /// meanwhile doesn't ask twice.
+    @ObservationIgnored var loadingDetails: Set<UUID> = []
+    /// Activities asked for again while being read (newer details on the server, or the page
+    /// opened again): read once more when that read ends, so the newer ones aren't missed.
+    @ObservationIgnored var detailsAskedAgain: Set<UUID> = []
     /// The last change to the name presets (``savingSettings(_:)``): the next one waits for it.
     @ObservationIgnored var lastSettingsSave: Task<Void, Never>?
     private(set) var engine: SyncEngine?
@@ -370,6 +376,10 @@ final class AppModel {
         namePresets = nil
         notifyAgain = [:]
         fullDetails = [:]
+        // Reads still on their way end without storing (another login's): the next login's pages
+        // start their own rather than waiting on them.
+        loadingDetails = []
+        detailsAskedAgain = []
         lastSettingsSave = nil
         applyFeatureSwitches()
         sessionNumber += 1

@@ -134,8 +134,10 @@ public final class ChangesCursors: @unchecked Sendable {
     ///   check-ins' deletions (its 0.66.0);
     /// - `changesCursors.v2` until 0.23.0: activities cached before it have no
     ///   `detailsFetchedAt` (SchemaV10), and `/changes` would bring it only for those changed
-    ///   since, so every other one would offer to get its full details.
-    private let key = "changesCursors.v3"
+    ///   since, so every other one would offer to get its full details;
+    /// - `changesCursors.v3` until 0.24.0: activities cached before it have no calories,
+    ///   temperature or perceived exertion (SchemaV11), and the profile no time zone.
+    private let key = "changesCursors.v4"
     private let lock = NSLock()
     private var memory: [String: String] = [:]
 
@@ -144,6 +146,7 @@ public final class ChangesCursors: @unchecked Sendable {
         self.defaults = defaults
         defaults?.removeObject(forKey: "changesCursors")
         defaults?.removeObject(forKey: "changesCursors.v2")
+        defaults?.removeObject(forKey: "changesCursors.v3")
     }
 
     public static func inMemory() -> ChangesCursors { ChangesCursors(defaults: nil) }

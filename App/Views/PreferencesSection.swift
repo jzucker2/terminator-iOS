@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import TerminatorKit
 
-/// Settings › Preferences: units, the week's first day and the daily step goal, as the cache has
+/// Settings › Preferences: units, the week's first day, the time zone and the daily step goal, as the cache has
 /// them, and a way to the name presets. A change shows at once and waits in the outbox (0.22.0),
 /// so it works offline; a refusal puts the server's back and says so in the sync banner.
 struct PreferencesSection: View {
@@ -36,6 +36,15 @@ struct PreferencesSection: View {
                 Text("Sunday").tag("sunday")
             }
             .accessibilityIdentifier("settings.weekStart")
+            Picker("Time zone", selection: Binding(
+                get: { profile?.timeZone ?? "" },
+                set: { save(.timeZone($0.isEmpty ? nil : $0)) }
+            )) {
+                ForEach(TimeZoneChoice.options(account: profile?.timeZone ?? ""), id: \.self) { zone in
+                    Text(TimeZoneChoice.name(zone)).tag(zone)
+                }
+            }
+            .accessibilityIdentifier("settings.timeZone")
             Stepper {
                 LabeledContent("Daily step goal", value: goal == 0 ? "None" : goal.formatted())
             } onIncrement: {
@@ -57,7 +66,8 @@ struct PreferencesSection: View {
         } header: {
             Text("Preferences")
         } footer: {
-            Text("Units are how distances show; the week's first day starts its totals; "
+            Text("Units are how distances show; the week's first day starts its totals; the time zone is your "
+                + "account's, for Totals, injuries' days and the check-in reminder (Home follows this phone); "
                 + "the step goal is drawn on Home's steps. A change made offline is sent when the network's back.")
         }
         .disabled(profile == nil)

@@ -122,10 +122,18 @@ public enum API {
         Endpoint(.post, "activities/\(id.uuidString.lowercased())/notify")
     }
 
+    /// One activity, with `raw` (Strava's payload): its laps, splits and best efforts once the
+    /// server has its full details. For an activity whose details arrived with a sync, which
+    /// doesn't carry them. `404` when it's gone.
+    public static func activity(_ id: UUID) -> Endpoint<ActivityDTO> {
+        Endpoint(.get, "activities/\(id.uuidString.lowercased())")
+    }
+
     /// Has the server get an activity's full details from Strava now (the server's 0.68.0): what
     /// a sync's summary lacks, such as the description. Answers with the activity, its
-    /// `details_fetched_at` set. `429` when Strava's rate limit is used up (then
-    /// ``queueDetails(_:)``), `409` with no Strava account linked, `404` when Strava hasn't it.
+    /// `details_fetched_at` set, and `raw` with them (``ActivityDTO/details``). `429` when
+    /// Strava's rate limit is used up (then ``queueDetails(_:)``), `409` with no Strava account
+    /// linked, `404` when Strava hasn't it.
     /// Sent again, it fetches again: nothing is created.
     public static func fetchDetails(_ id: UUID) -> Endpoint<ActivityDTO> {
         Endpoint(.post, "activities/\(id.uuidString.lowercased())/fetch-details")

@@ -204,6 +204,16 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     /// When the server last fetched its full details from Strava; nil when it has only Strava's
     /// summary (no calories, laps or description).
     public var detailsFetchedAt: Date?
+    // What its full details add (nil until fetched): on every activity the server sends.
+    /// Strava's estimate; 0 when it had none.
+    public var caloriesKcal: Double?
+    /// From the recording device's sensor.
+    public var averageTempC: Double?
+    /// The athlete's own rating, 1 (easy) to 10.
+    public var perceivedExertion: Double?
+    /// Laps, splits and best efforts, from `raw`: only `GET /activities/{id}` and
+    /// `fetch-details` send it, and only full details have them. Nil from a page or `/changes`.
+    public var details: ActivityDetails?
     /// What it's missing, by the rules of a new activity's notification: a run `shoes`, `name`
     /// and `stretch`, a workout `preset`, yoga `name`. Values the app doesn't know are kept and
     /// shown as nothing (``ActivityGap``).
@@ -229,6 +239,10 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
         case gearID = "gear_id"
         case genericName = "generic_name"
         case detailsFetchedAt = "details_fetched_at"
+        case caloriesKcal = "calories_kcal"
+        case averageTempC = "average_temp_c"
+        case perceivedExertion = "perceived_exertion"
+        case details = "raw"
     }
 }
 

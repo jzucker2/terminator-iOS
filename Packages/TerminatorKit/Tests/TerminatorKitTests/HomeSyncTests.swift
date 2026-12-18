@@ -155,7 +155,7 @@ extension StoreSuites {
         #expect(home.timeZone == "UTC")
     }
 
-    @Test func homeAskedWithoutAZoneSaysTheServers() async throws {
+    @Test func homeAskedWithoutAZoneSaysTheAccountsOrTheServers() async throws {
         let server = FakeTerminatorServer()
         server.withState { $0.serverTimeZone = "Europe/Berlin" }
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
@@ -165,6 +165,10 @@ extension StoreSuites {
         )
         // What About shows; the sync's always asks with the phone's, and gets that back.
         #expect(try await api.send(API.home(timeZone: nil)).timeZone == "Europe/Berlin")
+        #expect(try await api.send(API.home(timeZone: "America/New_York")).timeZone == "America/New_York")
+        // An account with a time zone of its own (the server's 0.69.0): that one, unless asked.
+        _ = try await api.send(API.updatePreferences(.timeZone("Asia/Tokyo")))
+        #expect(try await api.send(API.home(timeZone: nil)).timeZone == "Asia/Tokyo")
         #expect(try await api.send(API.home(timeZone: "America/New_York")).timeZone == "America/New_York")
     }
 }

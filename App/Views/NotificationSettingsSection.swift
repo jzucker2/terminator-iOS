@@ -176,7 +176,7 @@ struct NotificationSettingsSection: View {
                 + "A sample sends your newest one's "
                 + "notifications, every button offered, to try them: the server says what one would do, "
                 + "and nothing changes. A Strava sync finishing and the injury check-in reminder have their own "
-                + "switches; the reminder goes at that hour in your account's time zone on the server, only on a day with a current "
+                + "switches; the reminder goes at that hour in your time zone (Preferences), only on a day with a current "
                 + "injury you haven't checked in on. Switches change offline; a test or sample needs the network."
         }
     }

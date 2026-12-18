@@ -50,10 +50,33 @@ public final class CachedActivity {
     /// SchemaV10 (0.23.0): when the server last fetched its full details from Strava; nil when
     /// it has only Strava's summary, and until the first pull after 0.23.0.
     public var detailsFetchedAt: Date?
+    // SchemaV11 (0.24.0): what its full details add. The three values come with every sync once
+    // the server has them; laps, splits and best efforts only from the activity's own endpoints
+    // (``ActivityDetails``), stored as JSON with the `detailsFetchedAt` they came with, so a newer
+    // fetch (the server's own, or "Get again") is noticed and they're fetched again.
+    public var caloriesKcal: Double?
+    public var averageTempC: Double?
+    /// The athlete's own rating, 1 (easy) to 10.
+    public var perceivedExertion: Double?
+    public var detailsData: Data?
+    public var detailsDataFetchedAt: Date?
 
     public var syncState: SyncState {
         get { SyncState(rawValue: syncStateRaw) ?? .synced }
         set { syncStateRaw = newValue.rawValue }
+    }
+
+    /// Laps, splits and best efforts, once fetched; nil before.
+    public var details: ActivityDetails? {
+        detailsData.flatMap { try? JSONCoding.makeDecoder().decode(ActivityDetails.self, from: $0) }
+    }
+
+    /// Whether the server has full details the cache hasn't: none stored, or ones from an older
+    /// fetch. The activity's page then fetches them when it can.
+    public var needsDetails: Bool {
+        guard let detailsFetchedAt else { return false }
+        guard detailsData != nil, let stored = detailsDataFetchedAt else { return true }
+        return stored < detailsFetchedAt
     }
 
     /// What it's missing, in the server's order; what the app doesn't know is left out.
@@ -90,6 +113,14 @@ public final class CachedActivity {
         isGenericName = dto.genericName ?? false
         missingRaw = dto.missing.isEmpty ? nil : dto.missing.joined(separator: ",")
         detailsFetchedAt = dto.detailsFetchedAt
+        caloriesKcal = dto.caloriesKcal
+        averageTempC = dto.averageTempC
+        perceivedExertion = dto.perceivedExertion
+        // Only the activity's own endpoints send them: a page or `/changes` keeps what's stored.
+        if let details = dto.details {
+            detailsData = try? JSONCoding.makeEncoder().encode(details)
+            detailsDataFetchedAt = dto.detailsFetchedAt
+        }
     }
 
     /// Shows a rename before the server has it: a preset's name links it, any other name clears
@@ -250,6 +281,10 @@ public final class CachedProfile {
     public var checkInReminderHour: Int?
     public var syncDoneNotifiedAt: Date?
     public var checkInNotifiedAt: Date?
+    /// SchemaV11 (0.24.0): the account's time zone (the server's 0.69.0), an IANA name, or `""`
+    /// while it uses the server's. Nil until the first pull after 0.24.0; shown as the fields
+    /// above are.
+    public var timeZone: String?
     /// ``Preferences`` as JSON: the server's, as last pulled or answered, shown again when a
     /// queued change is refused. Nil until the first pull after 0.22.0.
     public var serverPreferencesData: Data?
@@ -316,6 +351,7 @@ public final class CachedProfile {
         setShown(\.notifySyncDone, to: preferences.notifySyncDone)
         setShown(\.checkInReminders, to: preferences.checkInReminders)
         setShown(\.checkInReminderHour, to: preferences.checkInReminderHour)
+        setShown(\.timeZone, to: preferences.timeZone)
     }
 
     /// Shows a change: each setting it sets. A step goal of 0 is none, as the server stores it.
@@ -335,6 +371,7 @@ public final class CachedProfile {
         setShown(\.notifySyncDone, to: update.notifySyncDone)
         setShown(\.checkInReminders, to: update.checkInReminders)
         setShown(\.checkInReminderHour, to: update.checkInReminderHour)
+        setShown(\.timeZone, to: update.timeZone)
     }
 
     /// Sets a setting the change sets; nil leaves it as it is.

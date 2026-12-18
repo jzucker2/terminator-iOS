@@ -78,6 +78,10 @@ struct HealthAndFormattingTests {
         #expect(DisplayFormat.duration(seconds: 2530) == "42:10")
         #expect(DisplayFormat.duration(seconds: 3723) == "1:02:03")
         #expect(DisplayFormat.pace(meters: 10000, seconds: 3000, system: .metric) == "5:00 /km")
+        #expect(DisplayFormat.pace(metersPerSecond: 1000.0 / 300, system: .metric) == "5:00 /km")
+        #expect(DisplayFormat.pace(metersPerSecond: 0, system: .metric) == nil)
+        #expect(DisplayFormat.temperature(celsius: 14.5, system: .metric) == "15 °C")
+        #expect(DisplayFormat.temperature(celsius: 15, system: .imperial) == "59 °F")
         #expect(DisplayFormat.pace(meters: 0, seconds: 100, system: .metric) == nil)
         #expect(DisplayFormat.elevation(meters: 100, system: .imperial) == "328 ft")
     }

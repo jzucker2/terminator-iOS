@@ -21,6 +21,9 @@ public struct Preferences: Codable, Sendable, Equatable {
     public var notifySyncDone: Bool?
     public var checkInReminders: Bool?
     public var checkInReminderHour: Int?
+    /// The server's 0.69.0's (SchemaV11, 0.24.0): the account's time zone, `""` while it uses the
+    /// server's (as the server's `PATCH` spells it). Nil in a copy stored before 0.24.0.
+    public var timeZone: String?
 
     public init(_ user: UserDTO) {
         units = user.units
@@ -38,6 +41,7 @@ public struct Preferences: Codable, Sendable, Equatable {
         notifySyncDone = user.notifySyncDone
         checkInReminders = user.checkInReminders
         checkInReminderHour = user.checkInReminderHour
+        timeZone = user.timeZone ?? ""
     }
 }
 
@@ -54,6 +58,7 @@ public extension PreferencesUpdate {
         }
         if let units { part { $0.units = units } }
         if let weekStart { part { $0.weekStart = weekStart } }
+        if let timeZone { part { $0.timeZone = timeZone } }
         if let dailyStepGoal { part { $0.dailyStepGoal = dailyStepGoal } }
         if let notifyNewActivities { part { $0.notifyNewActivities = notifyNewActivities } }
         if let notifyAlways { part { $0.notifyAlways = notifyAlways } }
@@ -73,7 +78,8 @@ public extension PreferencesUpdate {
     /// The settings it changes, as the server names them, for its key in the outbox.
     var fieldNames: String {
         let names: [(String, Bool)] = [
-            ("units", units != nil), ("week_start", weekStart != nil), ("daily_step_goal", dailyStepGoal != nil),
+            ("units", units != nil), ("week_start", weekStart != nil), ("time_zone", timeZone != nil),
+            ("daily_step_goal", dailyStepGoal != nil),
             ("notify_new_activities", notifyNewActivities != nil), ("notify_always", notifyAlways != nil),
             ("notify_run_always", notifyRunAlways != nil), ("notify_run_shoes", notifyRunShoes != nil),
             ("notify_run_rename", notifyRunRename != nil), ("notify_workout", notifyWorkout != nil),
@@ -87,7 +93,7 @@ public extension PreferencesUpdate {
 
 /// Settings' sections of preferences, each with its own "not sent yet" note.
 public enum PreferenceGroup: Sendable, CaseIterable {
-    /// Units, the week's first day and the daily step goal.
+    /// Units, the week's first day, the time zone and the daily step goal.
     case general
     case notifications
     case stretch
@@ -99,7 +105,7 @@ public enum PreferenceGroup: Sendable, CaseIterable {
     /// Its settings, as the server names them.
     public var fieldNames: Set<String> {
         switch self {
-        case .general: ["units", "week_start", "daily_step_goal"]
+        case .general: ["units", "week_start", "time_zone", "daily_step_goal"]
         case .notifications:
             ["notify_new_activities", "notify_always", "notify_run_always", "notify_run_shoes", "notify_run_rename",
              "notify_workout", "notify_yoga", "notify_sync_done", "check_in_reminders", "check_in_reminder_hour"]

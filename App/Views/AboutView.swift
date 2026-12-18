@@ -50,8 +50,8 @@ struct AboutView: View {
                 Text("This phone")
             } footer: {
                 if let serverTimeZone, TimeZone(identifier: serverTimeZone) != TimeZone(identifier: phoneTimeZone) {
-                    Text("The server is in another time zone. Home, the rotation and check-ins follow this phone's days; "
-                        + "the server's weekly and monthly totals and its web pages follow its own.")
+                    Text("The server uses another time zone for you (Settings › Preferences). Home, the rotation and "
+                        + "check-ins follow this phone's days; Totals, the check-in reminder and the server's web pages follow that one.")
                 }
             }
             Section {
