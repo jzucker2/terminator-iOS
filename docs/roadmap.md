@@ -279,6 +279,8 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A tapped "sync finished" pulls** (0.26.0): tapped while the app is open, it opens
+  Activities and pulls what the sync brought; before, the new activities waited for the next pull.
 - [x] **Settings › Sync's Status row without the gap under it** (0.26.0): its icon and "Online"
   are one line of text now; a `Label` as a row's value left a tall blank space on iOS 27.
 - [x] **The change on measurements** (0.26.0): beside each value on the Health tab, its change
@@ -286,7 +288,7 @@ logs directly from the Collector.
   percentage (none for body fat, already one), and read out for VoiceOver; "No change" when it
   rounds to nothing. Worked out from the values as shown (one decimal), so it agrees with the rows,
   and against the latest strictly earlier one, so two taken at the same moment aren't compared
-  with each other. A "sync finished" notification tapped while the app is open pulls too. Neutral, until the server keeps goals (above).
+  with each other. Neutral, until the server keeps goals (above).
 - [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
   reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
   from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,
