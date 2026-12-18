@@ -6,11 +6,15 @@ import Foundation
 // waiting; `stravaSyncFails` makes it fail instead of finishing.
 extension FakeTerminatorServer {
     func routeStravaSync(url: URL, state: inout State) throws -> (Int, Data?) {
+        let full = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "full" }?.value == "true"
+        // The server's 0.71.0: a full one is its admins' only, refused before anything else.
+        if full && !state.user.isSuperuser {
+            return (403, try encoder.encode(["detail": "Requires a superuser"]))
+        }
         guard state.stravaLinked else {
             return (404, try encoder.encode(["detail": "No Strava account linked"]))
         }
-        let full = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first { $0.name == "full" }?.value == "true"
         // One queued or running is answered again, full or not, as the server's `enqueue_once`.
         if let waiting = state.stravaSyncs.last, ["queued", "started"].contains(state.jobs[waiting.jobID]) {
             let job = JobAccepted(jobID: waiting.jobID, status: state.jobs[waiting.jobID] ?? "queued", alreadyQueued: true)

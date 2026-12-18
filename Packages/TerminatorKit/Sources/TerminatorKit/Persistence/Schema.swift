@@ -430,6 +430,64 @@ public enum SchemaV11: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV11.CachedProfile.self,
+            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
+            CachedHome.self, CachedRotation.self
+        ]
+    }
+
+    /// The profile in 0.24.0 to 0.26.0: no measurement goals, nor whether the user is an admin.
+    /// Don't change it: the migration reads stores of this shape.
+    @Model
+    public final class CachedProfile {
+        @Attribute(.unique) public var userID: UUID
+        public var email: String
+        public var fullName: String?
+        public var units: String
+        public var notifyNewActivities: Bool
+        public var notifyAlways: Bool
+        public var dailyStepGoal: Int?
+        public var lastSyncedAt: Date?
+        public var weekStart: String?
+        public var notifyRunAlways: Bool?
+        public var notifyRunShoes: Bool?
+        public var notifyRunRename: Bool?
+        public var notifyWorkout: Bool?
+        public var notifyYoga: Bool?
+        public var stretchReminders: Bool?
+        public var stretchWindowHours: Int?
+        public var runShoesNotifiedAt: Date?
+        public var runRenameNotifiedAt: Date?
+        public var workoutNotifiedAt: Date?
+        public var yogaNotifiedAt: Date?
+        public var runStretchNotifiedAt: Date?
+        public var notifySyncDone: Bool?
+        public var checkInReminders: Bool?
+        public var checkInReminderHour: Int?
+        public var syncDoneNotifiedAt: Date?
+        public var checkInNotifiedAt: Date?
+        public var timeZone: String?
+        public var serverPreferencesData: Data?
+        public var syncStateRaw: String?
+
+        init(userID: UUID, email: String, units: String) {
+            self.userID = userID
+            self.email = email
+            self.units = units
+            notifyNewActivities = true
+            notifyAlways = false
+        }
+    }
+}
+
+/// 0.27.0: the server's 0.71.0. The profile keeps each kind's measurement goal
+/// (``CachedProfile/measurementGoalsJSON``) and whether the user is one of the server's admins
+/// (``CachedProfile/isSuperuser``). Only the profile changed: the other models are SchemaV11's.
+public enum SchemaV12: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(12, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
             CachedHome.self, CachedRotation.self
@@ -440,7 +498,7 @@ public enum SchemaV11: VersionedSchema {
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self]
+         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -449,7 +507,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails. SchemaV9's
         // and SchemaV10's profile fields stay nil until the next pull: Settings shows the switches
         // once it has. SchemaV10's `detailsFetchedAt` too: no activity offers the button until then.
-        // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.)
+        // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.
+        // SchemaV12's goals and admin flag too: no change is coloured, nor full sync offered, till then.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -460,7 +519,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
             .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
             .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self),
-            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self)
+            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self),
+            .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self)
         ]
     }
 }

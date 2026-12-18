@@ -313,6 +313,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(state.gear))
         case (_, _) where route.hasPrefix("users/me/name-presets"):
             return try routeNamePresets(method: method, parts: parts, body: body, state: &state)
+        case ("GET", "apple-health/kinds"):
+            return (200, try encoder.encode(State.measurementKinds))
         case ("GET", "apple-health/measurements"):
             return (200, try encoder.encode(state.measurements.sorted { $0.measuredAt > $1.measuredAt }))
         case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/measurements/"):
@@ -461,7 +463,9 @@ public extension FakeTerminatorServer {
             notifyRunShoes: true, notifyRunRename: true, notifyWorkout: true, notifyYoga: true,
             stretchReminders: true, stretchWindowHours: 3, runShoesNotifiedAt: now - day * 2.3,
             notifySyncDone: false, checkInReminders: false, checkInReminderHour: 19,
-            timeZone: nil  // the server's, until picked
+            timeZone: nil,  // the server's, until picked
+            isSuperuser: false,  // as most users are; a test of the full sync makes her one
+            measurementGoals: ["weight": "lose"]
         )
         let gear = [
             GearDTO(

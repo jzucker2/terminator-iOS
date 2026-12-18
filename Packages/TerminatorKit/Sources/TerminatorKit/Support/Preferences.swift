@@ -24,6 +24,9 @@ public struct Preferences: Codable, Sendable, Equatable {
     /// The server's 0.69.0's (SchemaV11, 0.24.0): the account's time zone, `""` while it uses the
     /// server's (as the server's `PATCH` spells it). Nil in a copy stored before 0.24.0.
     public var timeZone: String?
+    /// The server's 0.71.0's (SchemaV12, 0.27.0): each kind's measurement goal, by the server's
+    /// names. Nil in a copy stored before 0.27.0.
+    public var measurementGoals: [String: String]?
 
     public init(_ user: UserDTO) {
         units = user.units
@@ -42,6 +45,7 @@ public struct Preferences: Codable, Sendable, Equatable {
         checkInReminders = user.checkInReminders
         checkInReminderHour = user.checkInReminderHour
         timeZone = user.timeZone ?? ""
+        measurementGoals = user.measurementGoals
     }
 }
 
@@ -72,6 +76,12 @@ public extension PreferencesUpdate {
         if let notifySyncDone { part { $0.notifySyncDone = notifySyncDone } }
         if let checkInReminders { part { $0.checkInReminders = checkInReminders } }
         if let checkInReminderHour { part { $0.checkInReminderHour = checkInReminderHour } }
+        // A goal a kind, so changing one kind's again replaces only its own.
+        if let measurementGoals {
+            for kind in measurementGoals.kinds {
+                part { $0.measurementGoals = MeasurementGoalChanges([kind: measurementGoals.goals[kind] ?? nil]) }
+            }
+        }
         return parts
     }
 
@@ -87,7 +97,8 @@ public extension PreferencesUpdate {
             ("stretch_window_h", stretchWindowHours != nil), ("notify_sync_done", notifySyncDone != nil),
             ("check_in_reminders", checkInReminders != nil), ("check_in_reminder_hour", checkInReminderHour != nil)
         ]
-        return names.filter(\.1).map(\.0).joined(separator: ",")
+        let goals = (measurementGoals?.kinds ?? []).map(PreferenceGroup.goalFieldName)
+        return (names.filter(\.1).map(\.0) + goals).joined(separator: ",")
     }
 }
 
@@ -97,6 +108,8 @@ public enum PreferenceGroup: Sendable, CaseIterable {
     case general
     case notifications
     case stretch
+    /// Each kind's measurement goal.
+    case measurementGoals
 
     /// How the outbox's key for a change to preferences starts (``OutboxOperation/updatePreferences(_:)``):
     /// `preferences:` and the settings it changes, as ``PreferencesUpdate/fieldNames`` names them.
@@ -110,7 +123,13 @@ public enum PreferenceGroup: Sendable, CaseIterable {
             ["notify_new_activities", "notify_always", "notify_run_always", "notify_run_shoes", "notify_run_rename",
              "notify_workout", "notify_yoga", "notify_sync_done", "check_in_reminders", "check_in_reminder_hour"]
         case .stretch: ["stretch_reminders", "stretch_window_h"]
+        case .measurementGoals: Set(HealthMeasurementKind.allCases.map(Self.goalFieldName))
         }
+    }
+
+    /// A kind's goal in an outbox key: `measurement_goals.weight`.
+    static func goalFieldName(_ kind: HealthMeasurementKind) -> String {
+        "measurement_goals.\(kind.rawValue)"
     }
 
     /// Whether a change to one of its settings waits in the outbox, from the queued operations'
