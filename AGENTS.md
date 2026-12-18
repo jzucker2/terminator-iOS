@@ -28,8 +28,10 @@ working (the oldest supported is below). A change to its notifications also mean
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
 sport labels (`app/services/labels.py`, `static/icons.svg`) means copying its
 tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
-means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is (never
-add a case only on the app's side: send it to the server's file). If the server's docs and code
+means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
+change to how it works out a measurement's change over a week and a month its
+`tests/measurement_change_cases.json` likewise (never add a case to either only on the app's
+side: send it to the server's file). If the server's docs and code
 disagree, or the app needs something the server doesn't have, say so rather than guessing: the
 fix may belong in the server.
 

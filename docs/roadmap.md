@@ -46,6 +46,17 @@ where it fails, how, since when, and what it covered. None at the moment.
   both, saving them with `CachedHome` (a new schema version), and adding them to the server's
   `tests/test_mobile_app.py`; queued changes would then show only after the next pull.
 - [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
+- [ ] **Home's "needs doing" beyond the cache**: `missing=` on `GET /activities` (the
+  server's 0.50.0) for activities older than the phone keeps, which Home's list can't see now.
+  Asked for on the server's roadmap ("The iOS app"). To decide: how far back to ask, and
+  whether it's online only or kept in the cache.
+- [ ] **Opening the web app's links in the app**: an activity, a measurement, an injury and the
+  rest opened on the matching screen from an "Open in the app" link on the web app's pages.
+  On the server's roadmap ("For the iOS app"), not built there yet; to decide with it: a custom
+  scheme (`terminator://activities/<id>`, any server, but iOS asks before opening) or universal
+  links (each server's domain in the app's associated domains, and its
+  `apple-app-site-association`, so better for one known server). Ids only, never tokens.
+
 ### Apple Health
 
 - [ ] **More extensive Apple Health support**: send more of what Health keeps, as the server
@@ -201,14 +212,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Copy the measurement change cases again once the server's pull request #102 merges**:
-  `TerminatorKitTests/Resources/measurement_change_cases.json` came from that pull request's
-  branch (its commit 8aa66e7), before it reached the server's `master`. If its cases changed,
-  copy the file as it is and make `MeasurementChange.over` pass them.
-- [ ] **The server's contract test for 0.29.0** (its `tests/test_mobile_app.py`): its issues for
-  the app's 0.29.0 (the app's #50, #51 and #52) say it adds `next_cursor` to its page and `full`
-  to its `JOB` once the app reads them, which it now does. The server's to do: asked in
-  [terminator#101](https://github.com/jzucker2/terminator/issues/101); open.
 - [ ] **Activities' filters and search reach only the cache** (0.29.0): older activities come
   into the list as it scrolls, so a filter or a search shows what's cached, and the list's last
   row reads older pages while it's on screen (all of them, when few match). The server's
@@ -287,9 +290,9 @@ logs directly from the Collector.
   days in the phone's time zone, saying how many days it covers after a gap and nothing past 10
   and 45 days, coloured by the kind's goal. Worked out from the cache, so it shows offline.
   `ServerMeasurementChangeTests` checks it against the server's
-  `tests/measurement_change_cases.json`, copied as it is; copy it again when the server adds
-  cases. Copied from the server's open pull request #102: copy it again once that merges, in
-  case it changed.
+  `tests/measurement_change_cases.json`, copied as it is from its `master`; copy it again when
+  the server adds cases. The server's contract test checks what 0.29.0 reads too (its 0.74.0,
+  [terminator#101](https://github.com/jzucker2/terminator/issues/101)).
 
 - [x] **Activities past the newest 600, and every chart's whole history** (0.29.0; issues #50 and
   #51, the server's 0.73.0): scrolling the Activities list past what a sync keeps reads the
