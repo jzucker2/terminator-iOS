@@ -137,6 +137,7 @@ extension SyncEngine {
     /// Runs a read as a task ``cancelSyncs()`` cancels and waits for, as it does a sync, so
     /// nothing it read is stored once the cache is wiped (log out, reset).
     private func untilCancelled<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        guard stoppingReads == 0 else { throw CancellationError() }
         let task = Task { try await work() }
         let id = UUID()
         historyReads[id] = HistoryReadTask(cancel: { task.cancel() }, done: Task { _ = try? await task.value })

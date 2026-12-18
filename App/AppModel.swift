@@ -447,6 +447,9 @@ final class AppModel {
         await presets
         await kinds
         lastReport = .newest(lastReport, report)
+        // A `reset` pull starts the list's older pages again from its own end (a full Strava sync
+        // may have brought older ones): a list that had reached the end goes on again.
+        await recheckOlderActivities()
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
         }

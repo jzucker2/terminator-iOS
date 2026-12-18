@@ -42,13 +42,27 @@ extension AppModelTests {
         await model.loadOlderActivities()  // nothing left: not asked
         #expect(server.requests.filter { $0 == "GET activities" }.count == 4)
 
+        // A full Strava sync brings an older one, and the server answers `reset`: the list,
+        // which had reached the end, goes on again to it.
+        server.withState { state in
+            var imported = state.activities[0]
+            imported.id = UUID()
+            imported.startDate = .now - 86400 * 2000
+            state.activities.append(imported)
+        }
+        await model.refresh(everything: true)
+        #expect(model.olderActivities == .more)
+        while model.olderActivities == .more { await model.loadOlderActivities() }
+        #expect(model.olderActivities == .none)
+        #expect(try activities() == 605)
+
         // Reset local data: the pull brings the newest 600 again, and the list can go on again.
         await model.resetLocalData()
         #expect(model.olderActivities == .unknown)
         await model.checkOlderActivities()
         #expect(model.olderActivities == .more)
-        await model.loadOlderActivities()
-        #expect(try activities() == 604)
+        while model.olderActivities == .more { await model.loadOlderActivities() }
+        #expect(try activities() == 605)
 
         await model.logOut()
         #expect(model.olderActivities == .unknown)

@@ -17,8 +17,20 @@ extension AppModel {
 
     /// Asks the engine whether there are older activities, if not known yet.
     func checkOlderActivities() async {
-        guard olderActivities == .unknown, let engine, let remain = await engine.olderActivitiesRemain() else { return }
+        guard olderActivities == .unknown, let engine else { return }
+        let epoch = historyEpoch
+        guard let remain = await engine.olderActivitiesRemain(), epoch == historyEpoch else { return }  // wiped meanwhile
         if olderActivities == .unknown { olderActivities = remain ? .more : .none }
+    }
+
+    /// After a sync: what the engine now says of older activities, unless a page is being read
+    /// (it says so itself when done) or the list hasn't asked yet.
+    func recheckOlderActivities() async {
+        guard olderActivities == .none || olderActivities == .more, let engine else { return }
+        let epoch = historyEpoch
+        let remain = await engine.olderActivitiesRemain()
+        guard epoch == historyEpoch, olderActivities == .none || olderActivities == .more else { return }
+        olderActivities = remain.map { $0 ? .more : .none } ?? .unknown
     }
 
     /// Reads the next older page of activities into the cache, as the list's last row shows.

@@ -83,6 +83,8 @@ public actor SyncEngine {
     /// History reads under way (older activities, a chart's "All"), which ``cancelSyncs()``
     /// stops with the syncs.
     var historyReads: [UUID: HistoryReadTask] = [:]
+    /// Above 0 while ``cancelSyncs()`` runs: a history read asked for then ends cancelled.
+    var stoppingReads = 0
 
     /// `cursors`: where the `/changes` cursor is kept (the app's UserDefaults; in memory for tests).
     public init(
@@ -223,16 +225,22 @@ public actor SyncEngine {
         retry?.cancel()
         retry = nil
         let tasks = [running, followUp].compactMap(\.self)
-        let reads = Array(historyReads.values)
+        // No history read starts while this runs (it ends cancelled), and every one under way is
+        // stopped and waited for, also one that started during a wait here.
+        stoppingReads += 1
+        defer { stoppingReads -= 1 }
+        historyReads.values.forEach { $0.cancel() }
         for task in tasks {
             task.cancel()
         }
-        reads.forEach { $0.cancel() }
         for task in tasks {
             _ = await task.value
         }
-        for read in reads {
+        var waited: Set<UUID> = []
+        while let (id, read) = historyReads.first(where: { !waited.contains($0.key) }) {
+            read.cancel()
             await read.done.value
+            waited.insert(id)
         }
         // A sync cancelled after sending may have scheduled a try before it ended.
         retry?.cancel()
