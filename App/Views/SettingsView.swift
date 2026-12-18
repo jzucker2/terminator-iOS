@@ -93,11 +93,10 @@ struct SettingsView: View {
 
     private var syncSection: some View {
         Section {
+            // One Text, icon inline: a Label as a LabeledContent's value is laid out as a row of
+            // its own on iOS 27, leaving a tall blank gap under Status.
             LabeledContent("Status") {
-                Label(
-                    model.isOffline ? "Offline" : "Online",
-                    systemImage: model.isOffline ? "wifi.slash" : "checkmark.circle"
-                )
+                Text("\(Image(systemName: model.isOffline ? "wifi.slash" : "checkmark.circle")) \(model.isOffline ? "Offline" : "Online")")
             }
             if let synced = profile?.lastSyncedAt {
                 LabeledContent("Last synced") {
