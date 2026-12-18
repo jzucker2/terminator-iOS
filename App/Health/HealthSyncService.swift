@@ -137,10 +137,12 @@ actor HealthSyncService {
             store.execute(query)
             observers.append(query)
         }
-        for type in dropped {
+        // Each checked again as it comes: a later call during these waits may have changed what's
+        // watched, and delivery mustn't be left on for a type nobody watches, or off for one watched.
+        for type in dropped where !observedTypes.contains(type) {
             try? await store.disableBackgroundDelivery(for: type)
         }
-        for type in types {
+        for type in types where observedTypes.contains(type) {
             try? await store.enableBackgroundDelivery(for: type, frequency: .hourly)
         }
     }
@@ -151,7 +153,7 @@ actor HealthSyncService {
         observers.forEach(store.stop)
         observers = []
         observedTypes = []  // before the waits, as in startObserving
-        for type in dropped {
+        for type in dropped where !observedTypes.contains(type) {
             try? await store.disableBackgroundDelivery(for: type)
         }
     }
@@ -171,7 +173,9 @@ actor HealthSyncService {
             } catch is CancellationError {
                 throw CancellationError()  // stopped by a log out: send nothing after it
             } catch {
-                // Its own failure, reported to its own caller: this one sends its groups next.
+                // Stopped by a log out, though it failed some other way (a request cut short).
+                if running.isCancelled { throw CancellationError() }
+                // Otherwise its own failure, reported to its own caller: this one sends its groups next.
             }
             if uploading == running { uploading = nil }
         }
