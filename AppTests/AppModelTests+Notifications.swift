@@ -120,6 +120,11 @@ extension AppModelTests {
         #expect(!model.showsSettings)
         #expect(model.profileStackID != stack)  // from Profile's root
 
+        // Settings opened then (from Home's refused changes) closes the injury's page.
+        model.openSettings()
+        #expect(model.openedInjuryID == nil)
+        #expect(model.showsSettings)
+
         // Two: the list on Profile, rather than one of them.
         let two = try #require(PushPayload.from(userInfo: ["terminator": [
             "v": 2, "event": "injury.check_in", "day": "2026-12-07", "injury_ids": [UUID().uuidString, UUID().uuidString]

@@ -21,12 +21,14 @@ struct FullDetailsButton: View {
                 .buttonStyle(.bordered)
                 .disabled(state?.sending == true)
                 .accessibilityIdentifier("activity.fullDetails")
-            }
-            if let message = state?.message {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("activity.fullDetails.message")
+                // Only while it waits for them: once a sync brings them, a note saying they'll
+                // come, or why they didn't, is out of date.
+                if let message = state?.message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("activity.fullDetails.message")
+                }
             }
         }
     }

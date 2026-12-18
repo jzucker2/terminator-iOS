@@ -9,6 +9,7 @@ extension AppModel {
     func openSettings() {
         selectedTab = .profile
         profileStackID = UUID()
+        openedInjuryID = nil  // a check-in reminder's injury page, else both would open
         showsSettings = true
     }
 
