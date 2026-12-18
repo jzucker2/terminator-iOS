@@ -82,6 +82,27 @@ extension AppModelTests {
         #expect(try cached(tempo.id)?.needsDetails == false)
     }
 
+    /// A read still on its way when the login ends doesn't take the next login's page's read.
+    @Test func aReadFromAnEarlierLoginDoesntTakeTheNextOnes() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.refresh()
+        let tempo = try #require(server.withState { $0.activities.first { $0.detailsFetchedAt != nil } })
+        let route = "GET activities/\(tempo.id.uuidString.lowercased())"
+        server.gate.hold(route)
+        let old = Task { await model.loadDetails(tempo.id) }
+        await server.gate.arrival(of: route)
+        await model.logOut()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.refresh()
+        #expect(model.loadingDetails.isEmpty)
+        server.gate.release(route)  // the next read isn't held
+        await model.loadDetails(tempo.id)  // reads on its own
+        await old.value
+        #expect(try cached(tempo.id)?.needsDetails == false)
+        #expect(model.loadingDetails.isEmpty)
+    }
+
     @Test func withStravasLimitUsedUpTheyreAskedForInTheBackground() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")

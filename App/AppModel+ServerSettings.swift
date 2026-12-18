@@ -92,7 +92,8 @@ extension AppModel {
         loadingDetails.insert(activityID)
         let session = sessionNumber
         await Task { @MainActor in
-            defer { loadingDetails.remove(activityID) }
+            // One from an earlier login leaves the bookkeeping to the new one's reads.
+            defer { if session == sessionNumber { loadingDetails.remove(activityID) } }
             repeat {
                 detailsAskedAgain.remove(activityID)
                 do {

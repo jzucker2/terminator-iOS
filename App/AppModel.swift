@@ -376,6 +376,9 @@ final class AppModel {
         namePresets = nil
         notifyAgain = [:]
         fullDetails = [:]
+        // Reads still on their way end without storing (another login's): the next login's pages
+        // start their own rather than waiting on them.
+        loadingDetails = []
         detailsAskedAgain = []
         lastSettingsSave = nil
         applyFeatureSwitches()
