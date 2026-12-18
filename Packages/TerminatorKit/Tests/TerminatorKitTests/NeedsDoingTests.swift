@@ -68,6 +68,20 @@ struct NeedsDoingTests {
         #expect(DisplayFormat.day(lateYesterday, format: .dateTime.month().day(), now: now, calendar: calendar) != "Today")
     }
 
+    @Test func gearSaysWhenItWasLastUsed() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 9)))
+        let earlier = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 7)))
+        let lastYear = try #require(calendar.date(from: DateComponents(year: 2025, month: 3, day: 3, hour: 7)))
+        var format = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        format.timeZone = calendar.timeZone
+        #expect(DisplayFormat.lastUsed(now.addingTimeInterval(-3600), now: now, calendar: calendar) == "Last used today")
+        #expect(DisplayFormat.lastUsed(earlier, now: now, calendar: calendar) == "Last used " + earlier.formatted(format))
+        #expect(DisplayFormat.lastUsed(lastYear, now: now, calendar: calendar) == "Last used " + lastYear.formatted(format.year()))
+        #expect(DisplayFormat.lastUsed(lastYear, now: now, calendar: calendar).contains("2025"))
+    }
+
     @Test func aStartSaysItsDayAndTimeInThePhonesZone() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))

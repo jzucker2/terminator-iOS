@@ -271,6 +271,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **When gear was last used, on Gear's list** (0.28.0): each row says "Last used today" or
+  "Last used Dec 16" (with the year when it isn't this one) under its kind and distance, from
+  the server's `last_used_at`, which the app already kept for ordering gear in Edit. Gear never
+  used shows nothing.
 - [x] **Home: this week against last, and the last 8 weeks** (0.28.0; issue #48, the server's
   0.72.0): each sport on Home says how this week compares with the whole of last week ("▲ 7.00 km
   vs last week", by distance, or by time for a sport without any; "Same as last week", "None last
