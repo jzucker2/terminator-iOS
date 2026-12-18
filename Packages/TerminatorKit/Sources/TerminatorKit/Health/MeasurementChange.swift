@@ -14,15 +14,29 @@ public struct MeasurementChange: Equatable, Sendable {
     /// before was 0, or for body fat.
     public let fraction: Double?
 
-    /// From two stored values (the server's units), shown in `system`'s.
+    /// From two stored values (the server's units), shown in `system`'s. Worked out from the
+    /// values as shown (`formatted(storedValue:system:)`, one decimal), so it never disagrees
+    /// with the two rows: "80" then "80.1" is up 0.1, and two rows showing "80" are no change.
     public init(from previous: Double, to current: Double, kind: HealthMeasurementKind, system: UnitSystem) {
         let unit = kind.entryUnit(for: system)
-        let difference = kind.fromStoredUnit(value: current, to: unit) - kind.fromStoredUnit(value: previous, to: unit)
-        // What rounds to nothing at the one decimal values are shown with is no change.
-        let none = HealthChart.isNoChange(difference)
+        let before = Self.shown(kind.fromStoredUnit(value: previous, to: unit))
+        let after = Self.shown(kind.fromStoredUnit(value: current, to: unit))
+        let difference = Self.shown(after - before)  // whole tenths, without the float's noise
+        let none = difference == 0
         direction = none ? .none : (difference > 0 ? .up : .down)
-        amount = none ? 0 : abs(difference)
-        fraction = none || kind == .bodyFat || previous == 0 ? nil : abs(current - previous) / abs(previous)
+        amount = abs(difference)
+        fraction = none || kind == .bodyFat || before == 0 ? nil : abs(difference) / abs(before)
+    }
+
+    /// Rounded to the one decimal values are shown with.
+    private static func shown(_ value: Double) -> Double { (value * 10).rounded() / 10 }
+
+    /// Where the one before `index` is in `dates` (one kind's measurements, newest first): the
+    /// first strictly earlier, so two taken at the same moment, which a list sorted by time keeps
+    /// in no set order, are each compared with the one before both, never with each other.
+    public static func previousIndex(of index: Int, in dates: [Date]) -> Int? {
+        guard dates.indices.contains(index) else { return nil }
+        return dates[(index + 1)...].firstIndex { $0 < dates[index] }
     }
 
     /// "▲ 0.4 kg · 0.5%", "▼ 1.2 in", "No change".

@@ -34,6 +34,28 @@ struct MeasurementChangeTests {
         #expect(change.spoken(kind: .weight, system: .metric, locale: locale) == "No change since the one before")
     }
 
+    /// The rows show one decimal each: the change agrees with what they show, not with the
+    /// values behind them.
+    @Test func theChangeAgreesWithTheValuesAsShown() {
+        // "80" then "80.1": 0.02 apart, but shown 0.1 apart.
+        let apart = MeasurementChange(from: 80.04, to: 80.06, kind: .weight, system: .metric)
+        #expect(apart.text(kind: .weight, system: .metric, locale: locale) == "▲ 0.1 kg · 0.1%")
+        // "80.1" both times: 0.08 apart, but shown the same.
+        let same = MeasurementChange(from: 80.06, to: 80.14, kind: .weight, system: .metric)
+        #expect(same.direction == .none)
+    }
+
+    /// Two taken at the same moment are each compared with the one before both.
+    @Test func theOneBeforeIsStrictlyEarlier() {
+        let noon = Date(timeIntervalSince1970: 1_800_000_000)
+        let dates = [noon, noon, noon.addingTimeInterval(-86_400), noon.addingTimeInterval(-172_800)]  // newest first
+        #expect(MeasurementChange.previousIndex(of: 0, in: dates) == 2)
+        #expect(MeasurementChange.previousIndex(of: 1, in: dates) == 2)
+        #expect(MeasurementChange.previousIndex(of: 2, in: dates) == 3)
+        #expect(MeasurementChange.previousIndex(of: 3, in: dates) == nil)  // the first one
+        #expect(MeasurementChange.previousIndex(of: 4, in: dates) == nil)
+    }
+
     @Test func aChangeFromNothingHasNoPercentage() {
         let change = MeasurementChange(from: 0, to: 22, kind: .bmi, system: .metric)
         #expect(change.fraction == nil)

@@ -17,8 +17,9 @@ struct HealthView: View {
 
     /// The measurement before `measurement` among `rows` (one kind's, newest first).
     private func previous(of measurement: CachedMeasurement, in rows: [CachedMeasurement]) -> CachedMeasurement? {
-        guard let index = rows.firstIndex(where: { $0.localID == measurement.localID }), index + 1 < rows.count else { return nil }
-        return rows[index + 1]
+        guard let index = rows.firstIndex(where: { $0.localID == measurement.localID }),
+              let before = MeasurementChange.previousIndex(of: index, in: rows.map(\.measuredAt)) else { return nil }
+        return rows[before]
     }
 
     private var kindsWithData: [HealthMeasurementKind] {
