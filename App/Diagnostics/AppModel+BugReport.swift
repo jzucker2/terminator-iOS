@@ -12,8 +12,9 @@ extension AppModel {
         return try? await api.send(API.serverVersion()).version
     }
 
-    /// The server's own time zone, for About: the one thing only `GET /home` asked without `tz`
-    /// says (the sync always sends the phone's). Nil offline, or logged out.
+    /// The time zone the server uses for this account, for About: the account's own (Settings ›
+    /// Preferences, the server's 0.69.0), or else the server's. The one thing only `GET /home`
+    /// asked without `tz` says (the sync always sends the phone's). Nil offline, or logged out.
     func serverTimeZone() async -> String? {
         try? await api.send(API.home(timeZone: nil)).timeZone
     }

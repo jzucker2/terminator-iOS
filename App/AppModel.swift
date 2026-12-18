@@ -96,6 +96,9 @@ final class AppModel {
     var notifyAgain: [UUID: ActivityRequestState] = [:]
     /// Each activity's "get its full details", while it's asked and what came of it.
     var fullDetails: [UUID: ActivityRequestState] = [:]
+    /// Activities whose laps and splits are being read from the server, so a page opened again
+    /// meanwhile doesn't ask twice.
+    @ObservationIgnored var loadingDetails: Set<UUID> = []
     /// The last change to the name presets (``savingSettings(_:)``): the next one waits for it.
     @ObservationIgnored var lastSettingsSave: Task<Void, Never>?
     private(set) var engine: SyncEngine?

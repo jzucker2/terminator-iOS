@@ -161,6 +161,7 @@ struct ActivityRow: View {
 }
 
 struct ActivityDetailView: View {
+    @Environment(AppModel.self) private var model
     let activity: CachedActivity
     let units: UnitSystem
     let onRename: () -> Void
@@ -225,6 +226,10 @@ struct ActivityDetailView: View {
                         .accessibilityIdentifier("activity.missing")
                 }
 
+                if let details = activity.details, !details.isEmpty {
+                    ActivityDetailsSections(details: details, units: units)
+                }
+
                 FullDetailsButton(activity: activity)
                 if SampleKind.forSport(activity.sportType) != nil {
                     NotifyAgainButton(activityID: activity.remoteID)
@@ -248,6 +253,10 @@ struct ActivityDetailView: View {
         }
         .navigationTitle(activity.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        // Fetched by the server (on its own, or from another phone) since the cache stored it.
+        .task(id: activity.detailsFetchedAt) {
+            if activity.needsDetails { await model.loadDetails(activity.remoteID) }
+        }
         .toolbar {
             Button("Rename", systemImage: "pencil", action: onRename)
             Button("Edit", systemImage: "slider.horizontal.3", action: onEdit)
@@ -281,6 +290,16 @@ struct ActivityDetailView: View {
         }
         if let heartrate = activity.averageHeartrate {
             rows.append(("Avg heart rate", "\(Int(heartrate.rounded())) bpm"))
+        }
+        // The server sends 0 calories as none, as Strava does for an activity without them.
+        if let calories = activity.caloriesKcal, calories > 0 {
+            rows.append(("Calories", "\(Int(calories.rounded())) kcal"))
+        }
+        if let celsius = activity.averageTempC {
+            rows.append(("Temperature", DisplayFormat.temperature(celsius: celsius, system: units)))
+        }
+        if let exertion = activity.perceivedExertion {
+            rows.append(("Perceived exertion", "\(Int(exertion.rounded())) / 10"))
         }
         return rows
     }

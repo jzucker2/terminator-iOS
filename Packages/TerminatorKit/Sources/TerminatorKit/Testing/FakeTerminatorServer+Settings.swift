@@ -20,7 +20,7 @@ extension FakeTerminatorServer {
         let prefs = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
         func refuse(_ detail: String) throws -> (Int, Data?) { (422, try encoder.encode(["detail": detail])) }
         // Checked before anything changes, as the server validates the whole body first.
-        if let refused = Self.refusedHours(prefs) { return try refuse(refused) }
+        if let refused = Self.refusedHours(prefs) ?? Self.refusedTimeZone(prefs) { return try refuse(refused) }
         if let units = prefs["units"] as? String {
             guard ["metric", "imperial"].contains(units) else { return try refuse("Input should be 'metric' or 'imperial'") }
             state.user.units = units
@@ -39,6 +39,11 @@ extension FakeTerminatorServer {
         Self.applySwitches(prefs, to: &state.user)
         if let hours = prefs["stretch_window_h"] as? Int { state.user.stretchWindowHours = hours }
         if let hour = prefs["check_in_reminder_hour"] as? Int { state.user.checkInReminderHour = hour }
+        if let zone = prefs["time_zone"] as? String {
+            // Trimmed, and "" back to the server's, as its validator and `set_preferences` do.
+            let name = zone.trimmingCharacters(in: .whitespaces)
+            state.user.timeZone = name.isEmpty ? nil : name
+        }
         return (200, try encoder.encode(state.user))
     }
 
@@ -52,6 +57,15 @@ extension FakeTerminatorServer {
             if hour > 23 { return "Input should be less than or equal to 23" }
         }
         return nil
+    }
+
+    /// The server's 422 detail for a time zone it doesn't know (its `Preferences` validator, the
+    /// server's 0.69.0, as Pydantic words a `ValueError`).
+    private static func refusedTimeZone(_ prefs: [String: Any]) -> String? {
+        guard let zone = prefs["time_zone"] as? String else { return nil }
+        let name = zone.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, !TimeZone.knownTimeZoneIdentifiers.contains(name) else { return nil }
+        return "Value error, Unknown time zone: use an IANA name, such as America/New_York"
     }
 
     /// The preferences' on-off switches: each sent one is set.

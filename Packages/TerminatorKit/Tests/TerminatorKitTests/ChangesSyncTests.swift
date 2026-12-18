@@ -382,4 +382,18 @@ struct ChangesDecodingTests {
         cursors.set("new", server: server, user: user)
         #expect(ChangesCursors(defaults: defaults).cursor(server: server, user: user) == "new")  // kept from now on
     }
+
+    /// One kept before 0.24.0 would skip the new full details' values (calories, temperature,
+    /// perceived exertion) for every activity not changed since, so it's dropped too.
+    @Test func aCursorFromBefore0240IsDropped() throws {
+        let suite = "ChangesCursorsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = try #require(URL(string: "https://terminator.example.com"))
+        let user = UUID()
+        defaults.set(["\(server.absoluteString) \(user.uuidString.lowercased())": "old"], forKey: "changesCursors.v3")
+        let cursors = ChangesCursors(defaults: defaults)
+        #expect(cursors.cursor(server: server, user: user) == nil)
+        #expect(defaults.object(forKey: "changesCursors.v3") == nil)
+    }
 }

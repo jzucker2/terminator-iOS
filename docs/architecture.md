@@ -83,7 +83,9 @@ and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start;
 again; `SchemaV8.CachedProfile`, before 0.22.0's SchemaV9 added the notification switches, the
 server's preferences and a sync state; `SchemaV9.CachedProfile` and `SchemaV9.CachedActivity`,
 before 0.23.0's SchemaV10 added the server's 0.68.0's two notifications' preferences and an
-activity's `detailsFetchedAt`); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+activity's `detailsFetchedAt`; `SchemaV10.CachedProfile` and `SchemaV10.CachedActivity`, before
+0.24.0's SchemaV11 added the account's time zone and an activity's calories, temperature,
+perceived exertion and full details); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes
 nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`, `RotationSyncTests`,
 `RetrySyncTests` and `PreferencesSyncTests` migrate stores of each older shape on disk.
@@ -300,7 +302,8 @@ again. Log out forgets it. It isn't in the cache, so it needs no schema version,
 costs one full pull. 0.19.0 kept it under a new key, so its first pull was a full one: a cursor
 from before may be older than the server's recording of check-ins' deletions. 0.23.0 did again,
 so every cached activity gets its `details_fetched_at`: changes alone would bring it only for
-those changed since, and the rest would offer to get details the server already has.
+those changed since, and the rest would offer to get details the server already has. 0.24.0 did
+again, so every cached activity gets its calories, temperature and perceived exertion.
 
 **Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
 
@@ -478,7 +481,12 @@ lightweight migration adds them empty): Settings shows the switches once that pu
 a change made before it goes on what's shown. 0.23.0 (SchemaV10) adds the server's 0.68.0's in
 the same way: "A Strava sync finishing", "Checking in on an injury" and the reminder's hour,
 with when each was last sent. They're optional in `Preferences` too, so a server copy stored by
-0.22.0, without them, still reads, and shows them once a pull fills them in.
+0.22.0, without them, still reads, and shows them once a pull fills them in. 0.24.0 (SchemaV11)
+adds the account's time zone (the server's 0.69.0's `time_zone`) the same way: `""` while the
+account uses the server's, which is what Settings sends to go back to it. The app still sends
+the phone's zone (`tz`) on Home and the rotation, so they follow the phone's days wherever it is;
+the account's is for what the server works out alone (Totals, injuries' days, the check-in
+reminder's hour).
 
 **Notifications about no activity (0.23.0).** A sync finishing and a check-in reminder carry no
 `activity_id` and offer no buttons. A tap opens what they're about
@@ -490,6 +498,18 @@ offers to get the rest until the server has them (`details_fetched_at`). It's on
 tap, like sending notifications again: `POST /activities/{id}/fetch-details`, whose answer is
 stored as it is (`SyncStore.storeActivity`, with any queued change shown on top), and on a `429`
 (Strava's limit used up) `POST /activities/{id}/details-job`, whose result a later sync brings.
+Once it has them the page offers to get them again (an activity changed on Strava since).
+
+What they bring is kept with the activity (0.24.0, SchemaV11), so it shows offline: calories,
+temperature and perceived exertion come on every activity, in a page and in `/changes`; laps,
+splits and best efforts only in the activity's own answers (`GET /activities/{id}` and
+`fetch-details`), as Strava's own payload (`raw`). The app reads those leniently
+(`ActivityDetails`: a part of another shape is left empty, never failing the activity) and
+stores them as JSON (`detailsData`) with the `details_fetched_at` they came with. When a sync
+says the server has newer ones than that (fetched on its own, in the background, or from another
+phone), the page reads them from `GET /activities/{id}` as it opens
+(`CachedActivity.needsDetails`, `AppModel.loadDetails`): quietly, online only, and again next
+time it opens if that failed.
 
 The name presets (`/users/me/name-presets`) are still online only (the roadmap's "Name presets
 offline"): kept only in memory (`AppModel.namePresets`), as each refresh reads them, and their

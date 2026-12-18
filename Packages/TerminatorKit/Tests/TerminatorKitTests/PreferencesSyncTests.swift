@@ -313,6 +313,70 @@ extension StoreSuites {
             let pulledRun = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedActivity>()).first)
             #expect(pulledRun.detailsFetchedAt == detailed.detailsFetchedAt)
         }
+
+        /// A 0.23.0 store (SchemaV10) on disk, with a queued time zone change and a server copy
+        /// without `timeZone`, opens as SchemaV11; the pull fills in the time zone and an
+        /// activity's full details, and keeps the queued change.
+        @Test func aVersion10StoreOnDiskMigratesAndFillsTheNewFieldsOnThePull() async throws {
+            let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appending(path: "Terminator.store")
+            let user = server.withState { $0.user }
+            let run = try #require(server.withState { $0.activities.first { $0.detailsFetchedAt != nil } })
+            // What 0.23.0 stored: its `Preferences`, which had no time zone.
+            var stored = try #require(
+                try JSONSerialization.jsonObject(with: JSONCoding.makeEncoder().encode(Preferences(user))) as? [String: Any]
+            )
+            #expect(stored.removeValue(forKey: "timeZone") != nil)
+            do {
+                let schema = Schema(versionedSchema: SchemaV10.self)
+                let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+                let context = ModelContext(old)
+                let row = SchemaV10.CachedProfile(userID: user.id, email: user.email, units: "metric")
+                row.checkInReminderHour = 8
+                row.serverPreferencesData = try JSONSerialization.data(withJSONObject: stored)
+                context.insert(row)
+                let activity = SchemaV10.CachedActivity(remoteID: run.id, stravaID: run.stravaID, displayName: "Tempo")
+                activity.detailsFetchedAt = run.detailsFetchedAt
+                activity.activityDescription = "Steady"
+                context.insert(activity)
+                context.insert(try PendingOperation(operation: .updatePreferences(.timeZone("Asia/Tokyo"))))
+                try context.save()
+            }
+            let migrated = try TerminatorStore.makeContainer(url: url)
+            let context = ModelContext(migrated)
+            let row = try #require(try context.fetch(FetchDescriptor<CachedProfile>()).first)
+            #expect(row.checkInReminderHour == 8)
+            #expect(row.timeZone == nil)  // until the next pull
+            #expect(try #require(row.serverPreferences).timeZone == nil)  // 0.23.0's copy still reads
+            let activity = try #require(try context.fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(activity.activityDescription == "Steady")
+            #expect(activity.caloriesKcal == nil && activity.details == nil)
+            #expect(activity.needsDetails)  // fetched on the server, not here: its page asks for them
+
+            // The pull fills them in, and keeps the queued change on show.
+            let store = await SyncStore.make(container: migrated)
+            try await store.applyProfile(user)
+            try await store.storeActivity(server.withState { Self.listed($0.activities.first { $0.id == run.id }) })
+            var pulled = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(pulled.caloriesKcal == run.caloriesKcal && pulled.perceivedExertion == run.perceivedExertion)
+            #expect(pulled.needsDetails)  // a page doesn't carry laps
+            try await store.storeActivity(run)  // as its own endpoint answers
+            pulled = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(pulled.details == run.details)
+            #expect(!pulled.needsDetails)
+            let profile = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedProfile>()).first)
+            #expect(profile.serverPreferences?.timeZone?.isEmpty == true)  // the server's
+            #expect(profile.timeZone == "Asia/Tokyo")  // still queued
+        }
+
+        /// An activity as a page or `/changes` has it: no `raw`.
+        private static func listed(_ activity: ActivityDTO?) -> ActivityDTO {
+            var listed = activity ?? .sample(name: "?", sport: "Run", start: .now, meters: 0, seconds: 0)
+            listed.details = nil
+            return listed
+        }
     }
 }
 
@@ -345,7 +409,8 @@ struct PreferencesUpdatePartsTests {
         every.notifySyncDone = true
         every.checkInReminders = true
         every.checkInReminderHour = 7
-        #expect(every.parts.count == 15)
+        every.timeZone = "Asia/Tokyo"
+        #expect(every.parts.count == 16)
         for part in every.parts {
             let key = OutboxOperation.updatePreferences(part).entityKey
             #expect(PreferenceGroup.allCases.filter { $0.waits(amongKeys: [key]) }.count == 1, "\(key)")

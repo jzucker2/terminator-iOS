@@ -39,6 +39,21 @@ public enum DisplayFormat {
         return "\(duration(seconds: perUnit)) /\(system == .metric ? "km" : "mi")"
     }
 
+    /// `14 °C` or `58 °F`, whole degrees: a watch's temperature isn't more precise.
+    public static func temperature(celsius: Double, system: UnitSystem) -> String {
+        switch system {
+        case .metric: "\(Int(celsius.rounded())) °C"
+        case .imperial: "\(Int((celsius * 9 / 5 + 32).rounded())) °F"
+        }
+    }
+
+    /// A lap's or split's pace from its average speed (m/s), as `5:12 /km`.
+    public static func pace(metersPerSecond speed: Double, system: UnitSystem) -> String? {
+        guard speed > 0, speed.isFinite else { return nil }
+        let unitMeters = system == .metric ? 1000 : 1609.344
+        return pace(meters: unitMeters, seconds: Int((unitMeters / speed).rounded()), system: system)
+    }
+
     /// Whether a date is today, in the phone's calendar and time zone, as the lists' dates are.
     public static func isToday(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
         calendar.isDate(date, inSameDayAs: now)

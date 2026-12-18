@@ -192,6 +192,46 @@ struct APIClientTests {
         #expect(try await api.send(API.me()).checkInReminderHour == 0)  // a refused hour changes nothing
     }
 
+    /// The server's 0.69.0: the account's own time zone, `""` back to the server's, an unknown
+    /// one refused.
+    @Test func theTimeZoneIsSetClearedOrRefused() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        #expect(try await api.send(API.me()).timeZone == nil)  // the server's until picked
+        #expect(try await api.send(API.updatePreferences(.timeZone("Asia/Tokyo"))).timeZone == "Asia/Tokyo")
+        let clear = try JSONCoding.makeEncoder().encode(PreferencesUpdate.timeZone(nil))
+        #expect(String(data: clear, encoding: .utf8) == #"{"time_zone":""}"#)
+        #expect(try await api.send(API.updatePreferences(.timeZone(nil))).timeZone == nil)
+        await #expect(throws: APIError.http(
+            status: 422, detail: "Value error, Unknown time zone: use an IANA name, such as America/New_York"
+        )) {
+            try await api.send(API.updatePreferences(.timeZone("Mars/Olympus_Mons")))
+        }
+    }
+
+    /// Laps, splits and best efforts come only from the activity's own endpoints, in `raw`: a
+    /// page has none, and before its full details are fetched it has none either.
+    @Test func anActivitysOwnEndpointsSendItsDetails() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let page = try await api.send(API.activities(limit: 50, offset: 0)).items
+        #expect(page.allSatisfy { $0.details == nil })
+        let fetched = try #require(page.first { $0.detailsFetchedAt != nil })  // fetched by the server on its own
+        #expect(fetched.caloriesKcal != nil && fetched.perceivedExertion != nil)  // on every activity
+
+        let one = try await api.send(API.activity(fetched.id))
+        let details = try #require(one.details)
+        #expect(!details.laps.isEmpty && !details.splitsMetric.isEmpty && !details.bestEfforts.isEmpty)
+        #expect(details.splits(in: .imperial) == details.splitsStandard)
+
+        let summary = try #require(page.first { $0.detailsFetchedAt == nil })
+        #expect(try await api.send(API.activity(summary.id)).details?.isEmpty == true)
+        #expect(try await api.send(API.fetchDetails(summary.id)).details?.laps.isEmpty == false)
+        await #expect(throws: APIError.http(status: 404, detail: "Activity not found")) {
+            try await api.send(API.activity(UUID()))
+        }
+    }
+
     @Test func aSamplesButtonIsADryRunThatChangesNothing() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
@@ -232,7 +272,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.68.0")
+        #expect(version.version == "0.69.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -244,7 +284,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.68.0")
+        #expect(version.version == "0.69.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }

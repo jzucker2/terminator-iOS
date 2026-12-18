@@ -68,7 +68,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.68.0"
+        public var serverVersion = "0.69.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -333,6 +333,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeChanges(url: url, state: &state)
         case ("GET", "home"):
             return try routeHome(url: url, state: &state)
+        case ("GET", _) where parts.count == 2 && parts[0] == "activities":
+            return try routeActivity(parts[1], state: state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":
             return try routeNotifyAgain(parts[1], state: &state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && ["fetch-details", "details-job"].contains(last):
@@ -448,7 +450,8 @@ public extension FakeTerminatorServer {
             // server's 0.68.0's two off, as it starts them, the reminder at its default hour.
             notifyRunShoes: true, notifyRunRename: true, notifyWorkout: true, notifyYoga: true,
             stretchReminders: true, stretchWindowHours: 3, runShoesNotifiedAt: now - day * 2.3,
-            notifySyncDone: false, checkInReminders: false, checkInReminderHour: 19
+            notifySyncDone: false, checkInReminders: false, checkInReminderHour: 19,
+            timeZone: nil  // the server's, until picked
         )
         let gear = [
             GearDTO(
@@ -467,32 +470,8 @@ public extension FakeTerminatorServer {
         state.injuries = sampleInjuries(now: now)
         state.home = sampleHome(now: now)
         state.activities[0].gearID = "g1001"
+        // Its full details fetched by the server on its own, as it does for a new activity.
+        fillDetails(&state.activities[2], fetchedAt: now - day * 2.2)
         return state
-    }
-}
-
-extension FakeTerminatorServer {
-    /// An activity as the server answers with it: with what it's missing (`push.missing`'s rules).
-    static func served(_ activity: ActivityDTO, state: State) -> ActivityDTO {
-        var served = activity
-        served.missing = missing(of: activity, state: state)
-        return served
-    }
-
-    static func missing(of activity: ActivityDTO, state: State) -> [String] {
-        let generic = activity.genericName == true
-        switch activity.sportType {
-        case "Run", "TrailRun", "VirtualRun":
-            let onDefault = state.gear.contains { $0.id == activity.gearID && $0.isDefault }
-            return (activity.gearID == nil || onDefault ? ["shoes"] : []) + (generic ? ["name"] : [])
-        case "Workout", "WeightTraining":
-            let key = { (name: String) in ActivityName.tidy(name).lowercased() }
-            let isPreset = activity.presetName != nil || state.presets.contains { key($0) == key(activity.displayName) }
-            return isPreset ? [] : ["preset"]
-        case "Yoga":
-            return generic ? ["name"] : []
-        default:
-            return []
-        }
     }
 }

@@ -37,6 +37,10 @@ public struct UserDTO: Codable, Sendable, Equatable {
     public var checkInReminders: Bool
     public var checkInReminderHour: Int
     public var checkInNotifiedAt: Date?
+    /// The account's own time zone (the server's 0.69.0), an IANA name such as
+    /// `America/New_York`; nil while it uses the server's. Totals' periods, injuries' dates and the
+    /// check-in reminder's hour follow it; Home and the rotation follow the phone's `tz`.
+    public var timeZone: String?
 
     public static let stretchWindowRange = 1...12
     /// The hours a check-in reminder can go at (the server's 0 to 23).
@@ -69,6 +73,7 @@ public struct UserDTO: Codable, Sendable, Equatable {
         case checkInReminders = "check_in_reminders"
         case checkInReminderHour = "check_in_reminder_hour"
         case checkInNotifiedAt = "check_in_notified_at"
+        case timeZone = "time_zone"
     }
 }
 
@@ -94,6 +99,9 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
     /// 0 to 23 (``UserDTO/checkInReminderHours``), in the account's time zone (its `time_zone`
     /// on the server since its 0.69.0, else the server's).
     public var checkInReminderHour: Int?
+    /// An IANA name, or `""` to go back to the server's (the server's 0.69.0); an unknown name is
+    /// a `422`.
+    public var timeZone: String?
 
     public init(
         units: String? = nil, weekStart: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
@@ -160,6 +168,13 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         return update
     }
 
+    /// The account's time zone, by its IANA name; nil goes back to the server's.
+    public static func timeZone(_ name: String?) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        update.timeZone = name ?? ""
+        return update
+    }
+
     private enum CodingKeys: String, CodingKey {
         case units
         case weekStart = "week_start"
@@ -176,5 +191,6 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         case notifySyncDone = "notify_sync_done"
         case checkInReminders = "check_in_reminders"
         case checkInReminderHour = "check_in_reminder_hour"
+        case timeZone = "time_zone"
     }
 }

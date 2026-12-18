@@ -77,6 +77,24 @@ extension AppModel {
         fullDetails[activityID] = ActivityRequestState(sending: false, message: message)
     }
 
+    /// An activity's laps, splits and best efforts, when the server has fetched its full details
+    /// and the cache doesn't have them yet: a sync brings only what a list has, and they come
+    /// only from the activity's own `GET` (in `raw`). Quietly: offline or failing, the page shows
+    /// what it has, and asks again next time it opens.
+    func loadDetails(_ activityID: UUID) async {
+        guard !isOffline, !loadingDetails.contains(activityID), let store = engine?.store else { return }
+        loadingDetails.insert(activityID)
+        defer { loadingDetails.remove(activityID) }
+        let session = sessionNumber
+        do {
+            let activity = try await api.send(API.activity(activityID))
+            guard session == sessionNumber else { return }
+            try await store.storeActivity(activity)
+        } catch {
+            Log.sync.error("Couldn't read an activity's details: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private func queueFullDetails(_ activityID: UUID) async -> String {
         do {
             let job = try await api.send(API.queueDetails(activityID))

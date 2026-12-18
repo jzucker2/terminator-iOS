@@ -336,6 +336,100 @@ public enum SchemaV10: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            SchemaV10.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV10.CachedProfile.self,
+            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
+            CachedHome.self, CachedRotation.self
+        ]
+    }
+
+    /// An activity in 0.23.0: when its full details were fetched, but none of what they add.
+    /// Don't change it: the migration reads stores of this shape.
+    @Model
+    public final class CachedActivity {
+        #Index<CachedActivity>([\.startDate])
+
+        @Attribute(.unique) public var remoteID: UUID
+        public var stravaID: Int64
+        public var displayName: String
+        public var sportType: String?
+        public var startDate: Date?
+        public var distanceMeters: Double?
+        public var movingTimeSeconds: Int?
+        public var elapsedTimeSeconds: Int?
+        public var elevationGainMeters: Double?
+        public var averageHeartrate: Double?
+        public var gearID: String?
+        public var presetName: String?
+        public var activityDescription: String?
+        public var commute: Bool?
+        public var trainer: Bool?
+        public var attribution: String?
+        public var isGenericName: Bool
+        public var syncStateRaw: String
+        public var missingRaw: String?
+        public var detailsFetchedAt: Date?
+
+        init(remoteID: UUID, stravaID: Int64, displayName: String) {
+            self.remoteID = remoteID
+            self.stravaID = stravaID
+            self.displayName = displayName
+            isGenericName = false
+            syncStateRaw = SyncState.synced.rawValue
+        }
+    }
+
+    /// The profile in 0.23.0: no time zone. Don't change it: the migration reads stores of this
+    /// shape.
+    @Model
+    public final class CachedProfile {
+        @Attribute(.unique) public var userID: UUID
+        public var email: String
+        public var fullName: String?
+        public var units: String
+        public var notifyNewActivities: Bool
+        public var notifyAlways: Bool
+        public var dailyStepGoal: Int?
+        public var lastSyncedAt: Date?
+        public var weekStart: String?
+        public var notifyRunAlways: Bool?
+        public var notifyRunShoes: Bool?
+        public var notifyRunRename: Bool?
+        public var notifyWorkout: Bool?
+        public var notifyYoga: Bool?
+        public var stretchReminders: Bool?
+        public var stretchWindowHours: Int?
+        public var runShoesNotifiedAt: Date?
+        public var runRenameNotifiedAt: Date?
+        public var workoutNotifiedAt: Date?
+        public var yogaNotifiedAt: Date?
+        public var runStretchNotifiedAt: Date?
+        public var notifySyncDone: Bool?
+        public var checkInReminders: Bool?
+        public var checkInReminderHour: Int?
+        public var syncDoneNotifiedAt: Date?
+        public var checkInNotifiedAt: Date?
+        public var serverPreferencesData: Data?
+        public var syncStateRaw: String?
+
+        init(userID: UUID, email: String, units: String) {
+            self.userID = userID
+            self.email = email
+            self.units = units
+            notifyNewActivities = true
+            notifyAlways = false
+        }
+    }
+}
+
+/// 0.24.0: the server's 0.69.0. The profile keeps the account's time zone
+/// (``CachedProfile/timeZone``); an activity keeps what its full details add: calories,
+/// temperature and perceived exertion, and its laps, splits and best efforts
+/// (``CachedActivity/details``). Only those two changed: the other models are SchemaV10's.
+public enum SchemaV11: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(11, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
             CachedHome.self, CachedRotation.self
@@ -346,7 +440,7 @@ public enum SchemaV10: VersionedSchema {
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-         SchemaV8.self, SchemaV9.self, SchemaV10.self]
+         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -354,7 +448,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         // fills with nil or leaves empty; the next pull fills them in. (SchemaV8's
         // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails. SchemaV9's
         // and SchemaV10's profile fields stay nil until the next pull: Settings shows the switches
-        // once it has. SchemaV10's `detailsFetchedAt` too: no activity offers the button until then.)
+        // once it has. SchemaV10's `detailsFetchedAt` too: no activity offers the button until then.
+        // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -364,116 +459,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
             .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
-            .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self)
+            .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self),
+            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self)
         ]
-    }
-}
-
-public enum TerminatorStore {
-    /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV10
-
-    /// The app's model container: on disk, or in memory for tests, previews and UI tests.
-    public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: CurrentSchema.self)
-        let configuration = ModelConfiguration(
-            "Terminator", schema: schema, isStoredInMemoryOnly: inMemory, allowsSave: true
-        )
-        return try ModelContainer(for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration])
-    }
-
-    /// Why the store on disk couldn't be opened.
-    public enum StoreProblem: Sendable, Equatable {
-        /// It was saved with a shape no schema version here has, so no launch of this app will
-        /// open it: the app offers to start over (``startOver(at:)``).
-        case matchesNoVersion
-        /// Its file couldn't be read, as before the phone's first unlock after a restart, when
-        /// it's still locked: a later try can open it.
-        case unreadable
-    }
-
-    /// Where the app's store is kept.
-    public static var storeURL: URL {
-        ModelConfiguration("Terminator", schema: Schema(versionedSchema: CurrentSchema.self)).url
-    }
-
-    /// The app's container. If the store on disk can't be opened the container is in memory
-    /// (nothing kept this launch), the file is left as it is, and `problem` says why. `url` is
-    /// for tests.
-    public static func makeAppContainer(inMemory: Bool, at url: URL? = nil) -> (container: ModelContainer, problem: StoreProblem?) {
-        do {
-            return (try url.map { try makeContainer(url: $0) } ?? makeContainer(inMemory: inMemory), nil)
-        } catch {
-            // SwiftData throws the same error whatever went wrong, so the file itself is asked.
-            let file = url ?? (inMemory ? nil : storeURL)
-            let problem: StoreProblem = file.map(storeMatchesNoVersion) == true ? .matchesNoVersion : .unreadable
-            // The cache can be rebuilt from the server: start empty rather than not at all.
-            // swiftlint:disable:next force_try
-            return (try! makeContainer(inMemory: true), problem)
-        }
-    }
-
-    /// Moves the store at `url` (the app's, by default) aside, replacing any copy set aside
-    /// before, and opens a new, empty one in its place, which the next pull fills from the
-    /// server. For a store that matches no schema version: what was queued in it is lost, but
-    /// no version of the app could read it. The copy is kept for a developer to look at, never
-    /// sent anywhere (it holds health data).
-    public static func startOver(at url: URL? = nil) throws -> ModelContainer {
-        let store = url ?? storeURL
-        let aside = setAsideURL(for: store)
-        let files = FileManager.default
-        // SQLite keeps a store in up to three files.
-        for suffix in ["", "-wal", "-shm"] {
-            let from = URL(filePath: store.path(percentEncoded: false) + suffix)
-            let to = URL(filePath: aside.path(percentEncoded: false) + suffix)
-            try? files.removeItem(at: to)
-            if files.fileExists(atPath: from.path(percentEncoded: false)) {
-                try files.moveItem(at: from, to: to)
-            }
-        }
-        return try makeContainer(url: store)
-    }
-
-    /// Where ``startOver(at:)`` puts the store it moves aside: beside it, as
-    /// `Terminator.unreadable.store`.
-    public static func setAsideURL(for store: URL? = nil) -> URL {
-        let store = store ?? storeURL
-        return store.deletingPathExtension().appendingPathExtension("unreadable").appendingPathExtension(store.pathExtension)
-    }
-
-    /// Whether the store at `url` was saved with a shape none of the schema versions has. False
-    /// when its file can't be read at all (locked, or missing): that's not known to be lasting.
-    static func storeMatchesNoVersion(at url: URL) -> Bool {
-        guard let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url) else {
-            return false
-        }
-        return !TerminatorMigrationPlan.schemas.contains { version in
-            NSManagedObjectModel.makeManagedObjectModel(for: version.models)?
-                .isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) == true
-        }
-    }
-
-    /// A container for the store at `url`, migrated to the current schema (for testing migrations).
-    static func makeContainer(url: URL) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: CurrentSchema.self)
-        let configuration = ModelConfiguration(schema: schema, url: url, allowsSave: true)
-        return try ModelContainer(
-            for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration]
-        )
-    }
-}
-
-// Predicates the views query with: what isn't waiting to be deleted.
-public extension CachedMeasurement {
-    static var visible: Predicate<CachedMeasurement> {
-        let deleted = SyncState.pendingDelete.rawValue
-        return #Predicate { $0.syncStateRaw != deleted }
-    }
-}
-
-public extension CachedDay {
-    static var visible: Predicate<CachedDay> {
-        let deleted = SyncState.pendingDelete.rawValue
-        return #Predicate { $0.syncStateRaw != deleted }
     }
 }
