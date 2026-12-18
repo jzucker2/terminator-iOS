@@ -40,7 +40,7 @@ struct HealthView: View {
                 }
 
                 if !days.isEmpty {
-                    Section("Daily totals") {
+                    Section {
                         ForEach(days.prefix(14)) { day in
                             DayRow(day: day, units: units, goal: profile?.dailyStepGoal)
                                 .todayHighlight(day.date)
@@ -49,11 +49,13 @@ struct HealthView: View {
                             let keys = offsets.compactMap { DayKey(rawValue: Array(days.prefix(14))[$0].dayKey) }
                             Task { for key in keys { try? await model.deleteDay(key) } }
                         }
+                    } header: {
+                        ChartHeader(title: "Daily totals", id: "days") { DailyTotalsChartView() }
                     }
                 }
 
                 ForEach(kindsWithData) { kind in
-                    Section(kind.label) {
+                    Section {
                         let rows = measurements.filter { $0.kind == kind.rawValue }
                         ForEach(rows.prefix(10)) { measurement in
                             MeasurementRow(measurement: measurement, kind: kind, units: units)
@@ -63,6 +65,8 @@ struct HealthView: View {
                             let ids = offsets.map { Array(rows.prefix(10))[$0].localID }
                             Task { for id in ids { try? await model.deleteMeasurement(localID: id) } }
                         }
+                    } header: {
+                        ChartHeader(title: kind.label, id: kind.rawValue) { MeasurementChartView(kind: kind) }
                     }
                 }
             }
@@ -84,6 +88,7 @@ struct HealthView: View {
                 await model.refresh(everything: true)
             }
             .navigationTitle("Health")
+            .toolbar { OpenOnServerLink(page: .measurements) }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
         }
     }

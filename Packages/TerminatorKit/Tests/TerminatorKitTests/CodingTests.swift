@@ -61,6 +61,23 @@ struct CodingTests {
         #expect(key.date(calendar: calendar) == calendar.startOfDay(for: date))
     }
 
+    /// The server's days are Gregorian, whatever calendar the phone uses: one given a Buddhist,
+    /// Japanese or Hebrew calendar writes and reads the same day as a Gregorian one, in its time zone.
+    @Test("Day keys are Gregorian in any calendar", arguments: [Calendar.Identifier.buddhist, .japanese, .hebrew])
+    func dayKeysAreGregorian(_ identifier: Calendar.Identifier) throws {
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = tokyo
+        var other = Calendar(identifier: identifier)
+        other.timeZone = tokyo
+        // Late on the 17th in Tokyo: the day comes from the calendar's time zone too.
+        let date = try #require(gregorian.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 23, minute: 30)))
+        let key = DayKey(date: date, calendar: other)
+        #expect(key.rawValue == "2026-12-17")
+        #expect(key.date(calendar: other) == gregorian.startOfDay(for: date))
+        #expect(DayKey(rawValue: "2026-12-17")?.date(calendar: other)?.timeIntervalSince1970 == 1_797_433_200)
+    }
+
     @Test func serverErrorsKeepTheirDetail() throws {
         let decoder = JSONDecoder()
         let plain = try decoder.decode(ServerErrorBody.self, from: Data(#"{"detail": "Inactive user"}"#.utf8))

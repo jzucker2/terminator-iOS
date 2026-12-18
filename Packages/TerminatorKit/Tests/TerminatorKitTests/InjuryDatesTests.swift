@@ -24,6 +24,16 @@ struct InjuryDatesTests {
         #expect(InjuryDates.day(day("2026-12-30"), now: now, calendar: calendar) == "Wed, Dec 30, 2026")
     }
 
+    /// On the Japanese calendar a year's number starts again with each era: 1997 was Heisei 9 and
+    /// 2027 is Reiwa 9, so a check-in from 1997 isn't "this year".
+    @Test func anotherErasYearWithTheSameNumberIsntThisYear() {
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = calendar.timeZone
+        japanese.locale = calendar.locale
+        #expect(InjuryDates.day(day("2027-01-04"), now: now, calendar: japanese) == "Mon, Jan 4")
+        #expect(InjuryDates.day(day("1997-03-01"), now: now, calendar: japanese) != "Sat, Mar 1")
+    }
+
     @Test func aCheckInSaysWhichDayOfTheInjuryItWas() {
         let start = day("2026-12-28")
         #expect(InjuryDates.dayOfInjury(start, startedOn: start, calendar: calendar) == 1)

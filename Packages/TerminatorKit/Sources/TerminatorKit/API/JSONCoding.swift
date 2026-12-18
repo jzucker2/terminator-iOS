@@ -57,7 +57,10 @@ public enum ServerDate {
     }
 }
 
-/// A calendar day as the server writes it, `yyyy-MM-dd`, in a given calendar's time zone.
+/// A calendar day as the server writes it, `yyyy-MM-dd`, in a given calendar's time zone. The
+/// server's days are Gregorian whatever calendar the phone uses: read or written in a Buddhist or
+/// Japanese one, "2026" would be a year of its era. So a day is always worked out in a Gregorian
+/// calendar, and the calendar it's given lends only its time zone.
 public struct DayKey: Hashable, Codable, Sendable, Comparable, CustomStringConvertible {
     public let rawValue: String
 
@@ -68,7 +71,7 @@ public struct DayKey: Hashable, Codable, Sendable, Comparable, CustomStringConve
     }
 
     public init(date: Date, calendar: Calendar = .current) {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = Self.gregorian(in: calendar).dateComponents([.year, .month, .day], from: date)
         rawValue = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
@@ -76,7 +79,15 @@ public struct DayKey: Hashable, Codable, Sendable, Comparable, CustomStringConve
     public func date(calendar: Calendar = .current) -> Date? {
         let parts = rawValue.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
-        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        return Self.gregorian(in: calendar).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// A Gregorian calendar in `calendar`'s time zone.
+    private static func gregorian(in calendar: Calendar) -> Calendar {
+        guard calendar.identifier != .gregorian else { return calendar }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian
     }
 
     public var description: String { rawValue }

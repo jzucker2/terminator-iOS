@@ -25,7 +25,14 @@ struct RotationSection: View {
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text("Rotation")
+                // In the header, not a row: Home keeps its rows for what's to do.
+                HStack {
+                    Text("Rotation")
+                    Spacer()
+                    OpenOnServerLink(page: .rotation)
+                        .font(.footnote)
+                        .textCase(nil)
+                }
             } footer: {
                 if let footer = Self.footer(rotation, days: days.map(\.day)) {
                     Text(footer)

@@ -50,7 +50,10 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   sync leaves out (the description, laps, splits and best efforts among them), or in the
   background when Strava is busy, and get them again once it has them. They're kept with the
   activity, so they show offline, with its calories, temperature and perceived exertion.
-- **Health:** body measurements and daily step totals from Apple Health. Swipe to delete.
+- **Health:** body measurements and daily step totals from Apple Health, each with a chart over
+  a month, three months, a year or all that's kept (steps with your goal). Swipe to delete.
+- **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
+  and Totals open their page in the server's web app, in Safari.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
   better or worse, a note); an injury's page shows whether it's current, its latest pain and a
@@ -228,8 +231,8 @@ pull requests can't merge the same version.
   refused changes undone, an expired login.
 - **`AppTests`** (Swift Testing, in the simulator): the app model's flows, such as logging in,
   syncing, logging out, resetting local data, an expired login, and notification actions.
-- **`AppUITests`** (XCTest): log in, see activities, log out; a wrong password; delete a
-  measurement.
+- **`AppUITests`** (XCTest): log in, see activities, log out; a wrong password; open a
+  measurement's chart and delete the measurement.
 
 None needs a server: they use `FakeTerminatorServer`, an in-memory stand-in for the backend.
 The UI tests launch the app with `-ui-testing`, which does the same. You can too (Edit Scheme

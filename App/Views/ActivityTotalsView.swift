@@ -55,6 +55,7 @@ struct ActivityTotalsView: View {
             .navigationTitle("Totals")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { OpenOnServerLink(page: .totals) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }

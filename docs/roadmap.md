@@ -21,16 +21,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
-- [ ] **"Open on the server" links**, beside "View on Strava", to the server's web app's page
-  for what's shown: an activity (`/activities/{id}`), an injury (`/injuries/{id}`), a piece of
-  gear (`/gear/{id}`), and the lists that have no page of one (measurements, `/measurements`;
-  the rotation, `/rotation`; Totals, `/totals`), at the logged-in server's address. It opens
-  in Safari (or an in-app `SFSafariViewController`), which logs in to the web app with its own
-  cookie, not the app's token, so the first one may ask to log in. To decide: which screens get
-  one, where it goes (a toolbar menu or a link at the bottom, as Strava's), and the browser. The
-  server needs nothing, as long as those paths stay; a sign-in that hands over the app's login
-  would be a server change (a short-lived link from `POST /auth/...`), to ask for only if
-  logging in again proves a nuisance.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
@@ -121,7 +111,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   so one sent again after a lost answer isn't stored twice. The endpoint, its body and its fake
   server route were taken out in 0.13.0 while nothing called them: add them back with it, and a
   row in architecture.md's "Sending again safely".
-- [ ] **Charts** of each measurement over time, and of daily totals with the step goal.
 - [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
   both places.
 - [ ] **Workouts from Health** once the server keeps them (on its roadmap).
@@ -154,10 +143,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
-- [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
-  full below what's in use, so a long history pushes nothing useful but takes the screen. Show
-  it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
-  it), closed to start with. To decide: whether it remembers being opened between launches.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
@@ -230,12 +215,22 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Read the server's dates in the Gregorian calendar** (found in 0.21.0): `DayKey` reads and
-  writes the server's `yyyy-MM-dd` with whatever calendar it's given, by default the phone's
-  (`Calendar.current`). On a phone set to another calendar (Buddhist, Japanese, Hebrew…) every
-  server date the app shows is misread: injuries and check-ins, Home, steps, the course, and
-  totals' period titles. Fix it in `DayKey` (a Gregorian calendar in the given calendar's time
-  zone), with tests run under a non-Gregorian `Calendar.current`.
+- [ ] **Days uploaded under another calendar** (0.25.0): before 0.25.0 a phone set to a
+  Buddhist or Japanese calendar uploaded Health's days under that calendar's year ("2569-12-17",
+  "0008-12-17"), and the server stored them as ordinary days. 0.25.0 uploads Gregorian days, but
+  can't repair those already stored (it can't tell which they are), and now shows them as days far
+  ahead or far back, beside the same days sent again. The cleanup, and refusing such days from
+  now on, is the server's: terminator#94. Nothing for the app to do unless the server asks it to
+  send older days again.
+- [ ] **Health charts beyond what the phone keeps** (0.25.0): the charts draw from the cache, so
+  "All" is the last 366 days and the newest 500 measurements. Longer history needs the server to
+  page `GET /apple-health/daily` and `/apple-health/measurements` (they take only `limit`), or a
+  series endpoint per kind; then a chart could read older points online when "All" is picked. To
+  ask the server for, and to decide whether older points are cached or read each time.
+- [ ] **Hide "Open on the server" when the web app is off** (0.25.0): a server with
+  `WEB_ENABLED=false` answers the links with a 404, and nothing tells the app. The server's
+  `GET /client-config` (or `/version`) could say whether its web app is on; the app would then
+  show the links only when it is. Needs the server's side first.
 - [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
   (`by_preset`) as well as by sport; Totals only offers sports.
 - [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
@@ -292,6 +287,33 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Read the server's dates in the Gregorian calendar** (0.25.0, found in 0.21.0): `DayKey`
+  reads and writes the server's `yyyy-MM-dd` in a Gregorian calendar, taking only the time zone
+  from the calendar it's given. On a phone set to another calendar (Buddhist, Japanese,
+  Hebrew…) the app used to misread every server date (injuries and check-ins, Home, steps, the
+  course, totals' titles) and upload Health's days under that calendar's years; dates are still
+  shown in the phone's own calendar. Every sync works out each cached day's date again from its
+  key, so days cached under the old reading are put right; injury labels count the era in "this
+  year" (Japanese years start again with each era).
+- [x] **"Not in use" collapsed on the Gear screen** (0.25.0): retired gear is one row with how
+  many there are, which opens to list them; closed to start with, and remembered open or closed
+  between launches (on the phone, not the account). Not in a UI test: the simulator would keep
+  it between tests, so one test's tap would change how the next starts.
+- [x] **Charts** (0.25.0): each measurement kind and Daily totals on the Health tab has a
+  "Chart" link in its section's header. A measurement shows as a line over 1 month, 3 months, a
+  year or all, with its latest value and its change; daily totals (steps, distance, flights or
+  energy) as bars, with the step goal as a dashed line, the days that met it in green, the daily
+  average and how many days met it. Drawn from the cache, so they work offline, and so "All" is
+  what the phone keeps: the last 366 days and the newest 500 measurements. Longer history would
+  need the server's paging (`GET /apple-health/daily` and `/measurements` take only `limit`).
+- [x] **"Open on the server" links** (0.25.0): an activity, an injury (once it's on the server)
+  and a piece of gear link to their pages in the server's web app; Health links to its
+  measurements, Home's rotation to `/rotation`, and Totals to `/totals`. They open in Safari,
+  which keeps the web app's own login (a cookie, not the app's token), so only the first may ask
+  to log in. Nothing needed from the server while those paths stay; a sign-in handing over the
+  app's login would be a server change, to ask for only if logging in again proves a nuisance.
+  A server with its web app turned off (`WEB_ENABLED=false`) answers them with a 404: the app
+  can't tell, since no endpoint says so.
 - [x] **Your time zone in Settings** (0.24.0; the server's 0.69.0,
   [terminator#91](https://github.com/jzucker2/terminator/pull/91),
   [#42](https://github.com/jzucker2/terminator-iOS/issues/42)): Settings › Preferences shows

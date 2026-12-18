@@ -127,6 +127,11 @@ public actor SyncStore {
 
     private func upsertDays(_ dtos: [DayDTO]) throws -> [String: CachedDay] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedDay>())
+        // Every cached day's date again from its day, as an unchanged day isn't sent again: one saved
+        // before days were read as Gregorian, or in another time zone, would keep its old date.
+        for row in existing {
+            if let date = DayKey(rawValue: row.dayKey)?.date(calendar: calendar), row.date != date { row.date = date }
+        }
         var byKey = Dictionary(existing.map { ($0.dayKey, $0) }, uniquingKeysWith: { first, _ in first })
         for dto in dtos {
             if let row = byKey.removeValue(forKey: dto.day.rawValue) {

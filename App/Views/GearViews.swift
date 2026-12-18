@@ -144,6 +144,7 @@ struct GearDetailView: View {
                 }
                 .disabled(refreshing)
                 if let message { Text(message).foregroundStyle(.secondary) }
+                OpenOnServerLink(page: .gear(gear.gearID))
             }
         }
         .navigationTitle(gear.displayName)
@@ -204,11 +205,15 @@ struct GearDetailView: View {
 }
 
 /// All the user's gear, opened from Profile: shoes, then bikes, then the rest, each kind's
-/// default first; then what's not in use.
+/// default first; then what's not in use, closed until opened, so a long history doesn't take
+/// the screen.
 struct GearListView: View {
     @Environment(AppModel.self) private var model
     @Query private var gear: [CachedGear]
     @Query private var pending: [PendingOperation]
+    /// Whether "Not in use" is open, kept between launches: someone who opens it to look back
+    /// at old shoes likely wants it open the next time too.
+    @AppStorage("gear.notInUseOpen") private var notInUseOpen = false
     let units: UnitSystem
 
     var body: some View {
@@ -217,7 +222,7 @@ struct GearListView: View {
             section("Shoes", inUse.filter { $0.kind == "shoe" }, footer: GearWords.shoesFooter)
             section("Bikes", inUse.filter { $0.kind == "bike" })
             section("Other", inUse.filter { $0.kind != "shoe" && $0.kind != "bike" })
-            section("Not in use", GearOrder.sorted(gear.filter { !$0.active }))
+            notInUse(GearOrder.sorted(gear.filter { !$0.active }))
         }
         .accessibilityIdentifier("gear.list")
         .overlay {
@@ -236,19 +241,37 @@ struct GearListView: View {
     @ViewBuilder private func section(_ title: String, _ items: [CachedGear], footer: String? = nil) -> some View {
         if !items.isEmpty {
             Section {
-                ForEach(items) { item in
-                    NavigationLink {
-                        GearDetailView(gear: item)
-                    } label: {
-                        GearRow(gear: item, units: units)
-                    }
-                    .accessibilityIdentifier("gear.row")
-                }
+                rows(items)
             } header: {
                 Text(title)
             } footer: {
                 if let footer { Text(footer).accessibilityIdentifier("gear.shoesFooter") }
             }
+        }
+    }
+
+    /// Retired gear, in a row that opens to show it, with how many there are.
+    @ViewBuilder private func notInUse(_ items: [CachedGear]) -> some View {
+        if !items.isEmpty {
+            Section {
+                DisclosureGroup(isExpanded: $notInUseOpen) {
+                    rows(items)
+                } label: {
+                    LabeledContent("Not in use", value: items.count.formatted())
+                        .accessibilityIdentifier("gear.notInUse")
+                }
+            }
+        }
+    }
+
+    private func rows(_ items: [CachedGear]) -> some View {
+        ForEach(items) { item in
+            NavigationLink {
+                GearDetailView(gear: item)
+            } label: {
+                GearRow(gear: item, units: units)
+            }
+            .accessibilityIdentifier("gear.row")
         }
     }
 }

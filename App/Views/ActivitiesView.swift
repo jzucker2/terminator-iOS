@@ -247,6 +247,7 @@ struct ActivityDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 ViewOnStravaLink(stravaID: activity.stravaID)
+                OpenOnServerLink(page: .activity(activity.remoteID))
             }
             .padding()
             .frame(maxWidth: 800, alignment: .leading)
