@@ -161,6 +161,22 @@ import Testing
         #expect(source.withState { $0.delivery } == Set(HealthSyncGroup.measurements.healthKitIdentifiers))
     }
 
+    /// Asked again while a pass is under way, after that pass found the type refused: the pass
+    /// runs once more, rather than the ask being dropped.
+    @Test func deliveryAskedAgainDuringAPassIsntLost() async throws {
+        let measured = HealthSyncGroup.measurements.healthKitIdentifiers
+        let (refused, later) = (measured[0], measured[1])
+        source.withState { $0.refusesDelivery = [refused] }
+        source.gate.hold("delivery on \(later)")
+        let starting = Task { await health.startObserving([.measurements]) {} }
+        await source.gate.arrival(of: "delivery on \(later)")  // the refused one has been tried
+        source.withState { $0.refusesDelivery = [] }
+        await health.startObserving([.measurements]) {}  // returns at once: a pass is under way
+        source.gate.release("delivery on \(later)")
+        await starting.value
+        #expect(source.withState { $0.delivery } == Set(measured))
+    }
+
     @Test func notConnectedWatchesNothing() async throws {
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
         let fresh = HealthSync(source: source, api: api, defaults: Self.unconnected())

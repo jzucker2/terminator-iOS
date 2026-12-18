@@ -26,6 +26,8 @@ public actor HealthSync {
     /// it can't know what an earlier launch left, so each type is told once then.
     private var delivery: [String: Bool] = [:]
     private var changingDelivery = false
+    /// Another call wanted delivery matched while a pass was under way.
+    private var deliveryAskedAgain = false
 
     private var uploading: Task<HealthUploadSummary, any Error>?
     /// The groups that upload sends.
@@ -100,22 +102,29 @@ public actor HealthSync {
     /// Turns background delivery on or off, a type at a time, until it matches what's watched.
     /// One call does it: a later one let in during its waits changes what's watched, which the
     /// one under way sees before its next step, so it never ends with a type left wrong. A type
-    /// HealthKit refuses is left unknown, so the next call asks again, and skipped until then.
+    /// HealthKit refuses is left unknown, so the next call asks again, and skipped until then; a
+    /// call arriving during the pass has it run once more at its end, so that ask isn't lost.
     private func matchDelivery() async {
-        guard !changingDelivery else { return }
+        guard !changingDelivery else {
+            deliveryAskedAgain = true
+            return
+        }
         changingDelivery = true
         defer { changingDelivery = false }
         let types = HealthSyncGroup.allCases.flatMap(\.healthKitIdentifiers)
-        var refused: Set<String> = []
-        // Looked for again after each wait: a type switched off during one is turned off next.
-        while let type = types.first(where: { !refused.contains($0) && delivery[$0] != observedTypes.contains($0) }) {
-            let on = observedTypes.contains(type)
-            delivery[type] = on
-            if await !source.setBackgroundDelivery(on, for: type) {
-                delivery[type] = nil
-                refused.insert(type)
+        repeat {
+            deliveryAskedAgain = false
+            var refused: Set<String> = []
+            // Looked for again after each wait: a type switched off during one is turned off next.
+            while let type = types.first(where: { !refused.contains($0) && delivery[$0] != observedTypes.contains($0) }) {
+                let on = observedTypes.contains(type)
+                delivery[type] = on
+                if await !source.setBackgroundDelivery(on, for: type) {
+                    delivery[type] = nil
+                    refused.insert(type)
+                }
             }
-        }
+        } while deliveryAskedAgain
     }
 
     // MARK: Uploading
