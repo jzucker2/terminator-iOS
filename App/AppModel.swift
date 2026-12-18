@@ -39,6 +39,8 @@ final class AppModel {
     var isHealthSyncEnabled = true
     /// What Apple Health sends, the user's switches (``HealthSyncChoices``), kept on the phone.
     var healthChoices = HealthSyncChoices.saved()
+    /// Each group's last switch asked for, so a slow permission request can't undo a later one.
+    @ObservationIgnored var healthSwitchIntents: [HealthSyncGroup: Bool] = [:]
     /// Each kind's `keep_within`, for a `keep` goal: remembered from the server's last answer.
     var keepLimits = MeasurementKeepLimits.saved()
     /// Whether ``keepLimits`` were read since this launch or login.

@@ -23,7 +23,7 @@ extension AppModel {
         isUploadingHealth = true
         defer { isUploadingHealth = false }
         do {
-            let summary = try await health.upload(healthChoices.sending)
+            let summary = try await health.upload()  // what the saved switches send
             if summary.samples + summary.days > 0 { UserDefaults.standard.set(true, forKey: Self.healthReadSomethingKey) }
             lastHealthUpload = summary
             if summary.samples + summary.deleted + summary.days > 0 {
@@ -75,9 +75,12 @@ extension AppModel {
     /// One group's switch. Turned on, Health is asked about its types first: they may not have
     /// been asked about when Health was connected.
     func setHealthSync(_ group: HealthSyncGroup, on: Bool) async throws {
+        healthSwitchIntents[group] = on
         // Asked first: if Health fails, the switch stays off.
         if on, isHealthConnected, let health {
             try await health.requestAuthorization(for: [group])
+            // Switched off again while Health asked: the later choice stands.
+            guard healthSwitchIntents[group] == true else { return }
         }
         healthChoices.set(group, on: on)
         await applyHealthChoices()

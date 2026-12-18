@@ -26,6 +26,8 @@ actor HealthSyncService {
     private var uploading: Task<HealthUploadSummary, any Error>?
     /// The groups that upload sends.
     private var uploadingGroups: Set<HealthSyncGroup> = []
+    /// Goes up with each ``reset()``: an upload waiting its turn across one sends nothing.
+    private var resets = 0
 
     private static let connectedKey = "health.connected"
     private static let anchorPrefix = "health.anchor."
@@ -98,6 +100,7 @@ actor HealthSyncService {
     /// Forgets the anchors (on log out), so the next login sends everything again. An upload
     /// under way is stopped first: finishing later, it would save its anchors after this.
     func reset() async {
+        resets += 1
         if let uploading {
             uploading.cancel()
             _ = try? await uploading.value
@@ -160,25 +163,29 @@ actor HealthSyncService {
 
     // MARK: Uploading
 
-    /// Sends what's new in the groups. Several callers at once (each observer fires) share one
-    /// upload, if it sends every group they ask for; otherwise they wait for it to end, then send
-    /// their own (a group just switched on mustn't be left out, nor another's result taken as theirs).
-    func upload(_ groups: [HealthSyncGroup]) async throws -> HealthUploadSummary {
+    /// Sends what's new in the groups switched on (``HealthSyncChoices``, as saved when it
+    /// starts, so a switch changed while it waits counts). Several callers at once (each observer
+    /// fires) share one upload, if it sends every group switched on; otherwise they wait for it to
+    /// end, then send their own (a group just switched on mustn't be left out, nor another's
+    /// result taken as theirs). One waiting across a log out or reset sends nothing.
+    func upload() async throws -> HealthUploadSummary {
+        let generation = resets
         while let running = uploading {
-            if uploadingGroups.isSuperset(of: groups) {
+            if uploadingGroups.isSuperset(of: HealthSyncChoices.saved().sending) {
                 return try await running.value
             }
             do {
                 _ = try await running.value
             } catch is CancellationError {
-                throw CancellationError()  // stopped by a log out: send nothing after it
+                throw CancellationError()
             } catch {
-                // Stopped by a log out, though it failed some other way (a request cut short).
-                if running.isCancelled { throw CancellationError() }
-                // Otherwise its own failure, reported to its own caller: this one sends its groups next.
+                // Its own failure, reported to its own caller: this one sends its groups next.
             }
+            guard resets == generation else { throw CancellationError() }  // logged out meanwhile
             if uploading == running { uploading = nil }
         }
+        let groups = HealthSyncChoices.saved().sending
+        guard !groups.isEmpty else { throw CancellationError() }  // all switched off meanwhile
         let task = Task { try await performUpload(groups) }
         uploading = task
         uploadingGroups = Set(groups)
