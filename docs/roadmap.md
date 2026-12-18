@@ -143,10 +143,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
-- [ ] **Collapse "Not in use" on the Gear screen** (`GearListView`): retired gear is listed in
-  full below what's in use, so a long history pushes nothing useful but takes the screen. Show
-  it as a collapsed section (a `Section(isExpanded:)` header that opens it, with how many are in
-  it), closed to start with. To decide: whether it remembers being opened between launches.
 - [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
   one).
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
@@ -281,6 +277,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **"Not in use" collapsed on the Gear screen** (0.25.0): retired gear is one row with how
+  many there are, which opens to list them; closed to start with, and remembered open or closed
+  between launches (on the phone, not the account). Not in a UI test: the simulator would keep
+  it between tests, so one test's tap would change how the next starts.
 - [x] **Charts** (0.25.0): each measurement kind and Daily totals on the Health tab has a
   "Chart" link in its section's header. A measurement shows as a line over 1 month, 3 months, a
   year or all, with its latest value and its change; daily totals (steps, distance, flights or
