@@ -1,0 +1,18 @@
+{
+  "Simulator Target Bundle": "com.jzucker2.terminator",
+  "aps": {
+    "alert": {
+      "title": "Strava sync done",
+      "body": "New activities: 12."
+    },
+    "category": "terminator.sync.done",
+    "sound": "default",
+    "thread-id": "terminator.sync"
+  },
+  "terminator": {
+    "v": 2,
+    "event": "sync.done",
+    "full": true,
+    "new_activities": 12
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "Simulator Target Bundle": "com.jzucker2.terminator",
+  "aps": {
+    "alert": {
+      "title": "Injury check-in",
+      "body": "How are you feeling today?"
+    },
+    "category": "terminator.injury.check_in",
+    "sound": "default",
+    "thread-id": "terminator.injuries"
+  },
+  "terminator": {
+    "v": 2,
+    "event": "injury.check_in",
+    "day": "2026-12-07",
+    "injury_ids": [
+      "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "7e6d5c4b-3a2f-4e1d-9c8b-7a6f5e4d3c2b"
+    ]
+  }
+}

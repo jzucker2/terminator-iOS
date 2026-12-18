@@ -51,6 +51,13 @@ public actor SyncStore {
         try modelContext.save()
     }
 
+    /// Stores one activity as the server answered it (its full details fetched), with what's
+    /// still queued for it shown on top. Unlike a page, it says nothing about the others.
+    public func storeActivity(_ dto: ActivityDTO) throws {
+        _ = try upsertActivities([dto])
+        try modelContext.save()
+    }
+
     /// Stores these as the server has them, and returns the cached rows that weren't among them.
     private func upsertActivities(_ dtos: [ActivityDTO]) throws -> [UUID: CachedActivity] {
         let existing = try modelContext.fetch(FetchDescriptor<CachedActivity>())

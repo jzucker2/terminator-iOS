@@ -201,6 +201,9 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     public var trainer: Bool?
     public var attribution: String?
     public var genericName: Bool?
+    /// When the server last fetched its full details from Strava; nil when it has only Strava's
+    /// summary (no calories, laps or description).
+    public var detailsFetchedAt: Date?
     /// What it's missing, by the rules of a new activity's notification: a run `shoes`, `name`
     /// and `stretch`, a workout `preset`, yoga `name`. Values the app doesn't know are kept and
     /// shown as nothing (``ActivityGap``).
@@ -225,6 +228,7 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
         case averageHeartrate = "average_heartrate"
         case gearID = "gear_id"
         case genericName = "generic_name"
+        case detailsFetchedAt = "details_fetched_at"
     }
 }
 

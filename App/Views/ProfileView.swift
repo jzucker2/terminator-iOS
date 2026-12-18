@@ -34,6 +34,14 @@ struct ProfileView: View {
                     .accessibilityIdentifier("profile.settings")
             }
             .navigationDestination(isPresented: $model.showsSettings) { SettingsView() }
+            .navigationDestination(item: $model.openedInjuryID) { id in
+                // A check-in reminder's injury, by its server id; gone since, if not cached.
+                if let injury = injuries.first(where: { $0.remoteID == id }) {
+                    InjuryDetailView(injury: injury)
+                } else {
+                    ContentUnavailableView("Injury not found", systemImage: "bandage", description: Text("It may have been deleted."))
+                }
+            }
             .refreshable { await model.refresh(everything: true) }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
             .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }

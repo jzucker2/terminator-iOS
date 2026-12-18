@@ -23,6 +23,9 @@ public struct PushPayload: Decodable, Sendable, Equatable {
     public var rename: Bool
     /// A sample from Settings (the server's 0.49.0): its buttons are shown but change nothing here.
     public var sample: Bool
+    /// A check-in reminder's current injuries without a check-in that day, oldest first (the
+    /// server's 0.68.0): a tap opens them. Never their names.
+    public var injuryIDs: [UUID]
 
     private enum CodingKeys: String, CodingKey {
         case event, missing, shoes, presets, rename, sample
@@ -30,6 +33,7 @@ public struct PushPayload: Decodable, Sendable, Equatable {
         case activityID = "activity_id"
         case sportType = "sport_type"
         case renameOnStrava = "rename_on_strava"
+        case injuryIDs = "injury_ids"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -44,6 +48,7 @@ public struct PushPayload: Decodable, Sendable, Equatable {
         presets = try container.decodeIfPresent([String].self, forKey: .presets) ?? []
         rename = try container.decodeIfPresent(Bool.self, forKey: .rename) ?? false
         sample = try container.decodeIfPresent(Bool.self, forKey: .sample) ?? false
+        injuryIDs = try container.decodeIfPresent([UUID].self, forKey: .injuryIDs) ?? []
     }
 
     /// The version this app reads. The server raises it only for changes that would break apps.
@@ -73,6 +78,12 @@ public enum PushCategory {
     /// A run's post-run stretch reminder (the server's 0.56.0, `event` `activity.stretch`): no
     /// actions, and a tap opens the run.
     public static let runStretch = "terminator.run.stretch"
+    /// A Strava sync the user started finishing (the server's 0.68.0, `event` `sync.done`): no
+    /// actions, no activity; a tap opens Activities.
+    public static let syncDone = "terminator.sync.done"
+    /// The daily injury check-in reminder (the server's 0.68.0, `event` `injury.check_in`): no
+    /// actions; a tap opens the injuries it names (`injury_ids`).
+    public static let checkIn = "terminator.injury.check_in"
     public static let test = "terminator.test"
     /// Never sent by the server. The app registers it while the "Notification actions" switch
     /// is off, so the content extension, which can't read the app's settings, knows not to add

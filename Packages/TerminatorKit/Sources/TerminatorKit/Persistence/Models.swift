@@ -47,6 +47,9 @@ public final class CachedActivity {
     /// What it's missing (``ActivityGap``), comma-separated as predicates need plain values;
     /// nil when it's missing nothing.
     public var missingRaw: String?
+    /// SchemaV10 (0.23.0): when the server last fetched its full details from Strava; nil when
+    /// it has only Strava's summary, and until the first pull after 0.23.0.
+    public var detailsFetchedAt: Date?
 
     public var syncState: SyncState {
         get { SyncState(rawValue: syncStateRaw) ?? .synced }
@@ -86,6 +89,7 @@ public final class CachedActivity {
         attribution = dto.attribution
         isGenericName = dto.genericName ?? false
         missingRaw = dto.missing.isEmpty ? nil : dto.missing.joined(separator: ",")
+        detailsFetchedAt = dto.detailsFetchedAt
     }
 
     /// Shows a rename before the server has it: a preset's name links it, any other name clears
@@ -238,6 +242,14 @@ public final class CachedProfile {
     public var workoutNotifiedAt: Date?
     public var yogaNotifiedAt: Date?
     public var runStretchNotifiedAt: Date?
+    // SchemaV10 (0.23.0): the server's 0.68.0's two kinds of notification. Nil until the first
+    // pull after 0.23.0, and shown as the fields above are.
+    public var notifySyncDone: Bool?
+    public var checkInReminders: Bool?
+    /// 0 to 23, in the server's time zone.
+    public var checkInReminderHour: Int?
+    public var syncDoneNotifiedAt: Date?
+    public var checkInNotifiedAt: Date?
     /// ``Preferences`` as JSON: the server's, as last pulled or answered, shown again when a
     /// queued change is refused. Nil until the first pull after 0.22.0.
     public var serverPreferencesData: Data?
@@ -279,6 +291,8 @@ public final class CachedProfile {
         workoutNotifiedAt = dto.workoutNotifiedAt
         yogaNotifiedAt = dto.yogaNotifiedAt
         runStretchNotifiedAt = dto.runStretchNotifiedAt
+        syncDoneNotifiedAt = dto.syncDoneNotifiedAt
+        checkInNotifiedAt = dto.checkInNotifiedAt
         let server = Preferences(dto)
         serverPreferences = server
         show(server)
@@ -298,6 +312,10 @@ public final class CachedProfile {
         notifyYoga = preferences.notifyYoga
         stretchReminders = preferences.stretchReminders
         stretchWindowHours = preferences.stretchWindowHours
+        // A copy stored by 0.22.0 hasn't these: what's shown stays until the next pull.
+        setShown(\.notifySyncDone, to: preferences.notifySyncDone)
+        setShown(\.checkInReminders, to: preferences.checkInReminders)
+        setShown(\.checkInReminderHour, to: preferences.checkInReminderHour)
     }
 
     /// Shows a change: each setting it sets. A step goal of 0 is none, as the server stores it.
@@ -314,6 +332,9 @@ public final class CachedProfile {
         setShown(\.notifyYoga, to: update.notifyYoga)
         setShown(\.stretchReminders, to: update.stretchReminders)
         setShown(\.stretchWindowHours, to: update.stretchWindowHours)
+        setShown(\.notifySyncDone, to: update.notifySyncDone)
+        setShown(\.checkInReminders, to: update.checkInReminders)
+        setShown(\.checkInReminderHour, to: update.checkInReminderHour)
     }
 
     /// Sets a setting the change sets; nil leaves it as it is.

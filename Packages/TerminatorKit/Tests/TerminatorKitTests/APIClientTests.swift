@@ -52,6 +52,36 @@ struct APIClientTests {
         #expect(SampleKind.forSport(nil) == nil)
     }
 
+    /// The server's 0.68.0: an activity's full details now, or as a background job, which a
+    /// second request answers with the one still waiting.
+    @Test func anActivitysFullDetailsAreFetchedOrQueued() async throws {
+        let api = client
+        try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
+        let run = try #require(server.withState { $0.activities.first })
+        #expect(run.detailsFetchedAt == nil)
+        #expect(API.fetchDetails(run.id).path == "activities/\(run.id.uuidString.lowercased())/fetch-details")
+        let fetched = try await api.send(API.fetchDetails(run.id))
+        #expect(fetched.id == run.id)
+        #expect(fetched.detailsFetchedAt != nil)
+
+        server.withState { $0.stravaRateLimited = true }
+        await #expect(throws: APIError.http(status: 429, detail: "Strava's rate limit is used up; try again later")) {
+            try await api.send(API.fetchDetails(run.id))
+        }
+        #expect(try await api.send(API.queueDetails(run.id)).alreadyQueued == false)
+        #expect(try await api.send(API.queueDetails(run.id)).alreadyQueued == true)  // sent again: one job
+        #expect(server.withState { $0.detailsJobs } == [run.id])
+        server.withState { $0.detailsBooked = true }
+        await #expect(throws: APIError.http(
+            status: 429, detail: "Background full details are booked for the next two days; try again later"
+        )) {
+            try await api.send(API.queueDetails(run.id))
+        }
+        await #expect(throws: APIError.http(status: 404, detail: "Activity not found")) {
+            try await api.send(API.fetchDetails(UUID()))
+        }
+    }
+
     @Test func anActivitysNotificationsAreSentAgainOrRefusedInTheServersWords() async throws {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
@@ -93,7 +123,9 @@ struct APIClientTests {
          "daily_step_goal": null, "notify_run_shoes": false, "notify_run_rename": true, "notify_workout": true,
          "notify_yoga": true, "run_shoes_notified_at": "2026-12-14T15:42:00.123456Z", "run_rename_notified_at": null,
          "workout_notified_at": null, "yoga_notified_at": null, "stretch_reminders": true, "stretch_window_h": 4,
-         "notify_run_always": true, "run_stretch_notified_at": "2026-12-15T08:10:00Z"}
+         "notify_run_always": true, "run_stretch_notified_at": "2026-12-15T08:10:00Z",
+         "notify_sync_done": true, "sync_done_notified_at": null, "check_in_reminders": true,
+         "check_in_reminder_hour": 7, "check_in_notified_at": "2026-12-16T07:00:05Z"}
         """
         let user = try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(json.utf8))
         let kinds = user.notificationKinds
@@ -103,6 +135,12 @@ struct APIClientTests {
         #expect(kinds[1].lastSent == nil)  // never sent
         #expect(user.stretch == StretchSettings(isOn: true, windowHours: 4, lastSent: ServerDate.parse("2026-12-15T08:10:00Z")))
         #expect(user.notifyRunAlways)  // the server's 0.61.0
+        // The server's 0.68.0's two kinds.
+        #expect(user.notifySyncDone)
+        #expect(user.syncDoneNotifiedAt == nil)
+        #expect(user.checkInReminders)
+        #expect(user.checkInReminderHour == 7)
+        #expect(user.checkInNotifiedAt == ServerDate.parse("2026-12-16T07:00:05Z"))
 
         // Turning one off sends only it.
         let body = try JSONCoding.makeEncoder().encode(PreferencesUpdate.notifications(.workout, on: false))
@@ -173,7 +211,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.66.0")
+        #expect(version.version == "0.68.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -185,7 +223,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.66.0")
+        #expect(version.version == "0.68.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }

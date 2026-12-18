@@ -34,12 +34,23 @@ extension FakeTerminatorServer {
             // 0 removes the goal, as the server stores it.
             state.user.dailyStepGoal = goal == 0 ? nil : goal
         }
+        if let refused = Self.refusedHours(prefs) { return try refuse(refused) }
         Self.applySwitches(prefs, to: &state.user)
-        if let hours = prefs["stretch_window_h"] as? Int {
-            guard UserDTO.stretchWindowRange.contains(hours) else { return try refuse("Input should be between 1 and 12") }
-            state.user.stretchWindowHours = hours
-        }
+        if let hours = prefs["stretch_window_h"] as? Int { state.user.stretchWindowHours = hours }
+        if let hour = prefs["check_in_reminder_hour"] as? Int { state.user.checkInReminderHour = hour }
         return (200, try encoder.encode(state.user))
+    }
+
+    /// The server's 422 detail for an hour setting out of its range, as Pydantic words it.
+    private static func refusedHours(_ prefs: [String: Any]) -> String? {
+        if let hours = prefs["stretch_window_h"] as? Int, !UserDTO.stretchWindowRange.contains(hours) {
+            return "Input should be between 1 and 12"
+        }
+        if let hour = prefs["check_in_reminder_hour"] as? Int {
+            if hour < 0 { return "Input should be greater than or equal to 0" }
+            if hour > 23 { return "Input should be less than or equal to 23" }
+        }
+        return nil
     }
 
     /// The preferences' on-off switches: each sent one is set.
@@ -48,7 +59,8 @@ extension FakeTerminatorServer {
             ("notify_new_activities", \.notifyNewActivities), ("notify_always", \.notifyAlways),
             ("notify_run_always", \.notifyRunAlways), ("notify_run_shoes", \.notifyRunShoes),
             ("notify_run_rename", \.notifyRunRename), ("notify_workout", \.notifyWorkout),
-            ("notify_yoga", \.notifyYoga), ("stretch_reminders", \.stretchReminders)
+            ("notify_yoga", \.notifyYoga), ("stretch_reminders", \.stretchReminders),
+            ("notify_sync_done", \.notifySyncDone), ("check_in_reminders", \.checkInReminders)
         ]
         for (key, path) in switches {
             if let on = prefs[key] as? Bool { user[keyPath: path] = on }

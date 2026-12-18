@@ -65,3 +65,29 @@ public struct StretchSettings: Sendable, Equatable {
         self.lastSent = lastSent
     }
 }
+
+/// The server's two kinds of notification that aren't about a new activity (its 0.68.0): each
+/// has its own switch, off by default, and neither is under `notify_new_activities`.
+public enum StandaloneNotification: String, CaseIterable, Sendable, Identifiable {
+    /// A Strava sync the user started finishing, with how many new activities it found.
+    case syncDone
+    /// A daily reminder to check in on a current injury with no check-in that day.
+    case checkIn
+
+    public var id: String { rawValue }
+
+    /// Its name, as the server words it (its "Wording" table): Settings' switch.
+    public var title: String {
+        switch self {
+        case .syncDone: "A Strava sync finishing"
+        case .checkIn: "Checking in on an injury"
+        }
+    }
+
+    public var category: String {
+        switch self {
+        case .syncDone: PushCategory.syncDone
+        case .checkIn: PushCategory.checkIn
+        }
+    }
+}

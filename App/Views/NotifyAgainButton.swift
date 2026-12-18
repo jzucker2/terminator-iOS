@@ -9,7 +9,7 @@ struct NotifyAgainButton: View {
     @Environment(AppModel.self) private var model
     let activityID: UUID
 
-    private var state: NotifyAgainState? { model.notifyAgain[activityID] }
+    private var state: ActivityRequestState? { model.notifyAgain[activityID] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

@@ -24,6 +24,11 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var samplesSent: [String] = []
         /// Activities whose notifications were sent again, in order; `false` answers `503`.
         public var notifiedAgain: [UUID] = []
+        /// Full details: Strava's rate limit used up (`fetch-details` answers 429), the
+        /// background's booked (`details-job` answers 429), and the jobs queued.
+        public var stravaRateLimited = false
+        public var detailsBooked = false
+        public var detailsJobs: [UUID] = []
         public var sendsNotifications = true
         /// Requests sent with `?dry_run=true`, answered as the real ones but changing nothing.
         public var dryRuns = 0
@@ -63,7 +68,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.66.0"
+        public var serverVersion = "0.68.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -330,6 +335,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeHome(url: url, state: &state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":
             return try routeNotifyAgain(parts[1], state: &state)
+        case ("POST", _) where parts.count == 3 && parts[0] == "activities" && ["fetch-details", "details-job"].contains(last):
+            return try routeDetails(parts[1], queued: last == "details-job", state: &state)
         case ("GET", _) where parts.count == 3 && parts[0] == "injuries" && last == "course":
             return try routeInjuryCourse(parts[1], url: url, state: &state)
         case ("POST", "bug-reports"):
@@ -435,10 +442,13 @@ public extension FakeTerminatorServer {
         }
         let user = UserDTO(
             id: sampleUserID, email: "ada@example.com", fullName: "Ada", units: "metric", weekStart: "monday",
-            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, dailyStepGoal: 10000,
-            // Every kind on, the stretch's window at its default, a run's shoes sent once.
+            timeFormat: "24h", notifyNewActivities: false, notifyAlways: false, notifyRunAlways: false,
+            dailyStepGoal: 10000,
+            // Every kind on, the stretch's window at its default, a run's shoes sent once; the
+            // server's 0.68.0's two off, as it starts them, the reminder at its default hour.
             notifyRunShoes: true, notifyRunRename: true, notifyWorkout: true, notifyYoga: true,
-            stretchReminders: true, stretchWindowHours: 3, runShoesNotifiedAt: now - day * 2.3
+            stretchReminders: true, stretchWindowHours: 3, runShoesNotifiedAt: now - day * 2.3,
+            notifySyncDone: false, checkInReminders: false, checkInReminderHour: 19
         )
         let gear = [
             GearDTO(

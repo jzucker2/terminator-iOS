@@ -140,7 +140,7 @@ public enum SchemaV4: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
+            SchemaV9.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
             SchemaV7.PendingOperation.self, SyncIssue.self
         ]
     }
@@ -208,7 +208,7 @@ public enum SchemaV8: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
+            SchemaV9.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV8.CachedProfile.self,
             PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
             CachedHome.self, CachedRotation.self
         ]
@@ -248,6 +248,94 @@ public enum SchemaV9: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
+            SchemaV9.CachedActivity.self, CachedMeasurement.self, CachedDay.self, SchemaV9.CachedProfile.self,
+            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
+            CachedHome.self, CachedRotation.self
+        ]
+    }
+
+    /// An activity from 0.6.0 to 0.22.0: no `detailsFetchedAt`. Don't change it: the migration
+    /// reads stores of this shape (SchemaV4's to SchemaV8's too).
+    @Model
+    public final class CachedActivity {
+        #Index<CachedActivity>([\.startDate])
+
+        @Attribute(.unique) public var remoteID: UUID
+        public var stravaID: Int64
+        public var displayName: String
+        public var sportType: String?
+        public var startDate: Date?
+        public var distanceMeters: Double?
+        public var movingTimeSeconds: Int?
+        public var elapsedTimeSeconds: Int?
+        public var elevationGainMeters: Double?
+        public var averageHeartrate: Double?
+        public var gearID: String?
+        public var presetName: String?
+        public var activityDescription: String?
+        public var commute: Bool?
+        public var trainer: Bool?
+        public var attribution: String?
+        public var isGenericName: Bool
+        public var syncStateRaw: String
+        public var missingRaw: String?
+
+        init(remoteID: UUID, stravaID: Int64, displayName: String) {
+            self.remoteID = remoteID
+            self.stravaID = stravaID
+            self.displayName = displayName
+            isGenericName = false
+            syncStateRaw = SyncState.synced.rawValue
+        }
+    }
+
+    /// The profile in 0.22.0: no sync-finishing or check-in reminder preferences. Don't change
+    /// it: the migration reads stores of this shape.
+    @Model
+    public final class CachedProfile {
+        @Attribute(.unique) public var userID: UUID
+        public var email: String
+        public var fullName: String?
+        public var units: String
+        public var notifyNewActivities: Bool
+        public var notifyAlways: Bool
+        public var dailyStepGoal: Int?
+        public var lastSyncedAt: Date?
+        public var weekStart: String?
+        public var notifyRunAlways: Bool?
+        public var notifyRunShoes: Bool?
+        public var notifyRunRename: Bool?
+        public var notifyWorkout: Bool?
+        public var notifyYoga: Bool?
+        public var stretchReminders: Bool?
+        public var stretchWindowHours: Int?
+        public var runShoesNotifiedAt: Date?
+        public var runRenameNotifiedAt: Date?
+        public var workoutNotifiedAt: Date?
+        public var yogaNotifiedAt: Date?
+        public var runStretchNotifiedAt: Date?
+        public var serverPreferencesData: Data?
+        public var syncStateRaw: String?
+
+        init(userID: UUID, email: String, units: String) {
+            self.userID = userID
+            self.email = email
+            self.units = units
+            notifyNewActivities = true
+            notifyAlways = false
+        }
+    }
+}
+
+/// 0.23.0: the server's 0.68.0. The profile keeps the two new kinds of notification's switches,
+/// the check-in reminder's hour and when each was last sent; an activity keeps when its full
+/// details were fetched (``CachedActivity/detailsFetchedAt``), for its page's button. Only those
+/// two changed: the other models are SchemaV9's.
+public enum SchemaV10: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(10, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
             CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
             CachedHome.self, CachedRotation.self
@@ -258,14 +346,15 @@ public enum SchemaV9: VersionedSchema {
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-         SchemaV8.self, SchemaV9.self]
+         SchemaV8.self, SchemaV9.self, SchemaV10.self]
     }
 
     public static var stages: [MigrationStage] {
         // Each added only optional properties or new models, which a lightweight migration
         // fills with nil or leaves empty; the next pull fills them in. (SchemaV8's
         // `nextAttemptAt` stays nil: a queued change waits only once a try of it fails. SchemaV9's
-        // profile fields stay nil until the next pull: Settings shows the switches once it has.)
+        // and SchemaV10's profile fields stay nil until the next pull: Settings shows the switches
+        // once it has. SchemaV10's `detailsFetchedAt` too: no activity offers the button until then.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -274,14 +363,15 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
-            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self)
+            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
+            .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self)
         ]
     }
 }
 
 public enum TerminatorStore {
     /// The schema the app uses now.
-    public typealias CurrentSchema = SchemaV9
+    public typealias CurrentSchema = SchemaV10
 
     /// The app's model container: on disk, or in memory for tests, previews and UI tests.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {

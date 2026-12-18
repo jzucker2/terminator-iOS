@@ -81,7 +81,9 @@ in the old schema (`SchemaV1.CachedActivity`, before 0.3.0 added the description
 and trainer; `SchemaV2.CachedProfile`, before 0.5.0 added the week start;
 `SchemaV7.PendingOperation`, before 0.18.0's SchemaV8 added when a failed change may be tried
 again; `SchemaV8.CachedProfile`, before 0.22.0's SchemaV9 added the notification switches, the
-server's preferences and a sync state); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+server's preferences and a sync state; `SchemaV9.CachedProfile` and `SchemaV9.CachedActivity`,
+before 0.23.0's SchemaV10 added the server's 0.68.0's two notifications' preferences and an
+activity's `detailsFetchedAt`); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes
 nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`, `RotationSyncTests`,
 `RetrySyncTests` and `PreferencesSyncTests` migrate stores of each older shape on disk.
@@ -295,8 +297,10 @@ The answer's `cursor` is sent as `since` next time. It's kept (`ChangesCursors`,
 UserDefaults, by server and account) only once everything the sync pulls is stored: a sync that
 fails or is cancelled partway asks again from the last one, and what comes twice is stored by id
 again. Log out forgets it. It isn't in the cache, so it needs no schema version, and losing it
-costs one full pull. 0.19.0 keeps it under a new key, so its first pull is a full one: a cursor
-from before may be older than the server's recording of check-ins' deletions.
+costs one full pull. 0.19.0 kept it under a new key, so its first pull was a full one: a cursor
+from before may be older than the server's recording of check-ins' deletions. 0.23.0 did again,
+so every cached activity gets its `details_fetched_at`: changes alone would bring it only for
+those changed since, and the rest would offer to get details the server already has.
 
 **Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
 
@@ -353,6 +357,8 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
 | `POST /users/me/password` | Never sent again: it isn't safe to (a lost answer may mean the password changed and the old tokens are dead). Online only, on a tap, never queued; with no answer the app says the password may have changed, and to log in with the new one if asked (0.18.0, the server's 0.65.0) |
 | `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
+| `POST /activities/{id}/fetch-details` | Safe: it creates nothing; a second try fetches the same details again, one more Strava call (online, on a tap; 0.23.0, the server's 0.68.0) |
+| `POST /activities/{id}/details-job` | Safe: one still waiting for the activity is answered `already_queued` rather than queued twice (0.23.0) |
 
 ## Logging in
 
@@ -469,7 +475,21 @@ so it shows before the first pull too), as gear's settings do. A sync follows ea
 its pull brings what the change affects (Home's week and goal, which runs miss a stretch).
 Before the first pull after updating to 0.22.0 the switches and the server's copy are nil (a
 lightweight migration adds them empty): Settings shows the switches once that pull has run, and
-a change made before it goes on what's shown.
+a change made before it goes on what's shown. 0.23.0 (SchemaV10) adds the server's 0.68.0's in
+the same way: "A Strava sync finishing", "Checking in on an injury" and the reminder's hour,
+with when each was last sent. They're optional in `Preferences` too, so a server copy stored by
+0.22.0, without them, still reads, and shows them once a pull fills them in.
+
+**Notifications about no activity (0.23.0).** A sync finishing and a check-in reminder carry no
+`activity_id` and offer no buttons. A tap opens what they're about
+(`AppModel.openFromNotification`): Activities for a sync, and for a reminder the injury's page
+on Profile (`openedInjuryID`, by its server id), or Profile's list when it names several.
+
+**An activity's full details (0.23.0).** A sync stores Strava's summary; the activity's page
+offers to get the rest until the server has them (`details_fetched_at`). It's online only, on a
+tap, like sending notifications again: `POST /activities/{id}/fetch-details`, whose answer is
+stored as it is (`SyncStore.storeActivity`, with any queued change shown on top), and on a `429`
+(Strava's limit used up) `POST /activities/{id}/details-job`, whose result a later sync brings.
 
 The name presets (`/users/me/name-presets`) are still online only (the roadmap's "Name presets
 offline"): kept only in memory (`AppModel.namePresets`), as each refresh reads them, and their
@@ -497,7 +517,7 @@ for a workout's or yoga's.
 To try a notification in the simulator without a server:
 
 ```bash
-xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, run-stretch.apns, workout.apns, yoga.apns
+xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, run-stretch.apns, workout.apns, yoga.apns, sync-done.apns, injury-check-in.apns
 ```
 
 ## Feature switches

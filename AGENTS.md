@@ -43,8 +43,8 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.66.0**
-(injuries' check-ins in `GET /changes`). The README's
+The app supports the server's current version only; the oldest it supports is **0.68.0**
+(a sync finishing and check-in reminders: their preferences in `GET /users/me`). The README's
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 
@@ -159,8 +159,9 @@ team, tell the user to set it there.
   prefix and servers.
 - `docs/`: `architecture.md` (read it before changing sync), `testing.md` (read it before
   changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`, and
-  `samples/` (`run-shoes.apns`, `run-rename.apns`, `run-stretch.apns`, `workout.apns`, `yoga.apns`:
-  notifications for the simulator, as the server sends them).
+  `samples/` (`run-shoes.apns`, `run-rename.apns`, `run-stretch.apns`, `workout.apns`, `yoga.apns`,
+  `sync-done.apns`, `injury-check-in.apns`: notifications for the simulator, as the server sends
+  them).
 
 ## Conventions
 

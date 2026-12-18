@@ -250,6 +250,69 @@ extension StoreSuites {
             #expect(pulled.serverPreferences == Preferences(user))
             #expect(pulled.syncState == .pendingUpdate)
         }
+
+        /// 0.23.0 (SchemaV10): a 0.22.0 store, with its profile's server copy stored as JSON
+        /// without the server's 0.68.0's preferences, a queued change and an activity.
+        @Test func aVersion9StoreOnDiskMigratesAndFillsTheNewFieldsOnThePull() async throws {
+            let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appending(path: "Terminator.store")
+            let user = server.withState { $0.user }
+            let run = server.withState { $0.activities[0] }
+            // What 0.22.0 stored: its `Preferences`, which had none of 0.68.0's keys.
+            var stored = try #require(
+                try JSONSerialization.jsonObject(with: JSONCoding.makeEncoder().encode(Preferences(user))) as? [String: Any]
+            )
+            for key in ["notifySyncDone", "checkInReminders", "checkInReminderHour"] {
+                #expect(stored.removeValue(forKey: key) != nil, "\(key)")
+            }
+            do {
+                let schema = Schema(versionedSchema: SchemaV9.self)
+                let old = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+                let context = ModelContext(old)
+                let row = SchemaV9.CachedProfile(userID: user.id, email: user.email, units: "imperial")
+                row.notifyYoga = false
+                row.stretchWindowHours = 5
+                row.serverPreferencesData = try JSONSerialization.data(withJSONObject: stored)
+                context.insert(row)
+                context.insert(SchemaV9.CachedActivity(remoteID: run.id, stravaID: run.stravaID, displayName: "Morning run"))
+                context.insert(try PendingOperation(operation: .updatePreferences(.stretchWindow(hours: 5))))
+                try context.save()
+            }
+            let migrated = try TerminatorStore.makeContainer(url: url)
+            let context = ModelContext(migrated)
+            let row = try #require(try context.fetch(FetchDescriptor<CachedProfile>()).first)
+            #expect(row.units == "imperial")
+            #expect(row.notifyYoga == false)
+            #expect(row.stretchWindowHours == 5)
+            #expect(row.notifySyncDone == nil)  // until the next pull
+            #expect(row.checkInReminders == nil)
+            #expect(row.checkInReminderHour == nil)
+            // 0.22.0's server copy still reads, without the new preferences.
+            let copy = try #require(row.serverPreferences)
+            #expect(copy.stretchWindowHours == user.stretchWindowHours)
+            #expect(copy.notifySyncDone == nil)
+            let activity = try #require(try context.fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(activity.displayName == "Morning run")
+            #expect(activity.detailsFetchedAt == nil)
+            #expect(try context.fetch(FetchDescriptor<PendingOperation>()).first?.operation
+                == .updatePreferences(.stretchWindow(hours: 5)))
+
+            // The pull fills them in, and keeps the queued change.
+            var detailed = run
+            detailed.detailsFetchedAt = ServerDate.parse("2026-12-16T07:00:05Z")
+            let store = await SyncStore.make(container: migrated)
+            try await store.applyProfile(user)
+            try await store.storeActivity(detailed)
+            let pulled = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedProfile>()).first)
+            #expect(pulled.notifySyncDone == user.notifySyncDone)
+            #expect(pulled.checkInReminderHour == user.checkInReminderHour)
+            #expect(pulled.serverPreferences == Preferences(user))
+            #expect(pulled.stretchWindowHours == 5)  // still queued
+            let pulledRun = try #require(try ModelContext(migrated).fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(pulledRun.detailsFetchedAt == detailed.detailsFetchedAt)
+        }
     }
 }
 
@@ -279,7 +342,10 @@ struct PreferencesUpdatePartsTests {
         every.notifyYoga = true
         every.stretchReminders = true
         every.stretchWindowHours = 2
-        #expect(every.parts.count == 12)
+        every.notifySyncDone = true
+        every.checkInReminders = true
+        every.checkInReminderHour = 7
+        #expect(every.parts.count == 15)
         for part in every.parts {
             let key = OutboxOperation.updatePreferences(part).entityKey
             #expect(PreferenceGroup.allCases.filter { $0.waits(amongKeys: [key]) }.count == 1, "\(key)")

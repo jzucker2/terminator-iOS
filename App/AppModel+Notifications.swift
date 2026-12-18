@@ -1,0 +1,59 @@
+import Foundation
+import TerminatorKit
+
+/// What a notification's tap or button does.
+extension AppModel {
+    /// A notification's button: rename from the text typed into it, put on the shoes picked,
+    /// rename to the preset picked, or (the notification itself) open the activity. One about no
+    /// activity opens what it's about (``openFromNotification(_:)``).
+    func handleNotification(_ payload: PushPayload, action: String, text: String?) async {
+        await start()  // may be launching right now: wait for it
+        guard let activityID = payload.activityID else {
+            openFromNotification(payload)
+            return
+        }
+        let tapped = PushAction(identifier: action, text: text, payload: payload)
+        if payload.sample, tapped != .open {
+            // A sample's buttons change nothing: the server tries the request as a dry run, and
+            // the app says what it answered.
+            if let summary = await SampleTry.run(tapped, activityID: activityID, payload: payload, api: api) {
+                await SampleResultNotice.show(summary)
+            }
+            return
+        }
+        switch tapped {
+        case let .rename(name):
+            // Nothing typed, or only spaces: nothing to do (the store would refuse it anyway).
+            guard FeatureFlag.notificationActions.isEnabled(), ActivityName.isValid(name) else { return }
+            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava)
+        case let .shoes(gearID):
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            try? await edit(activity: activityID, ActivityEdit(gearID: gearID))
+        case let .preset(name):
+            guard FeatureFlag.notificationActions.isEnabled() else { return }
+            try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava, preset: true)
+        case .open:
+            selectedTab = .activities
+            selectedActivityID = activityID
+            return
+        }
+        // Send it now, within the time iOS gives a notification action. If that fails it stays
+        // queued, and a refused change shows in Settings on the next launch.
+        _ = await engine?.sync(pull: false)
+    }
+
+    /// A tap on a notification about no activity (the server's 0.68.0's): a check-in reminder
+    /// opens its injury's page, or Profile's list of current injuries when it names several; a
+    /// sync finishing opens Activities, where the new ones are. Others (the test) open the app.
+    func openFromNotification(_ payload: PushPayload) {
+        if let first = payload.injuryIDs.first {
+            selectedTab = .profile
+            showsSettings = false
+            profileStackID = UUID()  // from Profile's root, whatever was open there
+            openedInjuryID = payload.injuryIDs.count == 1 ? first : nil
+        } else if payload.event == "sync.done" {
+            selectedTab = .activities
+            selectedActivityID = nil
+        }
+    }
+}
