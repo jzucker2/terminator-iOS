@@ -31,7 +31,7 @@ struct ActivityDetailsSections: View {
                 ) {
                     splits.enumerated().map { index, split in
                         [
-                            "\(split.split ?? index + 1)",
+                            split.label(position: index + 1, units: units),
                             split.averageSpeed.flatMap { DisplayFormat.pace(metersPerSecond: $0, system: units) } ?? "–",
                             split.elevationDifferenceMeters.map { Self.signed(DisplayFormat.elevation(meters: $0, system: units), $0) }
                                 ?? "–",

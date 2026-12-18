@@ -292,7 +292,7 @@ logs directly from the Collector.
 - [x] **More of an activity's full details** (0.24.0,
   [#41](https://github.com/jzucker2/terminator-iOS/issues/41)): calories, temperature and
   perceived exertion on every activity, and once its full details are fetched, its laps, splits
-  (in the user's units) and best efforts from `raw`, all kept with the activity (SchemaV11) so
+  (in the user's units, a short last one by its length) and best efforts from `raw`, all kept with the activity (SchemaV11) so
   they show offline. When a sync says the server has newer ones (fetched on its own or from
   another phone), the page reads them from `GET /activities/{id}` as it opens. "Get them again
   from Strava" once it has them, for an activity changed on Strava since.

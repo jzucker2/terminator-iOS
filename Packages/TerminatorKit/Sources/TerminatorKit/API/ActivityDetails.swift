@@ -107,6 +107,17 @@ public struct ActivityDetails: Codable, Sendable, Equatable {
         /// Metres gained (or lost, below zero) over the split.
         public var elevationDifferenceMeters: Double?
 
+        /// What its row is called, under a "Km" or "Mi" column: its number (`position` when it has
+        /// none), or for one shorter than the unit (the last, usually) its length in it, "0.04", so
+        /// its pace isn't read as a whole one's.
+        public func label(position: Int, units: UnitSystem) -> String {
+            let unit = units == .metric ? 1000 : 1609.344
+            if let meters = distanceMeters, meters > 0, meters < unit * 0.95 {
+                return (meters / unit).formatted(.number.precision(.fractionLength(2)))
+            }
+            return "\(split ?? position)"
+        }
+
         public init(
             split: Int? = nil, distanceMeters: Double? = nil, movingTimeSeconds: Double? = nil,
             elapsedTimeSeconds: Double? = nil, averageSpeed: Double? = nil, averageHeartrate: Double? = nil,

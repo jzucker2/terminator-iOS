@@ -44,6 +44,15 @@ import Testing
         #expect(details.bestEfforts.map(\.prRank) == [nil, 1])
     }
 
+    /// A split shorter than the unit (the last, usually) is called by its length, not its number.
+    @Test func aShortSplitShowsItsLength() {
+        #expect(ActivityDetails.Split(split: 8, distanceMeters: 1000.4).label(position: 8, units: .metric) == "8")
+        #expect(ActivityDetails.Split(split: 9, distanceMeters: 42).label(position: 9, units: .metric) == "0.04")
+        #expect(ActivityDetails.Split(distanceMeters: 1609.5).label(position: 3, units: .imperial) == "3")
+        #expect(ActivityDetails.Split(split: 5, distanceMeters: 804.7).label(position: 5, units: .imperial) == "0.50")
+        #expect(ActivityDetails.Split(split: 2).label(position: 2, units: .metric) == "2")  // no distance: its number
+    }
+
     /// A list of an unexpected shape is left empty, a value of another type left out: the
     /// activity still reads.
     @Test func aShapeItDoesntExpectLeavesThatPartEmpty() throws {
