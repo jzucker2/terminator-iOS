@@ -275,12 +275,6 @@ logs directly from the Collector.
 - [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
   and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
   made offline.)
-- [ ] **The server's iOS page for preferences offline** (0.22.0): its `docs/ios-app.md` says
-  Settings sends `PATCH /users/me/preferences` with only what changed, which still holds; it
-  could add that since the app's 0.22.0 they're queued offline and sent a setting at a time.
-  Nothing for the server's code. Asked in
-  [terminator#92](https://github.com/jzucker2/terminator/issues/92), with moving the app's
-  finished items on its roadmap to Done; open.
 
 ## Done
 
@@ -292,8 +286,10 @@ logs directly from the Collector.
   `ServerMeasurementChangeTests` checks it against the server's
   `tests/measurement_change_cases.json`, copied as it is from its `master`; copy it again when
   the server adds cases. The server's contract test checks what 0.29.0 reads too (its 0.74.0,
-  [terminator#101](https://github.com/jzucker2/terminator/issues/101)).
-
+  [terminator#101](https://github.com/jzucker2/terminator/issues/101)). Its iOS page now says
+  preferences are queued offline and sent a setting at a time (the app's 0.22.0), and its
+  roadmap has the app's finished items under Done, as asked in
+  [terminator#92](https://github.com/jzucker2/terminator/issues/92).
 - [x] **Activities past the newest 600, and every chart's whole history** (0.29.0; issues #50 and
   #51, the server's 0.73.0): scrolling the Activities list past what a sync keeps reads the
   next 200 from the server, by `next_cursor`, so one added or deleted meanwhile never makes
