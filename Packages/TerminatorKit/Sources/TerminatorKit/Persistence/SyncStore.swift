@@ -53,7 +53,13 @@ public actor SyncStore {
 
     /// Stores one activity as the server answered it (its full details fetched), with what's
     /// still queued for it shown on top. Unlike a page, it says nothing about the others.
+    /// An answer older than what's stored (its `detailsFetchedAt` earlier, which the server only
+    /// moves on) is dropped: one that took its time would otherwise put back what a later fetch
+    /// or sync replaced, and an incremental sync wouldn't bring that again.
     public func storeActivity(_ dto: ActivityDTO) throws {
+        let id = dto.id
+        let stored = try modelContext.fetch(FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == id })).first
+        if let newer = stored?.detailsFetchedAt, dto.detailsFetchedAt.map({ $0 < newer }) ?? true { return }
         _ = try upsertActivities([dto])
         try modelContext.save()
     }

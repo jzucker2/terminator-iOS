@@ -80,19 +80,30 @@ extension AppModel {
     /// An activity's laps, splits and best efforts, when the server has fetched its full details
     /// and the cache doesn't have them yet: a sync brings only what a list has, and they come
     /// only from the activity's own `GET` (in `raw`). Quietly: offline or failing, the page shows
-    /// what it has, and asks again next time it opens.
+    /// what it has, and asks again next time it opens. One asked for while another is on its way
+    /// is read once that ends. The read runs on its own task, so a page closing (or its task
+    /// starting again for newer details) doesn't cancel it halfway.
     func loadDetails(_ activityID: UUID) async {
-        guard !isOffline, !loadingDetails.contains(activityID), let store = engine?.store else { return }
-        loadingDetails.insert(activityID)
-        defer { loadingDetails.remove(activityID) }
-        let session = sessionNumber
-        do {
-            let activity = try await api.send(API.activity(activityID))
-            guard session == sessionNumber else { return }
-            try await store.storeActivity(activity)
-        } catch {
-            Log.sync.error("Couldn't read an activity's details: \(error.localizedDescription, privacy: .public)")
+        guard !isOffline, let store = engine?.store else { return }
+        guard !loadingDetails.contains(activityID) else {
+            detailsAskedAgain.insert(activityID)
+            return
         }
+        loadingDetails.insert(activityID)
+        let session = sessionNumber
+        await Task { @MainActor in
+            defer { loadingDetails.remove(activityID) }
+            repeat {
+                detailsAskedAgain.remove(activityID)
+                do {
+                    let activity = try await api.send(API.activity(activityID))
+                    guard session == sessionNumber else { return }
+                    try await store.storeActivity(activity)  // an older answer than what's stored is dropped
+                } catch {
+                    Log.sync.error("Couldn't read an activity's details: \(error.localizedDescription, privacy: .public)")
+                }
+            } while detailsAskedAgain.contains(activityID) && session == sessionNumber
+        }.value
     }
 
     private func queueFullDetails(_ activityID: UUID) async -> String {

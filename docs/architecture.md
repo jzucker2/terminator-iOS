@@ -509,7 +509,9 @@ stores them as JSON (`detailsData`) with the `details_fetched_at` they came with
 says the server has newer ones than that (fetched on its own, in the background, or from another
 phone), the page reads them from `GET /activities/{id}` as it opens
 (`CachedActivity.needsDetails`, `AppModel.loadDetails`): quietly, online only, and again next
-time it opens if that failed.
+time it opens if that failed. One asked for while a read is on its way is read once that ends,
+and an answer older than what's stored (an earlier `details_fetched_at`, which the server only
+moves on) is dropped, so a slow one can't put back what a later fetch or sync replaced.
 
 The name presets (`/users/me/name-presets`) are still online only (the roadmap's "Name presets
 offline"): kept only in memory (`AppModel.namePresets`), as each refresh reads them, and their

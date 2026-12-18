@@ -371,6 +371,27 @@ extension StoreSuites {
             #expect(profile.timeZone == "Asia/Tokyo")  // still queued
         }
 
+        /// An answer that took its time, older than what a later fetch stored, is dropped: an
+        /// incremental sync wouldn't bring the newer ones again.
+        @Test func anOlderAnswerDoesntPutBackOlderDetails() async throws {
+            let container = try TerminatorStore.makeContainer(inMemory: true)
+            let store = await SyncStore.make(container: container)
+            var older = try #require(server.withState { $0.activities.first { $0.detailsFetchedAt != nil } })
+            var newer = older
+            newer.detailsFetchedAt = older.detailsFetchedAt.map { $0 + 60 }
+            newer.details?.laps.removeLast()
+            newer.perceivedExertion = 9
+            try await store.storeActivity(newer)
+            try await store.storeActivity(older)  // the slow one
+            var row = try #require(try ModelContext(container).fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(row.detailsFetchedAt == newer.detailsFetchedAt && row.perceivedExertion == 9)
+            #expect(row.details == newer.details)
+            older.detailsFetchedAt = nil  // one from before any fetch: older too
+            try await store.storeActivity(older)
+            row = try #require(try ModelContext(container).fetch(FetchDescriptor<CachedActivity>()).first)
+            #expect(row.detailsFetchedAt == newer.detailsFetchedAt)
+        }
+
         /// An activity as a page or `/changes` has it: no `raw`.
         private static func listed(_ activity: ActivityDTO?) -> ActivityDTO {
             var listed = activity ?? .sample(name: "?", sport: "Run", start: .now, meters: 0, seconds: 0)

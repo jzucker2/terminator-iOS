@@ -63,6 +63,25 @@ extension AppModelTests {
         #expect(model.loadingDetails.isEmpty)
     }
 
+    /// Asked for again while a read is on its way (newer details on the server, or the page
+    /// opened again): read once more when it ends, not dropped.
+    @Test func detailsAskedForDuringAReadAreReadAgain() async throws {
+        await model.start()
+        try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
+        await model.refresh()
+        let tempo = try #require(server.withState { $0.activities.first { $0.detailsFetchedAt != nil } })
+        let route = "GET activities/\(tempo.id.uuidString.lowercased())"
+        server.gate.hold(route)
+        let first = Task { await model.loadDetails(tempo.id) }
+        await server.gate.arrival(of: route)
+        await model.loadDetails(tempo.id)  // returns at once: the first one reads again
+        server.gate.release(route)
+        await first.value
+        #expect(server.requests.filter { $0 == route }.count == 2)
+        #expect(model.loadingDetails.isEmpty && model.detailsAskedAgain.isEmpty)
+        #expect(try cached(tempo.id)?.needsDetails == false)
+    }
+
     @Test func withStravasLimitUsedUpTheyreAskedForInTheBackground() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
