@@ -25,7 +25,7 @@ extension AppModelTests {
         let before = server.requests.count
         await model.startFullStravaSync()
         let started = try #require(model.stravaSync)
-        #expect(started.progress == .waiting && started.isUnderWay && !started.joined)
+        #expect(started.progress == .waiting && started.isUnderWay && started.full == true)
         #expect(started.text == "Waiting its turn on the server.")
         #expect(server.withState { $0.stravaSyncs.map(\.full) } == [true])
 
@@ -37,22 +37,60 @@ extension AppModelTests {
         #expect(server.requests.dropFirst(before).contains { $0.hasPrefix("GET changes") || $0.hasPrefix("GET activities") })
     }
 
-    /// The server answers with a sync already queued or running, full or not, and doesn't say
-    /// which: it isn't said to be getting everything.
+    /// The server answers with a sync already queued or running rather than queueing another:
+    /// a full one is followed as it is.
     @Test func oneAlreadyUnderWayIsFollowedNotQueuedAgain() async throws {
         try await loggedIn()
         model.stravaSyncPollInterval = .seconds(60)  // so the job stays queued while this runs
         await model.startFullStravaSync()
         await model.startFullStravaSync()  // the button waits, but a second tap is harmless
         #expect(server.withState { $0.stravaSyncs.count } == 1)
-        #expect(model.stravaSync?.joined == false)
         model.stravaSync = nil  // as if the app had been closed while it ran
         await model.startFullStravaSync()
         #expect(server.withState { $0.stravaSyncs.count } == 1)  // the server answered with the same job
         #expect(model.stravaSync?.jobID == "strava-sync-1")
-        #expect(model.stravaSync?.joined == true)
-        #expect(model.stravaSync?.text?.hasPrefix("A sync was already under way on the server") == true)
+        #expect(model.stravaSync?.full == true)
+        #expect(model.stravaSync?.text == "Waiting its turn on the server.")
         model.stravaSyncFollower?.cancel()
+    }
+
+    /// An ordinary update was under way (`full: false`, the server's 0.73.0): it's followed, and
+    /// once it's done the full sync is asked for again, by the app, once.
+    @Test func anUpdateUnderWayIsFollowedThenEverythingAskedForAgain() async throws {
+        try await loggedIn()
+        server.withState {
+            $0.stravaSyncs = [FakeStravaSync(jobID: "strava-sync-1", full: false)]
+            $0.jobs["strava-sync-1"] = "queued"
+        }
+        model.stravaSyncPollInterval = .seconds(60)
+        await model.startFullStravaSync()
+        #expect(model.stravaSync?.full == false)
+        #expect(model.stravaSync?.text == "An update from Strava was already under way. Once it's done, this asks for everything.")
+        model.stravaSyncFollower?.cancel()
+        await followed()
+
+        model.stravaSyncPollInterval = .milliseconds(1)
+        await model.followStravaSync()
+        // The update, then a full sync of its own, asked for once the update was done.
+        #expect(server.withState { $0.stravaSyncs } == [
+            FakeStravaSync(jobID: "strava-sync-1", full: false), FakeStravaSync(jobID: "strava-sync-2", full: true)
+        ])
+        #expect(model.stravaSync?.jobID == "strava-sync-2")
+        #expect(model.stravaSync?.askedAgain == true)
+        #expect(model.stravaSync?.text == "Done: every activity is as Strava has it.")
+    }
+
+    /// Asked again, and another update was under way by then: it's said, not asked a third time.
+    @Test func itAsksAgainOnlyOnce() {
+        var state = StravaSyncState(jobID: "strava-sync-1", progress: .finished, full: false)
+        #expect(state.asksAgain)
+        #expect(state.text == "The update that was under way is done. Asking for everything now.")
+        state.askedAgain = true
+        #expect(!state.asksAgain)
+        #expect(state.text == "The update that was under way is done, but it didn't get everything. Start this again.")
+        state.progress = .failed
+        #expect(state.text == "It didn't finish. Try again later.")
+        #expect(!StravaSyncState(jobID: "strava-sync-1", progress: .failed, full: false).asksAgain)
     }
 
     /// Shown to the server's admins only, as it says in `GET /users/me`; anyone else asking

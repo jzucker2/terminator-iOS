@@ -15,23 +15,13 @@ extension AppModel {
     }
 
     /// Asks the server for a full sync. One already queued or running is followed instead: the
-    /// server answers with it again rather than queueing another.
+    /// server answers with it again rather than queueing another, and says whether it gets
+    /// everything (`full`, its 0.73.0).
     func startFullStravaSync() async {
         guard stravaSync?.isUnderWay != true else { return }
         let session = sessionNumber
         stravaSync = StravaSyncState(sending: true)
-        let state: StravaSyncState
-        do {
-            let job = try await api.send(API.syncStrava(full: true))
-            state = StravaSyncState(jobID: job.jobID, progress: StravaSyncProgress(status: job.status), joined: job.alreadyQueued)
-        } catch APIError.http(status: 403, _) {
-            // No longer an admin since the last pull: the next one hides the button.
-            state = StravaSyncState(message: "Only the server's admins can get everything from Strava again.")
-        } catch APIError.http(status: 404, _) {
-            state = StravaSyncState(message: "No Strava account is linked. Link one in the server's web app, under Settings.")
-        } catch {
-            state = StravaSyncState(message: error.localizedDescription)
-        }
+        let state = await askForFullStravaSync()
         guard session == sessionNumber else { return }  // logged out meanwhile
         stravaSync = state
         guard state.jobID != nil else { return }
@@ -39,27 +29,57 @@ extension AppModel {
         stravaSyncFollower = Task { await followStravaSync() }
     }
 
-    /// Follows the job until it's over, then pulls what changed. Run by `startFullStravaSync`, not
-    /// by Settings, so leaving Settings doesn't stop it; logging out cancels it. In the
-    /// background it waits with the app, and coming back pulls anyway.
+    /// `POST /strava/sync?full=true`, and what Settings is to show of its answer. `again`: asked
+    /// by the app itself, after an ordinary update that was under way.
+    private func askForFullStravaSync(again: Bool = false) async -> StravaSyncState {
+        do {
+            let job = try await api.send(API.syncStrava(full: true))
+            return StravaSyncState(
+                jobID: job.jobID, progress: StravaSyncProgress(status: job.status), full: job.full, askedAgain: again
+            )
+        } catch APIError.http(status: 403, _) {
+            // No longer an admin since the last pull: the next one hides the button.
+            return StravaSyncState(message: "Only the server's admins can get everything from Strava again.")
+        } catch APIError.http(status: 404, _) {
+            return StravaSyncState(message: "No Strava account is linked. Link one in the server's web app, under Settings.")
+        } catch {
+            return StravaSyncState(message: error.localizedDescription)
+        }
+    }
+
+    /// Follows the job until it's over, then pulls what changed. When the job was an ordinary
+    /// update already under way rather than a full sync (the server queues one sync at a time),
+    /// it asks for the full sync again once that's done, once, and follows that. Run by
+    /// `startFullStravaSync`, not by Settings, so leaving Settings doesn't stop it; logging out
+    /// cancels it. In the background it waits with the app, and coming back pulls anyway.
     func followStravaSync() async {
         let session = sessionNumber
-        while let jobID = stravaSync?.jobID, stravaSync?.progress?.isOver == false {
+        while let jobID = stravaSync?.jobID, let progress = stravaSync?.progress {
+            if progress.isOver {
+                guard stravaSync?.asksAgain == true else { return }
+                stravaSync?.sending = true
+                let again = await askForFullStravaSync(again: true)
+                guard session == sessionNumber, stravaSync?.jobID == jobID else { return }
+                stravaSync = again
+                continue
+            }
             do {
                 try await Task.sleep(for: stravaSyncPollInterval)
             } catch {
                 return  // logged out, or another sync started
             }
-            let next: StravaSyncProgress
+            let status: JobStatusDTO?
             do {
-                next = StravaSyncProgress(status: try await api.send(API.job(jobID)).status)
+                status = try await api.send(API.job(jobID))
             } catch APIError.http(status: 404, _) {
-                next = .gone
+                status = nil
             } catch {
                 continue  // offline or a hiccup: ask again at the next turn
             }
             guard session == sessionNumber, stravaSync?.jobID == jobID else { return }
+            let next = status.map { StravaSyncProgress(status: $0.status) } ?? .gone
             stravaSync?.progress = next
+            if let full = status?.full { stravaSync?.full = full }
             // Gone most likely means finished a while ago: pull either way.
             if next == .finished || next == .gone { await refresh() }
         }
@@ -71,8 +91,11 @@ struct StravaSyncState: Equatable {
     var sending = false
     var jobID: String?
     var progress: StravaSyncProgress?
-    /// The server answered with a sync already queued or running, which may not be a full one.
-    var joined = false
+    /// Whether the job followed gets everything, as the server says (nil until it does): false
+    /// is an ordinary update that was already under way.
+    var full: Bool?
+    /// This job was asked for by the app itself, once that update was done.
+    var askedAgain = false
     /// Why it couldn't start.
     var message: String?
 
@@ -80,5 +103,11 @@ struct StravaSyncState: Equatable {
     var isUnderWay: Bool { sending || !(progress?.isOver ?? true) }
 
     /// What Settings says under the button.
-    var text: String? { message ?? progress?.message(joined: joined) }
+    var text: String? { message ?? progress?.message(full: full, askedAgain: askedAgain) }
+
+    /// An ordinary update that was under way is done: time to ask for everything, unless the app
+    /// has already asked again once (it doesn't go on asking while updates keep coming first).
+    var asksAgain: Bool {
+        full == false && !askedAgain && (progress == .finished || progress == .gone)
+    }
 }
