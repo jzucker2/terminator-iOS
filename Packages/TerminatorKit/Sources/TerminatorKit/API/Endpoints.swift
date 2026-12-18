@@ -223,7 +223,8 @@ public enum API {
     }
 
     /// The newest `limit` days with totals, up to `until` (included) if given: the next page is
-    /// asked for with the day before the oldest one received, until one comes back empty.
+    /// asked for with the day before the oldest one received, until one comes back with fewer
+    /// than `limit` days (the last; no empty page is asked for to find out).
     public static func days(limit: Int, until: DayKey? = nil) -> Endpoint<[DayDTO]> {
         Endpoint(.get, "apple-health/daily", query: [URLQueryItem(name: "limit", value: String(limit))]
             + (until.map { [URLQueryItem(name: "until", value: $0.rawValue)] } ?? []))

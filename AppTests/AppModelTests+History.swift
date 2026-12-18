@@ -68,6 +68,27 @@ extension AppModelTests {
         #expect(model.olderActivities == .unknown)
     }
 
+    /// A page the syncs' stop cut off (for a log out, reset or start over) isn't tried again until
+    /// the cache is wiped: tried at once, it would be refused over and over while they stop, and
+    /// could then write into the cache about to go.
+    @Test func aPageCutOffByStoppingTheSyncsWaitsForTheWipe() async throws {
+        olderOnes()
+        try await loggedIn()
+        server.gate.hold("GET activities")
+        let load = Task { await model.loadOlderActivities() }
+        await server.gate.arrival(of: "GET activities")
+        let asked = server.requests.filter { $0 == "GET activities" }.count
+        await model.engine?.cancelSyncs()
+        await load.value
+        #expect(model.olderActivities == .loading)
+        server.gate.release("GET activities")
+        await model.loadOlderActivities()  // the row, still showing loading: not asked again
+        #expect(server.requests.filter { $0 == "GET activities" }.count == asked)
+
+        await model.resetLocalData()
+        #expect(model.olderActivities == .unknown)
+    }
+
     @Test func offlineTheListSaysOlderOnesComeOnline() async throws {
         olderOnes()
         try await loggedIn()

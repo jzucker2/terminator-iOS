@@ -352,6 +352,7 @@ final class AppModel {
         } catch {
             // The alert comes back at the next launch, and the log says why.
             Log.app.error("Couldn't start over with new saved data: \(error.localizedDescription, privacy: .public)")
+            forgetHistoryReads()  // a read the stop cut off tries again, on the same cache
             return
         }
         storeProblem = nil

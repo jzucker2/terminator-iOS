@@ -44,7 +44,11 @@ extension AppModel {
         } catch APIError.offline {
             next = .failed("Older activities show once you're online.")
         } catch is CancellationError {
-            next = .unknown  // stopped before it stored anything: the row tries again
+            // Stopped with the syncs, before it stored anything, for a wipe (log out, reset, start
+            // over): still "loading" until that's done, then `forgetHistoryReads` lets the row try
+            // again on the new cache. Trying again now would be refused while the syncs stop, over
+            // and over, and once they have stopped could write into the cache about to be wiped.
+            return
         } catch {
             next = .failed(error.localizedDescription)
         }
