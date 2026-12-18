@@ -80,6 +80,12 @@ final class ActivityUITests: UITestCase {
         let weight = app.staticTexts["74.8 kg"]
         XCTAssertTrue(weight.waitForExistence(timeout: 10))
 
+        // Its chart opens from the section's header, and comes back.
+        app.buttons["health.chart.weight"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["health.chart"].firstMatch.waitForExistence(timeout: 10), "no chart")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
+
         weight.swipeLeft()
         app.buttons["Delete"].firstMatch.tap()
 

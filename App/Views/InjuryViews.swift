@@ -137,6 +137,9 @@ struct InjuryDetailView: View {
                     Text("No check-ins yet. Check in to keep track of how it's going.").foregroundStyle(.secondary)
                 }
             }
+            if let id = injury.remoteID {
+                Section { OpenOnServerLink(page: .injury(id)) }
+            }
         }
         .accessibilityIdentifier("injury.list")
         .navigationTitle(injury.name)

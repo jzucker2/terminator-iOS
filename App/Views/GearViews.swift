@@ -144,6 +144,7 @@ struct GearDetailView: View {
                 }
                 .disabled(refreshing)
                 if let message { Text(message).foregroundStyle(.secondary) }
+                OpenOnServerLink(page: .gear(gear.gearID))
             }
         }
         .navigationTitle(gear.displayName)

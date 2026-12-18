@@ -21,16 +21,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
-- [ ] **"Open on the server" links**, beside "View on Strava", to the server's web app's page
-  for what's shown: an activity (`/activities/{id}`), an injury (`/injuries/{id}`), a piece of
-  gear (`/gear/{id}`), and the lists that have no page of one (measurements, `/measurements`;
-  the rotation, `/rotation`; Totals, `/totals`), at the logged-in server's address. It opens
-  in Safari (or an in-app `SFSafariViewController`), which logs in to the web app with its own
-  cookie, not the app's token, so the first one may ask to log in. To decide: which screens get
-  one, where it goes (a toolbar menu or a link at the bottom, as Strava's), and the browser. The
-  server needs nothing, as long as those paths stay; a sign-in that hands over the app's login
-  would be a server change (a short-lived link from `POST /auth/...`), to ask for only if
-  logging in again proves a nuisance.
 - [ ] **Show the change on measurements**: beside each value, its
   change since the one before (or a week or month ago), as a direction and a percentage, coloured
   by whether it's good for that kind (weight down is green when losing, steps up is green), never
@@ -121,7 +111,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   so one sent again after a lost answer isn't stored twice. The endpoint, its body and its fake
   server route were taken out in 0.13.0 while nothing called them: add them back with it, and a
   row in architecture.md's "Sending again safely".
-- [ ] **Charts** of each measurement over time, and of daily totals with the step goal.
 - [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
   both places.
 - [ ] **Workouts from Health** once the server keeps them (on its roadmap).
@@ -292,6 +281,21 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Charts** (0.25.0): each measurement kind and Daily totals on the Health tab has a
+  "Chart" link in its section's header. A measurement shows as a line over 1 month, 3 months, a
+  year or all, with its latest value and its change; daily totals (steps, distance, flights or
+  energy) as bars, with the step goal as a dashed line, the days that met it in green, the daily
+  average and how many days met it. Drawn from the cache, so they work offline, and so "All" is
+  what the phone keeps: the last 366 days and the newest 500 measurements. Longer history would
+  need the server's paging (`GET /apple-health/daily` and `/measurements` take only `limit`).
+- [x] **"Open on the server" links** (0.25.0): an activity, an injury (once it's on the server)
+  and a piece of gear link to their pages in the server's web app; Health links to its
+  measurements, Home's rotation to `/rotation`, and Totals to `/totals`. They open in Safari,
+  which keeps the web app's own login (a cookie, not the app's token), so only the first may ask
+  to log in. Nothing needed from the server while those paths stay; a sign-in handing over the
+  app's login would be a server change, to ask for only if logging in again proves a nuisance.
+  A server with its web app turned off (`WEB_ENABLED=false`) answers them with a 404: the app
+  can't tell, since no endpoint says so.
 - [x] **Your time zone in Settings** (0.24.0; the server's 0.69.0,
   [terminator#91](https://github.com/jzucker2/terminator/pull/91),
   [#42](https://github.com/jzucker2/terminator-iOS/issues/42)): Settings › Preferences shows
