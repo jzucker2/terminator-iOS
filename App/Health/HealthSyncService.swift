@@ -24,6 +24,8 @@ actor HealthSyncService {
     private var observers: [HKObserverQuery] = []
     private var observedTypes: [HKSampleType] = []
     private var uploading: Task<HealthUploadSummary, any Error>?
+    /// The groups that upload sends.
+    private var uploadingGroups: Set<HealthSyncGroup> = []
 
     private static let connectedKey = "health.connected"
     private static let anchorPrefix = "health.anchor."
@@ -157,14 +159,26 @@ actor HealthSyncService {
     // MARK: Uploading
 
     /// Sends what's new in the groups. Several callers at once (each observer fires) share one
-    /// upload.
+    /// upload, if it sends every group they ask for; otherwise they wait for it to end, then send
+    /// their own (a group just switched on mustn't be left out, nor another's result taken as theirs).
     func upload(_ groups: [HealthSyncGroup]) async throws -> HealthUploadSummary {
-        if let uploading {
-            return try await uploading.value
+        while let running = uploading {
+            if uploadingGroups.isSuperset(of: groups) {
+                return try await running.value
+            }
+            do {
+                _ = try await running.value
+            } catch is CancellationError {
+                throw CancellationError()  // stopped by a log out: send nothing after it
+            } catch {
+                // Its own failure, reported to its own caller: this one sends its groups next.
+            }
+            if uploading == running { uploading = nil }
         }
         let task = Task { try await performUpload(groups) }
         uploading = task
-        defer { uploading = nil }
+        uploadingGroups = Set(groups)
+        defer { if uploading == task { uploading = nil } }
         return try await task.value
     }
 
