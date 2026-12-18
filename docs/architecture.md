@@ -358,6 +358,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `PUT /users/me/name-presets/{sport_type}`, `DELETE /users/me/name-presets[/{sport_type}]` | Safe: a sport's names are replaced whole, and a removal or a reset of what's already gone changes nothing (0.19.0) |
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
+| `POST /strava/sync?full=true` | Safe: while one sync is queued or running the server answers with it again (`already_queued`), so a second try follows the same job (online, on a tap in Settings; 0.26.0) |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
 | `POST /users/me/password` | Never sent again: it isn't safe to (a lost answer may mean the password changed and the old tokens are dead). Online only, on a tap, never queued; with no answer the app says the password may have changed, and to log in with the new one if asked (0.18.0, the server's 0.65.0) |
 | `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
