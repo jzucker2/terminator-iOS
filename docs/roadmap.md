@@ -33,8 +33,9 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **"Running" in the Activities and Totals filters**, as the server's web app offers since its
   0.72.0: one choice for runs of every kind (its `sport_groups`, already copied into
   `SportGroup` for Home). The Activities list filters the cache, so that's the app's; Totals asks
-  the server, whose `GET /activities/totals` takes `sport_type` repeated, so the app would send
-  each of the group's sport types (check whether the server takes the group's name too).
+  the server, whose `GET /activities/totals` takes `sport_type` repeated and only sport types
+  (its web app turns a group into its types before asking, as of its 0.72.0), so the app would
+  send each of the group's sport types.
 - [ ] **Revisit: Home's last weeks from the cache or from `GET /home`** (decided for 0.28.0: the
   cache). Home works out this week against last and the 8 weeks' charts from cached activities,
   as it does the week, so they show offline and with changes still queued, from one source. The
