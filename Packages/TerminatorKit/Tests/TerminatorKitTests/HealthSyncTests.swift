@@ -4,23 +4,31 @@ import Testing
 
 /// ``HealthSync`` against ``FakeHealthSource`` and the fake server: what's read, watched and
 /// sent, and what happens when calls overlap (held at the gates, never timed).
-@Suite struct HealthSyncTests {
+@Suite(.serialized) struct HealthSyncTests {
     let server = FakeTerminatorServer()
     let source = FakeHealthSource()
-    /// A store of its own for each test (UserDefaults isn't `Sendable`, so it's made as needed).
-    let suite = "HealthSyncTests.\(UUID().uuidString)"
-    var defaults: UserDefaults { UserDefaults(suiteName: suite)! }
+    /// One store, cleared as each test starts: a store each would leave a file per test in the
+    /// Mac's preferences on every run. So the tests run one at a time (they take milliseconds).
+    static let suite = "HealthSyncTests"
+    var defaults: UserDefaults { UserDefaults(suiteName: Self.suite)! }
     let health: HealthSync
 
     init() async throws {
+        UserDefaults().removePersistentDomain(forName: Self.suite)
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
         try await api.logIn(
             server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
             device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
         )
-        health = HealthSync(source: source, api: api, defaults: UserDefaults(suiteName: suite)!)
+        health = HealthSync(source: source, api: api, defaults: UserDefaults(suiteName: Self.suite)!)
         try await health.requestAuthorization(for: HealthSyncGroup.allCases)
         source.withState { $0.daily = [DailyTotalUpload(type: "steps", date: DayKey(date: .now), value: 5000, unit: "count")] }
+    }
+
+    /// A second store, empty: Health never connected.
+    static func unconnected() -> UserDefaults {
+        UserDefaults().removePersistentDomain(forName: "HealthSyncTests.unconnected")
+        return UserDefaults(suiteName: "HealthSyncTests.unconnected")!
     }
 
     static func weighing(_ kilograms: Double) -> HealthSampleUpload {
@@ -155,7 +163,7 @@ import Testing
 
     @Test func notConnectedWatchesNothing() async throws {
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
-        let fresh = HealthSync(source: source, api: api, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let fresh = HealthSync(source: source, api: api, defaults: Self.unconnected())
         await fresh.startObserving(HealthSyncGroup.allCases) {}
         #expect(source.withState { $0.watched }.isEmpty)
     }
@@ -163,7 +171,7 @@ import Testing
     @Test func aRefusedRequestLeavesItNotConnected() async throws {
         source.withState { $0.refusesAuthorization = true }
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
-        let fresh = HealthSync(source: source, api: api, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let fresh = HealthSync(source: source, api: api, defaults: Self.unconnected())
         await #expect(throws: FakeHealthSource.Refused.self) { try await fresh.requestAuthorization(for: [.measurements]) }
         #expect(!fresh.isConnected)
     }
