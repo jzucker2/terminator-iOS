@@ -41,8 +41,11 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Show more of an activity's full details**: once the server has fetched them (0.23.0's
   button), the page shows only the description, as before. The server's `GET /activities/{id}`
   has more (`calories_kcal`, `average_temp_c`, `perceived_exertion`, and in `raw` laps, splits
-  and best efforts). To decide which are worth a place, and whether to cache them (a new schema
-  version) or fetch them when the page opens (online only).
+  and best efforts). Decided for 0.24.0: cache them all (SchemaV11, with the time zone), the
+  three values from every sync and laps, splits and best efforts from `GET /activities/{id}`, so
+  they show offline once fetched. Also "Get again" once they're there, for an activity edited on
+  Strava since ([#41](https://github.com/jzucker2/terminator-iOS/issues/41), whose rest shipped
+  in 0.23.0).
 - [ ] **Start a full Strava sync from the app**: the server re-pulls every activity from Strava,
   as linking Strava does, for when its copy has fallen behind or been changed on Strava's site.
   The server already has it: `POST /strava/sync?full=true` (`full=false`, the default, pulls only
