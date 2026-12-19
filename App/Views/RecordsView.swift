@@ -34,8 +34,10 @@ struct RecordsView: View {
     /// none, each year back to the oldest the phone knows of a run in: its oldest cached activity,
     /// or the oldest effort in all time's records (older than the cache keeps).
     private var periods: [RecordsPeriod] {
-        let answered = kept.first { $0.period == RecordsPeriod.allTime.key }?.records ?? shown?.records
-        if let years = answered?.years {
+        // Any kept answer from 0.78.0 on has them: all time's first, then the one shown, then any,
+        // so one kept from a 0.77.0 server (none) doesn't hide a newer answer's.
+        let answers = ([kept.first { $0.period == RecordsPeriod.allTime.key }, shown] + kept).compactMap { $0?.records }
+        if let years = answers.lazy.compactMap(\.years).first {
             let offered = RecordsPeriod.offered(years: years)
             return offered.contains(period) ? offered : offered + [period]
         }
