@@ -24,15 +24,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Activities
 
-- [ ] **Records** (#60): your fastest best efforts at each distance, all time or by year, from
-  the server's `GET /activities/records` (its 0.77.0, terminator#105, still open: not on its
-  `master` yet). Suggested: a Records screen with All time and a year picker, a section per
-  distance, each effort opening its activity (with its Garmin `attribution`, and the
-  `garmin_devices` note as on Totals). It reads the server online, since records come from the
-  server's table rather than the cache: to decide whether offline shows the last answer or says
-  it needs a connection, and whether to show `runs_without_details` with a way to list them
-  (`GET /activities?details=false`, a new filter). Once it exists, the server can add an "Open
-  in the app" link from its web app's Records page (a new `page` for `AppLink`).
 - [ ] **Revisit: Home's last weeks from the cache or from `GET /home`** (decided for 0.28.0: the
   cache). Home works out this week against last and the 8 weeks' charts from cached activities,
   as it does the week, so they show offline and with changes still queued, from one source. The
@@ -180,6 +171,16 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Records' years from the server** (0.33.0): Records offers each year back to the oldest
+  run the phone knows of (its oldest cached activity, or the oldest effort in all time's
+  records), so a year whose runs are older than both isn't offered. The server's web app works
+  its years out (`breakdowns.record_years`) but its API doesn't send them: asked for on the
+  server in terminator#108. Once it does, offer its years.
+- [ ] **What the server could add for Records** (0.33.0, asked in terminator#108, open): the years
+  that have best efforts in `GET /activities/records`' answer; an "Open in the app" link on its
+  web app's Records page, with its case in `tests/app_link_cases.json` (the app already opens
+  `page=records`, `ServerPage.records`); and `GET /activities/records` and `details=false` in
+  its contract test (`tests/test_mobile_app.py`), which the app now calls.
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
@@ -244,6 +245,20 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Records** (0.33.0, #60; the server's 0.77.0): your fastest three efforts at each
+  distance, all time or in a year (`GET /activities/records`), from Activities' toolbar beside
+  Totals, from Profile, and from "Your records" under a run's best efforts. Each effort shows its
+  place, time, pace, run, date and Garmin's attribution, and opens its run behind Records (read
+  from the server first when it's older than the cache). It counts the runs without full details
+  (`runs_without_details`) and lists them (`GET /activities?details=false`), each opening its run,
+  whose page can fetch them. Each period's last answer is kept (`CachedRecords`, SchemaV13), so
+  Records shows offline what the server said last, and when; a server older than 0.77.0 gets a
+  message that it needs a newer one.
+- [x] **An activity's breakdowns as the web app shows them** (0.33.0; the server's 0.77.0): best
+  efforts first, then splits, then laps. Best efforts by elapsed time, as Records ranks them,
+  with a pace and Strava's "PR", "2nd best" or "3rd best"; splits and laps each with distance,
+  time, pace and elevation, and heart rate when one was recorded. The units are in the headings
+  so the columns fit a phone, and the last split's length shows it's a short one.
 - [x] **Sign up in the app** (0.32.0, #57; the server's 0.76.0): the login screen asks the
   server who may sign up (`GET /auth/signups`) and offers "Create an account" unless it's
   closed, with an invite code when the server asks for one. The sign-up

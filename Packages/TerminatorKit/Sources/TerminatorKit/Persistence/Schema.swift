@@ -424,7 +424,7 @@ public enum SchemaV10: VersionedSchema {
 public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self]
+         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -434,7 +434,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         // and SchemaV10's profile fields stay nil until the next pull: Settings shows the switches
         // once it has. SchemaV10's `detailsFetchedAt` too: no activity offers the button until then.
         // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.
-        // SchemaV12's goals and admin flag too: no change is coloured, nor full sync offered, till then.)
+        // SchemaV12's goals and admin flag too: no change is coloured, nor full sync offered, till then.
+        // SchemaV13's records start empty: Records reads them when it opens.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -446,7 +447,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
             .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self),
             .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self),
-            .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self)
+            .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self),
+            .lightweight(fromVersion: SchemaV12.self, toVersion: SchemaV13.self)
         ]
     }
 }

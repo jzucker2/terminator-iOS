@@ -72,6 +72,7 @@ struct ServerAppLinkTests {
         case .measurements: ("measurements", nil)
         case .rotation: ("rotation", nil)
         case .totals: ("totals", nil)
+        case .records: ("records", nil)
         }
     }
 

@@ -55,7 +55,7 @@ final class ActivityUITests: UITestCase {
         XCTAssertEqual(tags.label, "Commute")
     }
 
-    func testFilteringActivitiesAndTheirTotals() throws {
+    func testFilteringActivitiesTheirTotalsAndRecords() throws {
         waitForHome()
         openTab("Activities")
         let run = app.staticTexts["Morning Run"]
@@ -73,6 +73,24 @@ final class ActivityUITests: UITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["totals.chart"].waitForExistence(timeout: 15), "the totals weren't read")
         let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 activity'")).firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        app.buttons["Done"].firstMatch.tap()
+
+        // Records, beside Totals: the fake server's Tempo Tuesday has its full details, so its best
+        // efforts are the records; Morning Run doesn't, so Records says so at the end of its list,
+        // and lists it. It opens behind Records, which closes.
+        let records = app.buttons["activities.records"]
+        XCTAssertTrue(records.waitForExistence(timeout: 10), "Totals didn't close")
+        records.tap()
+        XCTAssertTrue(app.buttons["records.effort"].firstMatch.waitForExistence(timeout: 15), "the records weren't read")
+        let missing = app.buttons["records.withoutDetails"]
+        scrollTo(missing)
+        XCTAssertTrue(missing.exists, "Records didn't count the run without full details")
+        missing.tap()
+        let listed = app.buttons["records.runWithoutDetails"].firstMatch
+        XCTAssertTrue(listed.waitForExistence(timeout: 15), "the runs without full details weren't listed")
+        listed.tap()
+        XCTAssertTrue(app.buttons["activity.edit"].waitForExistence(timeout: 15), "the run didn't open")
+        XCTAssertFalse(missing.exists)
     }
 
     func testDeleteAMeasurement() throws {

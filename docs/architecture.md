@@ -88,9 +88,10 @@ before 0.23.0's SchemaV10 added the server's 0.68.0's two notifications' prefere
 activity's `detailsFetchedAt`; `SchemaV10.CachedProfile` and `SchemaV10.CachedActivity`, before
 0.24.0's SchemaV11 added the account's time zone and an activity's calories, temperature,
 perceived exertion and full details); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
-and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`) freezes
-nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`, `RotationSyncTests`,
-`RetrySyncTests` and `PreferencesSyncTests` migrate stores of each older shape on disk.
+and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
+0.33.0's `CachedRecords`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
+`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests` and `RecordsStoreTests` migrate
+stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
 (`TerminatorStore.makeAppContainer`), and the file as it is, until one of the cases below
@@ -136,7 +137,14 @@ too show offline and with queued changes), the changes waiting or refused, and w
 upload were. So it opens at once and offline, with no request of its own. What only the server
 knows, the workout rotation and when it last heard from Strava, comes from `GET /home`, which
 each pull fetches last and saves as one `CachedHome` row, replaced each time (nothing changes it
-here, so there's no outbox to respect). The rest of that answer (its totals, lists and what
+here, so there's no outbox to respect). Records (0.33.0, the server's 0.77.0) is kept the same way:
+each `GET /activities/records` answer is one `CachedRecords` row for its period (all time, or a
+year), replacing that period's last one, and Records shows the row, offline too, with when the
+server said it when the read fails. The phone can't work records out itself: they come from the
+server's table of every run's best efforts, while the cache holds only the newest activities, and
+best efforts only for those whose full details it fetched. It's read when Records opens or its
+period changes, not on each pull, since nothing else shows it. The list of runs without full
+details (`details=false`) isn't kept: it's a list to act on, read when it opens. The rest of that answer (its totals, lists and what
 needs doing) the app doesn't read: Home works those out from the cached activities, where
 unsent changes already show, rather than drawing from two sources. It's asked with the
 phone's time zone (`tz`), so the rotation's days are the phone's (the server's `docs/api.md`

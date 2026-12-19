@@ -1,68 +1,102 @@
 import SwiftUI
 import TerminatorKit
 
-/// An activity's laps, splits (by the user's units) and best efforts, from its full details as
-/// the cache stored them (0.24.0), so they show offline once fetched. Strava's own words for each
-/// best effort ("5K", "1 mile"); nothing when it has none.
+/// An activity's best efforts, splits (by the user's units) and laps, in the web app's order, from
+/// its full details as the cache stored them (0.24.0), so they show offline once fetched. Each
+/// table as the web app's (its 0.77.0): best efforts by elapsed time, as Records ranks them, with
+/// Strava's PR rank; splits and laps with distance, time, pace and elevation, and heart rate when
+/// one was recorded. Units go in the headings, so the columns fit a phone. Strava's own words for
+/// each best effort ("5K", "1 mile"); nothing when it has none.
 struct ActivityDetailsSections: View {
+    @Environment(AppModel.self) private var model
     let details: ActivityDetails
     let units: UnitSystem
 
+    private var distanceUnit: String { units == .metric ? "km" : "mi" }
+    private var elevationUnit: String { units == .metric ? "m" : "ft" }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            // One lap is the whole activity: nothing a lap table would add.
-            if details.laps.count > 1 {
-                DetailTable(title: "Laps", columns: ["Lap", "Distance", "Time", "Pace"], identifier: "activity.laps") {
-                    details.laps.enumerated().map { index, lap in
-                        [
-                            lap.name ?? "Lap \(lap.lapIndex ?? index + 1)",
-                            lap.distanceMeters.map { DisplayFormat.distance(meters: $0, system: units) } ?? "–",
-                            lap.movingTimeSeconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
-                            lap.averageSpeed.flatMap { DisplayFormat.pace(metersPerSecond: $0, system: units) } ?? "–"
-                        ]
+            if !details.bestEfforts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    DetailTable(
+                        title: "Best efforts", columns: ["Distance", "Time", "/" + distanceUnit, ""], identifier: "activity.bestEfforts"
+                    ) {
+                        details.bestEfforts.map { effort in
+                            let seconds = effort.elapsedTimeSeconds ?? effort.movingTimeSeconds
+                            return [
+                                effort.name ?? effort.distanceMeters.map { DisplayFormat.distance(meters: $0, system: units) } ?? "–",
+                                seconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
+                                Self.pace(meters: effort.distanceMeters, seconds: seconds, units: units),
+                                Self.record(effort.prRank)
+                            ]
+                        }
                     }
+                    Button("Your records", systemImage: "trophy") { model.showsRecords = true }
+                        .font(.subheadline)
+                        .accessibilityIdentifier("activity.records")
                 }
             }
             let splits = details.splits(in: units)
+            // One split or lap is the whole activity: nothing a table would add.
             if splits.count > 1 {
+                let heartRate = splits.contains { $0.averageHeartrate != nil }
                 DetailTable(
                     title: units == .metric ? "Splits (km)" : "Splits (mi)",
-                    columns: [units == .metric ? "Km" : "Mi", "Pace", "Elev", "HR"], identifier: "activity.splits"
+                    columns: ["Split", distanceUnit, "Time", "/" + distanceUnit, elevationUnit] + (heartRate ? ["HR"] : []),
+                    identifier: "activity.splits"
                 ) {
                     splits.enumerated().map { index, split in
                         [
-                            split.label(position: index + 1, units: units),
-                            split.averageSpeed.flatMap { DisplayFormat.pace(metersPerSecond: $0, system: units) } ?? "–",
-                            split.elevationDifferenceMeters.map { Self.signed(DisplayFormat.elevation(meters: $0, system: units), $0) }
-                                ?? "–",
-                            split.averageHeartrate.map { "\(Int($0.rounded()))" } ?? "–"
-                        ]
+                            "\(split.split ?? index + 1)",
+                            split.distanceMeters.map { DisplayFormat.distanceValue(meters: $0, system: units) } ?? "–",
+                            split.movingTimeSeconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
+                            split.averageSpeed.flatMap { DisplayFormat.paceValue(metersPerSecond: $0, system: units) } ?? "–",
+                            split.elevationDifferenceMeters.map { Self.signed(Self.elevationValue($0, units: units), $0) } ?? "–"
+                        ] + (heartRate ? [split.averageHeartrate.map { "\(Int($0.rounded()))" } ?? "–"] : [])
                     }
                 }
             }
-            if !details.bestEfforts.isEmpty {
-                DetailTable(title: "Best efforts", columns: ["Distance", "Time", ""], identifier: "activity.bestEfforts") {
-                    details.bestEfforts.map { effort in
+            if details.laps.count > 1 {
+                let heartRate = details.laps.contains { $0.averageHeartrate != nil }
+                DetailTable(
+                    title: "Laps", columns: ["Lap", distanceUnit, "Time", "/" + distanceUnit, elevationUnit] + (heartRate ? ["HR"] : []),
+                    identifier: "activity.laps"
+                ) {
+                    details.laps.enumerated().map { index, lap in
                         [
-                            effort.name ?? effort.distanceMeters.map { DisplayFormat.distance(meters: $0, system: units) } ?? "–",
-                            effort.movingTimeSeconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
-                            Self.record(effort.prRank)
-                        ]
+                            lap.name ?? "Lap \(lap.lapIndex ?? index + 1)",
+                            lap.distanceMeters.map { DisplayFormat.distanceValue(meters: $0, system: units) } ?? "–",
+                            lap.movingTimeSeconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
+                            lap.averageSpeed.flatMap { DisplayFormat.paceValue(metersPerSecond: $0, system: units) } ?? "–",
+                            lap.elevationGainMeters.map { Self.elevationValue($0, units: units) } ?? "–"
+                        ] + (heartRate ? [lap.averageHeartrate.map { "\(Int($0.rounded()))" } ?? "–"] : [])
                     }
                 }
             }
         }
     }
 
-    /// "+12 m" or "−4 m".
+    /// A best effort's pace without its unit (`5:12`), from its distance and time.
+    static func pace(meters: Double?, seconds: Double?, units: UnitSystem) -> String {
+        guard let meters, let seconds, seconds > 0 else { return "–" }
+        return DisplayFormat.paceValue(metersPerSecond: meters / seconds, system: units) ?? "–"
+    }
+
+    /// Metres or feet without the unit, whole.
+    static func elevationValue(_ meters: Double, units: UnitSystem) -> String {
+        "\(Int((units == .metric ? meters : meters / 0.3048).rounded()))"
+    }
+
+    /// "+12" or "−4".
     static func signed(_ text: String, _ value: Double) -> String {
         value > 0 ? "+\(text)" : text.replacingOccurrences(of: "-", with: "−")
     }
 
-    /// Strava's rank among the user's own efforts: 1 is their best.
+    /// Strava's rank among the user's own efforts when it was recorded, as the web app says it.
     static func record(_ rank: Int?) -> String {
         switch rank {
-        case 1: "Your best"
+        case 1: "PR"
         case 2: "2nd best"
         case 3: "3rd best"
         default: ""

@@ -26,6 +26,7 @@ struct ProfileView: View {
                 injuriesSection
                 rotationSection
                 gearSection
+                recordsSection
             }
             .accessibilityIdentifier("profile.list")
             .navigationTitle("Profile")
@@ -149,6 +150,25 @@ struct ProfileView: View {
                 }
             }
             .accessibilityIdentifier("profile.gear")
+        }
+    }
+
+    /// Records, the sheet Activities opens too: Profile is where the web app keeps its link.
+    private var recordsSection: some View {
+        Section {
+            Button { model.showsRecords = true } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Records")
+                        Text("Your fastest at each distance").font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "trophy").foregroundStyle(.tint)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)  // a row like Gear's, not tinted text
+            .accessibilityIdentifier("profile.records")
         }
     }
 
