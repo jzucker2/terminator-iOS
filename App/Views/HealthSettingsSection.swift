@@ -54,8 +54,33 @@ struct HealthSettingsSection: View {
                 }
                 .accessibilityIdentifier("settings.health.\(group.rawValue)")
             }
+            NavigationLink {
+                HealthKindsView(message: $message)
+            } label: {
+                LabeledContent("Choose kinds", value: "\(choices.sendingKinds.count) of \(HealthSyncKind.allCases.count)")
+            }
+            .accessibilityIdentifier("settings.health.kinds")
+            Toggle(isOn: Binding(
+                get: { choices.uploadsAutomatically },
+                set: { on in Task { await model.setHealthUploads(automatically: on) } }
+            )) {
+                Text("Upload automatically")
+                Text("Sends new Health data whenever the app runs. Off, only Send now sends.")
+            }
+            .accessibilityIdentifier("settings.health.automatic")
+            if choices.uploadsAutomatically {
+                Toggle(isOn: Binding(
+                    get: { choices.uploadsInBackground },
+                    set: { on in Task { await model.setHealthUploads(inBackground: on) } }
+                )) {
+                    Text("Upload in the background")
+                    Text("Lets Health wake the app to send, at most hourly.")
+                }
+                .accessibilityIdentifier("settings.health.background")
+            }
             if choices.sendsAnything {
                 sendNow
+                HealthBackfillRows()
             }
         }
     }

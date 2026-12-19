@@ -39,8 +39,16 @@ final class AppModel {
     var isHealthSyncEnabled = true
     /// What Apple Health sends, the user's switches (``HealthSyncChoices``), kept on the phone.
     var healthChoices = HealthSyncChoices.saved()
-    /// Each group's last switch asked for, so a slow permission request can't undo a later one.
-    @ObservationIgnored var healthSwitchIntents: [HealthSyncGroup: Bool] = [:]
+    /// Each group's and kind's last switch asked for (by its id), so a slow permission request
+    /// can't undo a later one.
+    @ObservationIgnored var healthSwitchIntents: [String: Bool] = [:]
+    /// The backfill of older Health data: where the last one got to, kept on the phone.
+    var healthBackfill = HealthBackfillProgress.saved()
+    var isBackfillingHealth = false
+    var healthBackfillError: String?
+    @ObservationIgnored var healthBackfillWork: Task<Void, Never>?
+    /// Goes up with each log out and reset of local data: a backfill's answers from before are dropped.
+    @ObservationIgnored var healthBackfillGeneration = 0
     /// Each kind's `keep_within`, for a `keep` goal: remembered from the server's last answer.
     var keepLimits = MeasurementKeepLimits.saved()
     /// Whether ``keepLimits`` were read since this launch or login.
@@ -62,6 +70,8 @@ final class AppModel {
     var openedInjuryID: UUID?
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false
+    /// When Home's banner of refused changes was last dismissed: it shows those refused since.
+    var refusalsSeenUntil = UserDefaults.standard.object(forKey: AppModel.refusalsSeenKey) as? Date ?? .distantPast
     /// Changed to start the Profile tab's navigation again from its root (opening Settings over
     /// a page pushed there).
     var profileStackID = UUID()
@@ -324,6 +334,7 @@ final class AppModel {
     func resetLocalData() async {
         await engine?.cancelSyncs()  // a pull under way would otherwise write into the wiped cache
         try? await engine?.store.wipe()
+        forgetHealthBackfill()  // its progress goes with the reset
         await health?.reset()
         lastReport = nil
         selectedActivityID = nil
@@ -382,6 +393,7 @@ final class AppModel {
         await engine?.cancelSyncs()
         try? await engine?.store.wipe()
         changesCursors.forgetAll()
+        forgetHealthBackfill()
         await health?.reset()
         lastReport = nil
         lastHealthUpload = nil
@@ -461,8 +473,9 @@ final class AppModel {
         guard FeatureFlag.backgroundRefresh.isEnabled(), await api.currentCredentials != nil else { return }
         await start()  // may be launching right now: wait for it
         await refresh()
-        if let health, health.isConnected {
-            await uploadHealth()
+        // A background refresh wakes the app too: only with "Upload in the background" on.
+        if let health, health.isConnected, healthChoices.wakesApp {
+            await uploadHealth(automatically: true)
         }
     }
 

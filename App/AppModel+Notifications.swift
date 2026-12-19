@@ -37,9 +37,18 @@ extension AppModel {
             selectedActivityID = activityID
             return
         }
-        // Send it now, within the time iOS gives a notification action. If that fails it stays
-        // queued, and a refused change shows in Settings on the next launch.
+        await sendNow(about: activityID)
+    }
+
+    /// Sends a notification button's change now, within the time iOS gives a notification action.
+    /// If that fails it stays queued. Refused, the app may not be open to show it, so a
+    /// notification says so at once, and Home's banner on the next launch (``refusalsSeenUntil``).
+    private func sendNow(about activityID: UUID) async {
+        let sent = Date.now
         _ = await engine?.sync(pull: false)
+        if let refused = await engine?.store.refusals(of: activityID, since: sent), !refused.isEmpty {
+            await RefusedChangeNotice.show(refused, activityID: activityID)
+        }
     }
 
     /// A tap on a notification about no activity (the server's 0.68.0's): a check-in reminder

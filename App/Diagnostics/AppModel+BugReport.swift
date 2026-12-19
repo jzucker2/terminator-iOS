@@ -133,6 +133,17 @@ extension AppModel {
             let result = upload.error ?? counts
             rows.append(BugReport.Row("Last upload", "\(result), at \(upload.finishedAt.formatted(.iso8601))"))
         }
+        let choices = healthChoices
+        rows.append(BugReport.Row("Sync", choices.isOn ? "on" : "off"))
+        rows.append(BugReport.Row("Kinds sent", "\(choices.sendingKinds.count) of \(HealthSyncKind.allCases.count)"))
+        let uploads = !choices.uploadsAutomatically ? "only when asked"
+            : choices.uploadsInBackground ? "automatic, background" : "automatic"
+        rows.append(BugReport.Row("Uploads", uploads))
+        if let backfill = healthBackfill {
+            let state = isBackfillingHealth ? "running" : backfill.isDone ? "done" : "stopped"
+            let days = "\(backfill.daysDone) of \(backfill.totalDays) days"
+            rows.append(BugReport.Row("Older data", "\(backfill.range.rawValue): \(state), \(days)"))
+        }
         return rows
     }
 

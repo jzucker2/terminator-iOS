@@ -80,11 +80,14 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
 - **Apple Health sync:** weight, waist, body fat, lean mass, BMI, height and daily totals
   (steps, running steps, distance, flights, active energy), with only new and deleted samples
-  sent each time, in the background as Health gets them. Settings turns the sync off, or body
-  measurements or daily totals on their own: what's off isn't read.
+  sent each time, in the background as Health gets them. Settings turns the sync off, body
+  measurements or daily totals, or each kind on its own (what's off isn't read), and whether it
+  uploads on its own and in the background; and it sends older daily totals (6 months, 1, 2
+  years or everything) as iOS's background task, resumable if stopped.
 - **Push notifications:** new runs, workouts and yoga from the server. Pick a run's shoes or a
   workout's name preset, or rename it, straight from its notification (a Notification Content
-  Extension builds the buttons), or tap to open it. Settings asks for notifications first (or,
+  Extension builds the buttons), or tap to open it. A change made there that the server refuses
+  is said at once in a notification of its own, and at the top of Home until dismissed. Settings asks for notifications first (or,
   once refused, links to iOS Settings) and, once they're allowed, shows their switches (one for
   each kind, with when one was last sent, and "For every run" to get a run's every time, not
   only when something's missing), a test notification, and samples of your newest
