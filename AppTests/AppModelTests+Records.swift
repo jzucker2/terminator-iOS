@@ -98,3 +98,14 @@ extension AppModelTests {
             == "12 runs in 2026 have no full details yet, so their best efforts may be missing.")
     }
 }
+
+/// How an activity's splits show their climb.
+struct ActivityDetailsSectionsTests {
+    @Test func aClimbIsSignedByTheWholeNumberShown() {
+        #expect(ActivityDetailsSections.signed(ActivityDetailsSections.elevation(12.4, units: .metric)) == "+12")
+        #expect(ActivityDetailsSections.signed(ActivityDetailsSections.elevation(0.3, units: .metric)) == "0")
+        #expect(ActivityDetailsSections.signed(ActivityDetailsSections.elevation(-0.3, units: .metric)) == "0")
+        #expect(ActivityDetailsSections.signed(ActivityDetailsSections.elevation(-4.2, units: .metric)) == "−4")
+        #expect(ActivityDetailsSections.signed(ActivityDetailsSections.elevation(3.048, units: .imperial)) == "+10")
+    }
+}

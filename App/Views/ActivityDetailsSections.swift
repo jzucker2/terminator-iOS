@@ -52,7 +52,7 @@ struct ActivityDetailsSections: View {
                             split.distanceMeters.map { DisplayFormat.distanceValue(meters: $0, system: units) } ?? "–",
                             split.movingTimeSeconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
                             split.averageSpeed.flatMap { DisplayFormat.paceValue(metersPerSecond: $0, system: units) } ?? "–",
-                            split.elevationDifferenceMeters.map { Self.signed(Self.elevationValue($0, units: units), $0) } ?? "–"
+                            split.elevationDifferenceMeters.map { Self.signed(Self.elevation($0, units: units)) } ?? "–"
                         ] + (heartRate ? [split.averageHeartrate.map { "\(Int($0.rounded()))" } ?? "–"] : [])
                     }
                 }
@@ -69,7 +69,7 @@ struct ActivityDetailsSections: View {
                             lap.distanceMeters.map { DisplayFormat.distanceValue(meters: $0, system: units) } ?? "–",
                             lap.movingTimeSeconds.map { DisplayFormat.duration(seconds: Int($0.rounded())) } ?? "–",
                             lap.averageSpeed.flatMap { DisplayFormat.paceValue(metersPerSecond: $0, system: units) } ?? "–",
-                            lap.elevationGainMeters.map { Self.elevationValue($0, units: units) } ?? "–"
+                            lap.elevationGainMeters.map { "\(Self.elevation($0, units: units))" } ?? "–"
                         ] + (heartRate ? [lap.averageHeartrate.map { "\(Int($0.rounded()))" } ?? "–"] : [])
                     }
                 }
@@ -83,14 +83,14 @@ struct ActivityDetailsSections: View {
         return DisplayFormat.paceValue(metersPerSecond: meters / seconds, system: units) ?? "–"
     }
 
-    /// Metres or feet without the unit, whole.
-    static func elevationValue(_ meters: Double, units: UnitSystem) -> String {
-        "\(Int((units == .metric ? meters : meters / 0.3048).rounded()))"
+    /// Metres or feet, whole.
+    static func elevation(_ meters: Double, units: UnitSystem) -> Int {
+        Int((units == .metric ? meters : meters / 0.3048).rounded())
     }
 
-    /// "+12" or "−4".
-    static func signed(_ text: String, _ value: Double) -> String {
-        value > 0 ? "+\(text)" : text.replacingOccurrences(of: "-", with: "−")
+    /// "+12", "0" or "−4": signed by the whole number shown, so a climb of 0.3 m reads "0", not "+0".
+    static func signed(_ value: Int) -> String {
+        value > 0 ? "+\(value)" : value < 0 ? "−\(-value)" : "0"
     }
 
     /// Strava's rank among the user's own efforts when it was recorded, as the web app says it.

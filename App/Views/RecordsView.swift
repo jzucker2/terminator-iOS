@@ -64,6 +64,8 @@ struct RecordsView: View {
             }
             .refreshable { await load(period) }
             .task(id: period) { await load(period) }
+            // A failed read was about the period before: the new one's read says its own.
+            .onChange(of: period) { error = nil }
         }
     }
 
