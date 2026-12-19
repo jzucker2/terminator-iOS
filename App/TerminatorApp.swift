@@ -34,8 +34,14 @@ struct TerminatorApp: App {
                     time.end()
                 }
                 LogArchive.saveInBackground()  // for the next bug report
-                // Changes made since the last sync (a run renamed, a day deleted) show on it too.
-                Task { await appDelegate.model.updateWidget() }
+                // Changes made since the last sync (a run renamed, a day deleted) show on it too,
+                // with time asked for, as above, so it isn't suspended halfway.
+                let widgetTime = BackgroundTask()
+                widgetTime.begin(named: "Update the widget")
+                Task {
+                    await appDelegate.model.updateWidget()
+                    widgetTime.end()
+                }
             default:
                 break
             }
