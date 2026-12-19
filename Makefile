@@ -76,6 +76,22 @@ lint-fix: ## Fix what SwiftLint can fix by itself
 secrets-check: ## Scan every commit for secrets with gitleaks (needs Docker; CI runs it)
 	$(GITLEAKS) git $(GITLEAKS_ARGS) /repo
 
+# The docs site, with Sphinx from docs/uv.lock (needs uv). Warnings fail, as in CI: a broken
+# link between pages or a heading level skipped.
+.PHONY: docs docs-open docs-linkcheck docs-secrets-check
+docs: ## Build the docs site into docs/_build/html (needs uv)
+	cd docs && uv run --locked sphinx-build -W --keep-going -q -b html . _build/html
+
+docs-open: docs ## Build the docs site and open it
+	open docs/_build/html/index.html
+
+docs-linkcheck: ## Check the docs' links to other sites
+	cd docs && uv run --locked sphinx-build -q -b linkcheck . _build/linkcheck
+
+docs-secrets-check: ## Scan the built docs site for secrets before it's published (after make docs)
+	@test -d docs/_build/html || { echo "Run make docs first."; exit 1; }
+	$(GITLEAKS) dir $(GITLEAKS_ARGS) /repo/docs/_build/html
+
 test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 	swift test --package-path $(KIT)
 

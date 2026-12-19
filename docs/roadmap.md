@@ -149,15 +149,6 @@ logs directly from the Collector.
   - fewer, longer UI tests (one launch walking several screens), since each launch costs about
     7 seconds, keeping them stable as AGENTS.md asks.
 - [ ] **Localization**: the strings are in English only.
-- [ ] **A docs site**: the app's own docs as a site, like the server's. To decide what's best
-  for an iOS project: DocC (Apple's, builds from the code's comments and articles, publishes to
-  GitHub Pages, and documents `TerminatorKit`'s API too) or MkDocs, which the server uses (one
-  look for both projects). Covers installing, running on a phone, architecture and the roadmap,
-  moved from `docs/`.
-- [ ] **More badges on the README**, beside CI's: the latest release, the iOS version, Swift
-  version, licence, and the docs site once it exists.
-- [ ] **Rewrite the README** once the docs site is up: a short page that says what the app is,
-  shows it, and links to the site for the rest.
 - [ ] **A dev and a prod app, side by side**: two builds with different bundle ids, names and
   icons (a "Dev" badge), so a development build can live on the same phone as the one used
   every day, each with its own login, cache and keychain. How is to be worked out then: a
@@ -169,6 +160,17 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **The docs site's loose ends** (from 0.36.0): screenshots of the app, on the README and
+  the Features page (from the simulator, with `FakeTerminatorServer`'s sample data, never a real
+  account's); and maybe `TerminatorKit`'s API reference with DocC, beside the Sphinx pages. Once
+  the site is live, the server's docs are to link it (its `ios-app.md` and README; asked in
+  jzucker2/terminator#111, open).
+- [ ] **Link the docs site from the app** (once it's published, after 0.36.0 merges: until then
+  its address doesn't answer). Settings › Developer gets a "Docs" link to the site (and maybe
+  the server's docs beside it), opened in Safari as About's links are. The address goes in
+  `AppInfo` beside `repository`, so one place has it. About's "Roadmap" could then open the
+  site's roadmap page instead of the Markdown file on GitHub; to decide then. The app's
+  screens' words are its own (AGENTS.md), so nothing is needed from the server.
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
@@ -221,6 +223,14 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A docs site, a shorter README and more badges** (0.36.0): `docs/` is now a site,
+  <https://jzucker2.github.io/terminator-iOS/>, built with Sphinx, MyST and Furo as the server's
+  is, so the two read alike, and published on each merge to master (`docs.yml`); CI's Docs job
+  builds it on every pull request. The README's long sections became its Features, Getting
+  started and Development pages (with the oldest server, wrongly 0.71.0 there, now 0.73.0), and
+  the README is a summary, a quick start and links, with badges for CI, the docs, the latest
+  release, iOS, Swift, Xcode, the oldest server and the licence. The app is MIT licensed, as the
+  server is (`LICENSE`). The site's sidebar links the server's docs.
 - [x] **The widget's sports** (0.35.0): Edit Widget chooses which sports it shows (Running, the
   common sports, any other done); none chosen, every sport of the week, as before. With some, the
   week's count and totals are only theirs, and each shows even with nothing this week.

@@ -55,7 +55,7 @@ buttons and the app's own screens stay the app's.
 
 The app supports the server's current version only; the oldest it supports is **0.73.0**
 (paging past the cache: `next_cursor` in `GET /activities` and the `Link` header of
-`GET /apple-health/measurements`; and `full` in a Strava sync's job). The README's
+`GET /apple-health/measurements`; and `full` in a Strava sync's job). `docs/getting-started.md`'s
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 
@@ -73,9 +73,10 @@ it true. Keep what the app calls matched to what the server has:
   that the server no longer has, what changed shape, and what's new that a planned item could
   use. Put what's left to do on the roadmap.
 - **When the oldest supported version goes up** (the server's change is one every client must
-  have, or the user decides so), raise it here, add a row to the README's "Which server each
-  release needs" with the app's new version, raise `FakeTerminatorServer`'s `serverVersion` to
-  match, and take out what it makes dead, as for a new minimum iOS.
+  have, or the user decides so), raise it here, add a row to `docs/getting-started.md`'s "Which
+  server each release needs" with the app's new version, raise the server badge and the Quick
+  start's version in the README, raise `FakeTerminatorServer`'s `serverVersion` to match,
+  and take out what it makes dead, as for a new minimum iOS.
 
 ## Commands
 
@@ -93,6 +94,7 @@ Use the Makefile (`make help` lists everything).
 | A third of the app's tests, as one of CI's three runners runs them | `make test-shard SHARD=1` (or `2`, `3`) |
 | Lint and every test | `make check` |
 | Scan every commit for secrets (Docker) | `make secrets-check` |
+| Build the docs site (needs uv; warnings fail) | `make docs` (`make docs-open` to look at it) |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
 | What's behind: Xcode, the pinned tools | `scripts/check-current.sh` |
 
@@ -172,8 +174,10 @@ team, tell the user to set it there.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
-- `docs/`: `architecture.md` (read it before changing sync), `testing.md` (read it before
-  changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`, and
+- `docs/`: the docs site's pages and its Sphinx config (`conf.py`, `index.md`, `uv.lock`):
+  `features.md`, `getting-started.md`, `development.md`, `architecture.md` (read it before
+  changing sync), `testing.md` (read it before changing how the tests run or adding UI tests),
+  `device-setup.md`, `roadmap.md`, and
   `samples/` (`run-shoes.apns`, `run-rename.apns`, `run-stretch.apns`, `workout.apns`, `yoga.apns`,
   `sync-done.apns`, `injury-check-in.apns`: notifications for the simulator, as the server sends
   them).
@@ -196,11 +200,11 @@ is just what the package tests need on a Mac). Build with the newest Xcode and S
 - Prefer Apple's frameworks to third-party packages for what they cover.
 
 **Staying current with iOS, Xcode and the tools.** Dependabot keeps the workflows' actions
-current, but nothing else: Xcode, the iOS SDK, GitHub's runner images, simulator runtimes and
-the pinned tools are ours to watch. The monthly workflow `stay-current.yml` runs
-`scripts/check-current.sh` on CI's runner image and keeps one issue, "Staying current: what's
-behind", listing what to act on (run the script locally for your Mac's view). When it, or a
-release you notice, says something's behind:
+and the docs site's tools (`docs/uv.lock`) current, but nothing else: Xcode, the iOS SDK,
+GitHub's runner images, simulator runtimes and the pinned tools are ours to watch. The monthly
+workflow `stay-current.yml` runs `scripts/check-current.sh` on CI's runner image and keeps
+one issue, "Staying current: what's behind", listing what to act on (run the script locally for
+your Mac's view). When it, or a release you notice, says something's behind:
 
 - **A new Xcode (or iOS SDK).** One pull request that moves everything to it, not just the
   project:
@@ -221,8 +225,8 @@ release you notice, says something's behind:
   on it; close the issue in the change that moves CI to it. `check-current.sh` flags CI behind
   with no such issue open, and such an issue still open once CI's runner has caught up.
 - **A pinned tool's new release** (SwiftLint, XcodeGen, gitleaks): its version (and checksums)
-  in `scripts/install-tools.sh` or the Makefile and the README, in one pull request, with lint
-  and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
+  in `scripts/install-tools.sh` or the Makefile and `docs/getting-started.md`, in one pull
+  request, with lint and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
 - **When an upgrade isn't mechanical** (an API to migrate, a runtime that's broken with the new
   Xcode, a runner without it, a tool with breaking changes): put it on the roadmap's Planned
   list with what blocks it and what's decided, and open an issue if it waits on someone else
@@ -468,10 +472,18 @@ even after a later commit removes it.
     one the server has finished asking for (its iOS page or contract test now covers it) comes
     out. Judge "shipped" from the server's `master`, never from a branch or an open pull request:
     an item waiting on one says it's open.
+- **The docs site** (<https://jzucker2.github.io/terminator-iOS/>) is `docs/`'s Markdown pages,
+  built with Sphinx, MyST and Furo as the server's site is (`docs/conf.py`, the tools locked in
+  `docs/uv.lock`), and published by `docs.yml` on each merge to master. CI's Docs job builds it
+  on every pull request, with warnings failing. A new page goes in a toctree in
+  `docs/index.md`. Link between pages with plain relative links (`testing.md#a-heading`), which
+  work on GitHub and on the site, and to anything outside `docs/` with a full GitHub URL. The
+  README stays short: what the app is, the badges, a quick start and links to the site.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/testing.md` for how the tests run and their speed,
-  `docs/device-setup.md` for signing, entitlements and push, and the
-  README for features, installation and commands.
+  `docs/device-setup.md` for signing, entitlements and push, and
+  the pages the README points to for features, installation and commands (`docs/features.md`,
+  `docs/getting-started.md`, `docs/development.md`; the README keeps only a summary).
 
 ## Git
 
@@ -483,9 +495,10 @@ Every merge to `master` publishes a release (`.github/workflows/release.yml`), s
 request bumps the version with `make bump`: `patch` for fixes, `minor` for features, `major`
 for breaking changes. CI's Version check fails until it does. Commit subjects become the
 release notes, so write them for someone reading what changed. Dependabot's monthly pull
-request for the workflows' actions (`.github/dependabot.yml`) is no exception: before merging
-it, push a `make bump part=patch` commit to its branch, or the Version check stays red. Read the
-actions' release notes for breaking changes first (a new `runs.using`, a changed input), and
-check the release workflow too, since only a merge runs it. Master's branch protection
-should have "Require branches to be up to date before merging" on, so two pull requests can't
-both merge the same version.
+requests, for the workflows' actions and for the docs site's tools (`.github/dependabot.yml`),
+are no exception: before merging one, push a `make bump part=patch` commit to its branch, or the
+Version check stays red. Read the actions' release notes for breaking changes first (a new
+`runs.using`, a changed input), and check the release and docs workflows too, since only a
+merge runs them; for the docs tools, CI's Docs job building the site is the test. Master's
+branch protection should have "Require branches to be up to date before merging" on, so two
+pull requests can't both merge the same version.
