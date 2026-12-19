@@ -109,6 +109,16 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **A slow test, with "App event loop idle notification not received"**
+  (`PreferencesUITests.testANamePresetIsAdded`, 318 seconds, on 2026-12-19 in #62; it passed).
+  Its runs before took 37 to 50 seconds. After the tap that opens Settings, the app didn't go
+  idle for 60 seconds, and the tap took 170 more to return; `ProfileUITests` in another shard
+  was slower too (235 seconds, against 99 to 156 before). #62 added the widget extension, but
+  its code does nothing under `-ui-testing` (no snapshot URL), and the test run three times
+  locally with it took 27 to 30 seconds each, as before. So most likely a slow runner, not the
+  change. Nothing fixed; if it's slow again on another run, look at what the simulator does
+  with the embedded widget extension at install (WidgetKit reading it) before blaming the runner.
+
 - **"the edit sheet didn't grow to full height"** (`ActivityUITests.testEditAnActivity`, 112
   seconds, on 2026-12-19 in #61's first run, CI only; it passed on master's run before, also in 112
   seconds). The screen recording shows the sheet did grow, with Commute mid-screen. Cause: the
