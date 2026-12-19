@@ -227,6 +227,9 @@ struct DeveloperSettingsView: View {
     private static let localDataFooter = "Reset forgets what's saved on this phone and downloads it again. You stay "
         + "logged in. Break saved data is for testing: at the next launch the app can't read its saved data, and offers to start over."
 
+    private static let docsFooter = "How the app is built and tested, and what the server it talks to offers. "
+        + "They open in Safari."
+
     private static let breakExplanation = "For testing Start Over. What's saved on this phone is replaced with data "
         + "no version of the app can read, then downloaded again once you start over."
 
@@ -297,6 +300,17 @@ struct DeveloperSettingsView: View {
                 Text("Local data")
             } footer: {
                 Text(Self.localDataFooter)
+            }
+
+            Section {
+                Link("This app's docs", destination: AppInfo.docsSite)
+                    .accessibilityIdentifier("developer.docs")
+                Link("The server's docs", destination: AppInfo.serverDocs)
+                    .accessibilityIdentifier("developer.serverDocs")
+            } header: {
+                Text("Docs")
+            } footer: {
+                Text(Self.docsFooter)
             }
 
             if let message {
