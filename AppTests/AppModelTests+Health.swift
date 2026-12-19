@@ -164,4 +164,21 @@ extension AppModelTests {
         #expect(model.healthBackfill == nil)
         #expect(model.healthBackfillError != nil)
     }
+
+    /// Resetting the phone's data forgets a backfill's progress, so "Continue" isn't left showing.
+    @Test func resettingLocalDataForgetsABackfill() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        let today = DayKey(date: .now)
+        source.withState { state in
+            state.daily = (0..<10).map { DailyTotalUpload(type: "steps", date: today.adding(days: -$0), value: 100, unit: "count") }
+        }
+        await model.startHealthBackfill(.sixMonths)
+        #expect(model.healthBackfill != nil)
+        await model.resetLocalData()
+        #expect(model.healthBackfill == nil)
+        #expect(HealthBackfillProgress.saved() == nil)
+    }
 }

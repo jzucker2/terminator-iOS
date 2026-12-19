@@ -332,7 +332,10 @@ final class AppModel {
     func resetLocalData() async {
         await engine?.cancelSyncs()  // a pull under way would otherwise write into the wiped cache
         try? await engine?.store.wipe()
+        healthBackfillWork?.cancel()  // its progress goes with the reset
         await health?.reset()
+        healthBackfill = nil
+        healthBackfillError = nil
         lastReport = nil
         selectedActivityID = nil
         openedInjuryID = nil

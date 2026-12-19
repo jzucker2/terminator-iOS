@@ -318,4 +318,36 @@ import Testing
         source.gate.release("daily")
         #expect(try await running.value?.isDone == true)
     }
+
+    /// A log out while a backfill of everything reads Health's oldest day: nothing is saved, so
+    /// the next login isn't offered it.
+    @Test func aLogOutWhileABackfillStartsSavesNothing() async throws {
+        putSteps(days: 30)
+        source.gate.hold("earliest")
+        let starting = Task { try await health.startBackfill(.everything, today: Self.today) }
+        await source.gate.arrival(of: "earliest")
+        await health.reset()
+        source.gate.release("earliest")
+        await #expect(throws: CancellationError.self) { try await starting.value }
+        #expect(HealthBackfillProgress.saved(in: defaults) == nil)
+    }
+
+    /// Starting another while one runs, or while one starts, would replace the progress it saves.
+    @Test func aBackfillCantStartOverOneUnderWay() async throws {
+        putSteps(days: 30)
+        _ = try await health.startBackfill(.sixMonths, today: Self.today)
+        source.gate.hold("daily")
+        let running = Task { try await health.backfill(pause: .zero) }
+        await source.gate.arrival(of: "daily")
+        await #expect(throws: CancellationError.self) { try await health.startBackfill(.oneYear, today: Self.today) }
+        source.gate.release("daily")
+        #expect(try await running.value?.range == .sixMonths)
+
+        source.gate.hold("earliest")
+        let starting = Task { try await health.startBackfill(.everything, today: Self.today) }
+        await source.gate.arrival(of: "earliest")
+        await #expect(throws: CancellationError.self) { try await health.startBackfill(.twoYears, today: Self.today) }
+        source.gate.release("earliest")
+        #expect(try await starting.value.range == .everything)
+    }
 }

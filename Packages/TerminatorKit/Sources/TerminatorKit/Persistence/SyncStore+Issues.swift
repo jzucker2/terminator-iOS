@@ -11,17 +11,22 @@ extension SyncStore {
         return try modelContext.fetch(descriptor).map { Redaction.hideDetails($0.message) }
     }
 
-    /// What the problems stored since `date` say, oldest first, as Settings shows them: for
-    /// telling the user at once about a change sent from a notification's button.
-    public func issueMessages(since date: Date) throws -> [String] {
-        let descriptor = FetchDescriptor<SyncIssue>(
-            predicate: #Predicate { $0.createdAt >= date }, sortBy: [SortDescriptor(\.createdAt)]
-        )
-        return try modelContext.fetch(descriptor).map(\.message)
+    /// What the server said refusing renames and edits of this activity since `date`, oldest
+    /// first, as Settings shows them: for telling the user at once about a change made from a
+    /// notification's button, and not about other queued changes refused in the same sync.
+    public func refusals(of activityID: UUID, since date: Date) -> [String] {
+        refusedActivityChanges.filter { $0.activityID == activityID && $0.at >= date }.map(\.message)
     }
 
     public func dismissIssues() throws {
         try modelContext.delete(model: SyncIssue.self)
         try modelContext.save()
     }
+}
+
+/// A rename or edit the server refused, kept in memory for ``SyncStore/refusals(of:since:)``.
+struct RefusedActivityChange: Sendable {
+    let activityID: UUID
+    let message: String
+    let at: Date
 }

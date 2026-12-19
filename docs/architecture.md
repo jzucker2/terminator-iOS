@@ -379,7 +379,9 @@ opens it.
 
 **Shown more prominently (0.30.0).** A change made from a notification's button is sent at once,
 usually with the app in the background; refused then, a local notification says so with the
-server's reason (`RefusedChangeNotice`), and a tap opens the activity. Home also shows a banner at
+server's reason (`RefusedChangeNotice`), and a tap opens the activity. It names only that
+activity's refusals (`SyncStore.refusals(of:since:)`, kept in memory), not other queued changes
+refused in the same sync. Home also shows a banner at
 the top listing the changes refused since it was last dismissed (`refusalsSeenUntil`, kept in
 `UserDefaults` rather than on `SyncIssue`, so the cache's schema doesn't change), with "Show in
 Settings" and "Dismiss"; dismissing it leaves them listed in Settings.

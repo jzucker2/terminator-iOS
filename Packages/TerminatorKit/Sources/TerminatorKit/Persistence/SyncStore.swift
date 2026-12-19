@@ -18,6 +18,10 @@ public actor SyncStore {
     /// The operation ``SyncEngine`` is sending now. A later change never replaces or merges into
     /// it: it's queued beside it, so the answer (or a refusal) still finds the one it's for.
     var sending: UUID?
+    /// Renames and edits the server refused since launch, by activity, for telling the user at
+    /// once about a change made from a notification's button (``refusals(of:since:)``). Kept in
+    /// memory only: the ``SyncIssue`` is what lasts.
+    var refusedActivityChanges: [RefusedActivityChange] = []
 
     // MARK: Pulled from the server
 
@@ -402,10 +406,14 @@ public actor SyncStore {
         switch operation {
         case let .renameActivity(activityID, name, _, _):
             try settle(activityID, gone: activityGone)
-            modelContext.insert(SyncIssue(message: "Couldn't rename to “\(name)”: \(message)"))
+            let issue = "Couldn't rename to “\(name)”: \(message)"
+            modelContext.insert(SyncIssue(message: issue))
+            refusedActivityChanges.append(RefusedActivityChange(activityID: activityID, message: issue, at: .now))
         case let .editActivity(activityID, _):
             try settle(activityID, gone: activityGone)
-            modelContext.insert(SyncIssue(message: "Couldn't change an activity: \(message)"))
+            let issue = "Couldn't change an activity: \(message)"
+            modelContext.insert(SyncIssue(message: issue))
+            refusedActivityChanges.append(RefusedActivityChange(activityID: activityID, message: issue, at: .now))
         case let .deleteMeasurement(localID, _):
             if let measurement = try measurement(localID: localID) {
                 measurement.syncState = .synced

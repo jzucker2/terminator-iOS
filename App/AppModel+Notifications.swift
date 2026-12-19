@@ -46,7 +46,7 @@ extension AppModel {
     private func sendNow(about activityID: UUID) async {
         let sent = Date.now
         _ = await engine?.sync(pull: false)
-        if let refused = try? await engine?.store.issueMessages(since: sent), !refused.isEmpty {
+        if let refused = await engine?.store.refusals(of: activityID, since: sent), !refused.isEmpty {
             await RefusedChangeNotice.show(refused, activityID: activityID)
         }
     }

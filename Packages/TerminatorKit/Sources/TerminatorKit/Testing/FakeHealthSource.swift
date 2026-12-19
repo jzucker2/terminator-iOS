@@ -3,7 +3,7 @@ import Synchronization
 
 /// Apple Health for tests: samples a test puts in, read from anchors as HealthKit would, with
 /// what was asked for and watched recorded. Its calls can be held at ``gate``, by these lines:
-/// `"authorize"`, `"read <kind>"`, `"daily"` (each read of daily totals), and `"delivery on <identifier>"` or
+/// `"authorize"`, `"read <kind>"`, `"daily"` (each read of daily totals), `"earliest"`, and `"delivery on <identifier>"` or
 /// `"delivery off <identifier>"`.
 public final class FakeHealthSource: HealthSource {
     public struct State: Sendable {
@@ -93,7 +93,8 @@ public final class FakeHealthSource: HealthSource {
     }
 
     public func earliestDay(of kinds: Set<DailyTotalKind>) async throws -> DayKey? {
-        withState { state in
+        try await gate.pass("earliest")
+        return withState { state in
             state.daily.filter { DailyTotalKind(rawValue: $0.type).map(kinds.contains) == true }.map(\.date).min()
         }
     }

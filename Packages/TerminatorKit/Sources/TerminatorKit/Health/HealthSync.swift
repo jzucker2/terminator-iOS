@@ -212,10 +212,16 @@ public actor HealthSync {
 
     /// Starts a backfill of the daily totals switched on, `range` back from `today`, in place of
     /// any before it (finished or stopped), and saves where it starts. Run it with
-    /// ``backfill(pause:onProgress:)``. Throws `CancellationError` when no daily total is on.
+    /// ``backfill(pause:onProgress:)``. Throws `CancellationError` when no daily total is on,
+    /// while a backfill is running or starting (it would replace the progress that one saves),
+    /// and when a log out or reset comes while it reads Health (it saves nothing then, so the
+    /// next login isn't offered it).
     public func startBackfill(_ range: HealthBackfillRange, today: DayKey = DayKey(date: .now)) async throws -> HealthBackfillProgress {
         let kinds = Self.dailyKinds(sending)
-        guard !kinds.isEmpty else { throw CancellationError() }
+        guard !kinds.isEmpty, !backfilling else { throw CancellationError() }
+        backfilling = true
+        defer { backfilling = false }
+        let generation = resets
         let first: DayKey
         if let months = range.months {
             first = today.adding(months: -months)
@@ -223,6 +229,7 @@ public actor HealthSync {
             // Nothing in Health at all: done before it starts.
             first = try await source.earliestDay(of: kinds) ?? today.adding(days: 1)
         }
+        guard resets == generation else { throw CancellationError() }
         var progress = HealthBackfillProgress(range: range, first: max(first, HealthBackfillRange.oldestDay), last: today)
         if progress.isDone { progress.finishedAt = .now }  // nothing to send: said so, not left blank
         progress.save(in: defaults)

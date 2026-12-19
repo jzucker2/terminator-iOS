@@ -5,26 +5,41 @@ import TerminatorKit
 /// the week every upload sends. ``HealthSync`` does the work and keeps its progress; this starts
 /// and stops it, inside iOS's continued task when iOS allows one (``HealthBackfillTask``).
 extension AppModel {
-    /// Starts a backfill `range` back, in place of any before it.
+    /// Starts a backfill `range` back, in place of any before it. Marked running from the start,
+    /// so a second tap (another range, or Continue) can't start another meanwhile.
     func startHealthBackfill(_ range: HealthBackfillRange) async {
         guard let health, phase == .loggedIn, !isBackfillingHealth else { return }
+        isBackfillingHealth = true
+        defer { isBackfillingHealth = false }
         healthBackfillError = nil
+        let session = sessionNumber
         do {
-            healthBackfill = try await health.startBackfill(range)
+            let started = try await health.startBackfill(range)
+            guard sessionNumber == session else { return }  // logged out meanwhile: it saved nothing
+            healthBackfill = started
         } catch is CancellationError {
-            healthBackfillError = "Switch on a daily total to send older days."
+            if sessionNumber == session, !healthChoices.sending.contains(.dailyTotals) {
+                healthBackfillError = "Switch on a daily total to send older days."
+            }
             return
         } catch {
-            healthBackfillError = error.localizedDescription
+            if sessionNumber == session { healthBackfillError = error.localizedDescription }
             return
         }
-        await continueHealthBackfill()
+        await runHealthBackfill()
     }
 
     /// Runs the saved backfill from where it got to, and returns when it ends.
     func continueHealthBackfill() async {
-        guard let health, phase == .loggedIn, !isBackfillingHealth, let progress = healthBackfill, !progress.isDone else { return }
+        guard !isBackfillingHealth else { return }
         isBackfillingHealth = true
+        defer { isBackfillingHealth = false }
+        await runHealthBackfill()
+    }
+
+    /// The backfill's work, with ``isBackfillingHealth`` already set by the caller.
+    private func runHealthBackfill() async {
+        guard let health, phase == .loggedIn, let progress = healthBackfill, !progress.isDone else { return }
         healthBackfillError = nil
         let session = sessionNumber
         let work = Task { @MainActor [weak self] in
@@ -50,7 +65,6 @@ extension AppModel {
         healthBackfillWork = work
         await work.value
         if healthBackfillWork == work { healthBackfillWork = nil }
-        isBackfillingHealth = false
     }
 
     /// Stops the backfill under way where it is; "Continue" carries on from there.
