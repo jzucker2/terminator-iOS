@@ -42,6 +42,24 @@ final class LoginUITests: UITestCase {
         waitForHome()
     }
 
+    func testSignUpLogsIn() throws {
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        let signUp = app.buttons["login.signUp"]
+        scrollTo(signUp)  // below the password form
+        signUp.tap()
+
+        // The fake server takes anyone (`open`), so no invite code is asked for.
+        let email = app.textFields["signup.email"]
+        type("grace@example.com", into: email)
+        type("a long password", into: app.secureTextFields["signup.password"])
+        let submit = app.buttons["signup.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
+
+        waitForHome()
+    }
+
     func testReportABugBeforeLoggingIn() throws {
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
         // At the end of the login form, below the QR code's section: scroll to it.

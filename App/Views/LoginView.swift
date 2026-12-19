@@ -15,11 +15,16 @@ struct LoginView: View {
     @State private var reportingBug = false
     @State private var scanning = false
     @State private var typingCode = false
+    /// An invite the scanner read, opened once its sheet has gone.
+    @State private var scannedInvite: SignupLink?
+    /// Who may sign up on the server in the field (nil: it can't be told, so sign-up is offered).
+    @State private var signups: SignupPolicy?
     @FocusState private var focus: Field?
 
     private enum Field { case server, email, password }
 
     var body: some View {
+        @Bindable var model = model
         NavigationStack {
             Form {
                 Section {
@@ -104,9 +109,8 @@ struct LoginView: View {
                     }
                     .disabled(!canSubmit)
                     .accessibilityIdentifier("login.submit")
-                } footer: {
-                    Text("Make an account on the server's web page first.")
                 }
+                signUpSection
                 Section {
                     Button("Scan the QR code", systemImage: "qrcode.viewfinder") { scanning = true }
                         .accessibilityIdentifier("login.scan")
@@ -130,10 +134,23 @@ struct LoginView: View {
             .frame(maxWidth: 560)  // a readable column on iPad and in landscape
             .frame(maxWidth: .infinity)
             .navigationTitle("Terminator")
-            .sheet(isPresented: $scanning) {
-                QRScannerView { pairing in
-                    Task { await logIn(pairing) }
+            .sheet(isPresented: $scanning, onDismiss: openScannedInvite) {
+                QRScannerView { scanned in
+                    switch scanned {
+                    case let .login(pairing): Task { await logIn(pairing) }
+                    case let .invite(invite): scannedInvite = invite
+                    }
                 }
+            }
+            .sheet(item: $model.signupStart) { start in
+                SignUpSheet(start: start)
+            }
+            .task(id: server) {
+                // Asked once the address has stopped changing, not at every key typed.
+                signups = nil
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                signups = await model.signupPolicy(for: server)
             }
             .sheet(isPresented: $typingCode) {
                 PairingCodeSheet(server: server)
@@ -142,6 +159,37 @@ struct LoginView: View {
                 BugReportView(login: LoginAttempt(server: server, error: shownMessage))
             }
         }
+    }
+
+    /// Sign-up, unless the server says it takes none (`GET /auth/signups`, the server's 0.76.0).
+    @ViewBuilder private var signUpSection: some View {
+        if signups == .closed {
+            Section {
+                Text("This server doesn't take sign-ups. Ask its admin for an account.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("login.signupsClosed")
+            }
+        } else {
+            Section {
+                Button("Create an account", systemImage: "person.badge.plus") {
+                    model.signupStart = SignupStart(server: server)
+                }
+                .disabled(busy)
+                .accessibilityIdentifier("login.signUp")
+            } footer: {
+                Text(signups == .invite
+                    ? "This server takes sign-ups with an invite from its admin."
+                    : "New to this server? Make an account here.")
+            }
+        }
+    }
+
+    private func openScannedInvite() {
+        guard let invite = scannedInvite else { return }
+        scannedInvite = nil
+        model.loginMessage = nil
+        model.signupStart = SignupStart(server: invite.server.absoluteString, inviteCode: invite.code)
     }
 
     /// Logging in from here, or from a link the Camera app opened: either way, wait.

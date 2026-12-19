@@ -61,6 +61,17 @@ public enum API {
         Endpoint(.post, "auth/device-pair", json: DevicePairRequest(code: code, device: device), requiresAuth: false)
     }
 
+    /// Who may sign up (the server's 0.76.0), asked before showing sign-up. No login needed. A
+    /// supported server older than 0.76.0 answers `404`.
+    static func signups() -> Endpoint<SignupsDTO> {
+        Endpoint(.get, "auth/signups", requiresAuth: false, timeout: 10)
+    }
+
+    /// Makes an account (the server's 0.76.0). Answers the user and no tokens: log in next.
+    static func register(_ request: SignupDetails) -> Endpoint<RegisteredUser> {
+        Endpoint(.post, "auth/register", json: request, requiresAuth: false)
+    }
+
     static func refresh(_ refreshToken: String) -> Endpoint<TokenPair> {
         Endpoint(.post, "auth/refresh", json: RefreshRequest(refreshToken: refreshToken), requiresAuth: false)
     }

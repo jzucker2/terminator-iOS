@@ -8,13 +8,19 @@ extension AppModel {
     static let linkTitle = "Opening a link"
     static let activityTitle = "Opening an activity"
 
-    /// A `terminator://` link: the server's QR code, opened by the Camera app, or the web app's
-    /// "Open in the app" (``openAppLink(_:)``).
+    /// A `terminator://` link: the server's QR code, opened by the Camera app, the web app's
+    /// "Open in the app" (``openAppLink(_:)``), or an invite to sign up (``openInvite(_:)``).
     func open(_ url: URL) async {
         await start()  // the link may be what launched the app
-        if url.host()?.lowercased() == "open" {
+        switch url.host()?.lowercased() {
+        case "open":
             await openAppLink(url)
             return
+        case "signup":
+            openInvite(url)
+            return
+        default:
+            break
         }
         let pairing: PairingLink
         do {

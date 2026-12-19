@@ -3,12 +3,29 @@ import SwiftUI
 import TerminatorKit
 import VisionKit
 
-/// Scans the QR code the server's Settings › Logins shows, and hands back its login. Codes that
-/// aren't a terminator login are passed over, with a word on screen.
+/// What a scanned QR code holds: a login from the server's Settings › Logins, or an invite to
+/// sign up from its Admin › Invites.
+enum ScannedCode {
+    case login(PairingLink)
+    case invite(SignupLink)
+
+    /// Either, or the login's error: a code that's neither is most likely a login gone wrong.
+    init(_ payload: String) throws {
+        let url = URL(string: payload) ?? URL(fileURLWithPath: "/")
+        if url.host()?.lowercased() == "signup" {
+            self = .invite(try SignupLink(url: url))
+        } else {
+            self = .login(try PairingLink(url: url))
+        }
+    }
+}
+
+/// Scans the QR code the server's Settings › Logins shows, or an invite's from its Admin, and
+/// hands back what it holds. Codes that are neither are passed over, with a word on screen.
 struct QRScannerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    let onScan: (PairingLink) -> Void
+    let onScan: (ScannedCode) -> Void
     @State private var problem: String?
     @State private var camera = CameraAccess.checking
 
@@ -44,7 +61,7 @@ struct QRScannerView: View {
                     DataScanner(
                         onPayload: { payload in
                             do {
-                                onScan(try PairingLink(url: URL(string: payload) ?? URL(fileURLWithPath: "/")))
+                                onScan(try ScannedCode(payload))
                                 dismiss()
                             } catch {
                                 problem = error.localizedDescription
@@ -54,7 +71,7 @@ struct QRScannerView: View {
                     )
                     .ignoresSafeArea()
                     .overlay(alignment: .bottom) {
-                        Text(problem ?? "Point the camera at the QR code in the server's Settings › Logins.")
+                        Text(problem ?? "Point the camera at the QR code in the server's Settings › Logins, or an invite's.")
                             .font(.callout)
                             .padding()
                             .background(.regularMaterial, in: .rect(cornerRadius: 12))

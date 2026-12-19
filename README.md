@@ -28,6 +28,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
 
 ## Features
 
+- **Sign up** in the app, on a server that takes sign-ups (with an invite code when it asks for
+  one), and log in at once. An invite link or QR code from the server's Admin opens sign-up with
+  the server and code filled in.
 - **Log in and out** as a phone "device" on your server, with your password or the QR code on
   the server's Settings › Logins (scanned in the app or with the Camera app, or its code typed
   in). Tokens refresh by themselves and live

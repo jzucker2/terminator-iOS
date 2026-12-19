@@ -26,6 +26,11 @@ struct AppConfiguration {
     /// what Home says on a quiet day.
     static let uiTestingQuietDayArgument = "-ui-testing-quiet-day"
 
+    /// Whether the app runs for UI tests (against the fake server).
+    static var isUITesting: Bool {
+        ProcessInfo.processInfo.arguments.contains(uiTestingArgument)
+    }
+
     static func current(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppConfiguration {
         if arguments.contains(uiTestingArgument) {
             let server = FakeTerminatorServer()

@@ -1,0 +1,58 @@
+import Foundation
+
+public extension FakeTerminatorServer {
+    /// An invite code the sample server's Admin › Invites made (`SignupLink`).
+    static let sampleInviteCode = "inv_c2FtcGxlLWludml0ZS1jb2Rl"
+}
+
+/// Logging in's tokens, and signing up (the server's 0.76.0, `docs/accounts.md`, "Signing up in
+/// the app"): its refusals in the order the server checks them, with its words.
+extension FakeTerminatorServer {
+    func issueTokens(_ state: inout State) -> (access: String, refresh: String) {
+        state.tokenCounter += 1
+        let tokens = (access: "access-\(state.tokenCounter)", refresh: "refresh-\(state.tokenCounter)")
+        state.validAccessToken = tokens.access
+        state.validRefreshToken = tokens.refresh
+        return tokens
+    }
+
+    struct LoginBody: Decodable {
+        var email: String
+        var password: String
+        var device: DeviceInfo
+    }
+
+    func routeRegister(body: Data?, state: inout State) throws -> (Int, Data?) {
+        let sent = try decoder.decode(SignupDetails.self, from: body ?? Data())
+        if state.signupsLimited {
+            return (429, try encoder.encode(["detail": "Too many sign-ups from your address; try again in 60 minute(s)"]))
+        }
+        guard (8...128).contains(sent.password.count) else {
+            let message = sent.password.count < 8
+                ? "String should have at least 8 characters" : "String should have at most 128 characters"
+            return (422, try encoder.encode(["detail": [["msg": message]]]))
+        }
+        switch state.signups ?? .open {
+        case .closed:
+            return (403, try encoder.encode(["detail": "Sign-ups are closed. Ask an admin for an account."]))
+        case .invite:
+            guard let code = sent.inviteCode, !code.isEmpty else {
+                return (403, try encoder.encode(["detail": "Sign-ups need an invite code. Ask an admin for one."]))
+            }
+            guard state.inviteCodes.contains(code) else {
+                return (403, try encoder.encode(["detail": "That invite code isn't valid, or was already used."]))
+            }
+        case .open:
+            break
+        }
+        let email = sent.email.lowercased()
+        guard email != state.user.email.lowercased(), state.accounts[email] == nil else {
+            return (409, try encoder.encode(["detail": "That email is already registered."]))
+        }
+        if state.signups == .invite, let code = sent.inviteCode {
+            state.inviteCodes.remove(code)
+        }
+        state.accounts[email] = sent.password
+        return (201, try encoder.encode(RegisteredUser(id: UUID(), email: sent.email)))
+    }
+}

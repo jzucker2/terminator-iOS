@@ -101,14 +101,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Profile, settings and accounts
 
-- [ ] **Sign up** in the app (`POST /auth/register`, with an invite code when the server needs
-  one). The server's side shipped in its 0.76.0 (terminator#104; its `accounts.md`, "Signing up
-  in the app"): `GET /auth/signups` says who may sign up (`open`, `invite` or `closed`) without
-  a login, and Admin shows each invite as a link, `terminator://signup?v=1&server=…&code=…`, that
-  opens the app's sign-up with both filled in. Until then the app reads such a link as a QR login
-  code and says it isn't one. The server's `tests/app_link_cases.json` (copied in 0.31.0) already
-  has the invite links' cases (`signup`, `signup_refused`), which `ServerAppLinkTests` doesn't
-  read yet. To decide: where sign-up sits on the login screen, and whether it logs in at once.
 - [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
   current injury's page offers to pause rotation workouts (opening the rotation's editor, or a
   short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
@@ -243,6 +235,13 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Sign up in the app** (0.32.0, #57; the server's 0.76.0): the login screen asks the
+  server who may sign up (`GET /auth/signups`) and offers "Create an account" unless it's
+  closed, with an invite code when the server asks for one. The sign-up
+  (`POST /auth/register`) logs in at once with the same email and password; a lost answer is
+  sent again and its `409` finishes with the login, and an email already taken says so. Invite
+  links and QR codes from the server's Admin (`terminator://signup`) open sign-up with the
+  server and code filled in, checked against the server's `tests/app_link_cases.json`.
 - [x] **Opening the web app's links in the app** (0.31.0): the web app's "Open in the app"
   links (`terminator://open`, the server's 0.75.0) open the same screen: an activity, an injury,
   gear, measurements, the rotation (on Home) and Totals. Only for the server the app is logged
