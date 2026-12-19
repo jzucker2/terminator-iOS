@@ -344,7 +344,7 @@ logs directly from the Collector.
   observers and background delivery stop) or sent, and carries on from its anchors once back on;
   with the sync off, "Send now" is hidden. When nothing has ever come from Health, it says so and
   links to iOS's Settings (Health doesn't say whether reading was refused). Remembered on the
-  phone. What's left: "More switches for Apple Health sync".
+  phone. "More switches for Apple Health sync" followed in 0.30.0.
 - [x] **A tapped "sync finished" pulls** (0.26.0): tapped while the app is open, it opens
   Activities and pulls what the sync brought; before, the new activities waited for the next pull.
 - [x] **Settings › Sync's Status row without the gap under it** (0.26.0): its icon and "Online"

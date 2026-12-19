@@ -529,8 +529,12 @@ further back (`HealthSync.startBackfill` and `backfill`):
   before 1990, which the server refuses.
 - Its progress (`HealthBackfillProgress`) is saved after each step, so one stopped (by the user,
   iOS, going offline, the app quitting) carries on from the oldest day not yet sent with
-  "Continue". Sending a day again is safe: the server replaces a day's totals. A log out stops it
-  and forgets it; a daily total switched off meanwhile isn't sent.
+  "Continue". Sending a day again is safe: the server replaces a day's totals. A daily total
+  switched off meanwhile isn't sent.
+- It's one task from its start (`healthBackfillWork`), so Stop stops it while it still reads
+  Health's oldest day. A log out or a reset of local data stops it and forgets it, and moves
+  `healthBackfillGeneration` on: anything it hears back after that (the start's answer, a step's
+  progress) is dropped, so neither can bring it back.
 - One at a time. The server doesn't rate-limit Health uploads (its `docs/apple-health.md` has no
   limit), so nothing here waits for a `Retry-After`: a `429`, like any failure, stops it with its
   progress kept.
