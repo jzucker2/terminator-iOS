@@ -174,8 +174,10 @@ team, tell the user to set it there.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.
-- `docs/`: `architecture.md` (read it before changing sync), `testing.md` (read it before
-  changing how the tests run or adding UI tests), `device-setup.md`, `roadmap.md`, and
+- `docs/`: the docs site's pages and its Sphinx config (`conf.py`, `index.md`, `uv.lock`):
+  `features.md`, `getting-started.md`, `development.md`, `architecture.md` (read it before
+  changing sync), `testing.md` (read it before changing how the tests run or adding UI tests),
+  `device-setup.md`, `roadmap.md`, and
   `samples/` (`run-shoes.apns`, `run-rename.apns`, `run-stretch.apns`, `workout.apns`, `yoga.apns`,
   `sync-done.apns`, `injury-check-in.apns`: notifications for the simulator, as the server sends
   them).
@@ -198,11 +200,11 @@ is just what the package tests need on a Mac). Build with the newest Xcode and S
 - Prefer Apple's frameworks to third-party packages for what they cover.
 
 **Staying current with iOS, Xcode and the tools.** Dependabot keeps the workflows' actions
-current, but nothing else: Xcode, the iOS SDK, GitHub's runner images, simulator runtimes and
-the pinned tools are ours to watch. The monthly workflow `stay-current.yml` runs
-`scripts/check-current.sh` on CI's runner image and keeps one issue, "Staying current: what's
-behind", listing what to act on (run the script locally for your Mac's view). When it, or a
-release you notice, says something's behind:
+and the docs site's tools (`docs/uv.lock`) current, but nothing else: Xcode, the iOS SDK,
+GitHub's runner images, simulator runtimes and the pinned tools are ours to watch. The monthly
+workflow `stay-current.yml` runs `scripts/check-current.sh` on CI's runner image and keeps
+one issue, "Staying current: what's behind", listing what to act on (run the script locally for
+your Mac's view). When it, or a release you notice, says something's behind:
 
 - **A new Xcode (or iOS SDK).** One pull request that moves everything to it, not just the
   project:
@@ -223,9 +225,8 @@ release you notice, says something's behind:
   on it; close the issue in the change that moves CI to it. `check-current.sh` flags CI behind
   with no such issue open, and such an issue still open once CI's runner has caught up.
 - **A pinned tool's new release** (SwiftLint, XcodeGen, gitleaks): its version (and checksums)
-  in `scripts/install-tools.sh` or the Makefile and `docs/getting-started.md`, in one pull request,
-  with lint
-  and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
+  in `scripts/install-tools.sh` or the Makefile and `docs/getting-started.md`, in one pull
+  request, with lint and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
 - **When an upgrade isn't mechanical** (an API to migrate, a runtime that's broken with the new
   Xcode, a runner without it, a tool with breaking changes): put it on the roadmap's Planned
   list with what blocks it and what's decided, and open an issue if it waits on someone else
@@ -480,7 +481,7 @@ even after a later commit removes it.
   README stays short: what the app is, the badges, a quick start and links to the site.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/testing.md` for how the tests run and their speed,
-  `docs/device-setup.md` for signing, entitlements and push, and the
+  `docs/device-setup.md` for signing, entitlements and push, and
   the pages the README points to for features, installation and commands (`docs/features.md`,
   `docs/getting-started.md`, `docs/development.md`; the README keeps only a summary).
 
@@ -494,9 +495,10 @@ Every merge to `master` publishes a release (`.github/workflows/release.yml`), s
 request bumps the version with `make bump`: `patch` for fixes, `minor` for features, `major`
 for breaking changes. CI's Version check fails until it does. Commit subjects become the
 release notes, so write them for someone reading what changed. Dependabot's monthly pull
-request for the workflows' actions (`.github/dependabot.yml`) is no exception: before merging
-it, push a `make bump part=patch` commit to its branch, or the Version check stays red. Read the
-actions' release notes for breaking changes first (a new `runs.using`, a changed input), and
-check the release workflow too, since only a merge runs it. Master's branch protection
-should have "Require branches to be up to date before merging" on, so two pull requests can't
-both merge the same version.
+requests, for the workflows' actions and for the docs site's tools (`.github/dependabot.yml`),
+are no exception: before merging one, push a `make bump part=patch` commit to its branch, or the
+Version check stays red. Read the actions' release notes for breaking changes first (a new
+`runs.using`, a changed input), and check the release and docs workflows too, since only a
+merge runs them; for the docs tools, CI's Docs job building the site is the test. Master's
+branch protection should have "Require branches to be up to date before merging" on, so two
+pull requests can't both merge the same version.

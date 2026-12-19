@@ -10,10 +10,12 @@ Building the app, running it in the simulator or on your phone, and the server i
   (part of `make bootstrap`) puts them in `.tools/`, checked against their release checksums,
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
+- [uv](https://docs.astral.sh/uv/), only to build this site (`make docs`).
 - A terminator server, **0.73.0 or later**: [run one locally](#run-the-backend-locally), or use
-  one you've deployed ([the server's docs](https://jzucker2.github.io/terminator/) say how). The app supports the server's current version; older servers aren't
-  supported, and with one older than a release needs it can't sync ("Unexpected answer from
-  the server"): update the server first.
+  one you've deployed ([the server's docs](https://jzucker2.github.io/terminator/) say how), or
+  [try the app without one](#try-it-without-a-server). The app supports the server's current
+  version; older servers aren't supported, and with one older than a release needs it can't
+  sync ("Unexpected answer from the server"): update the server first.
 
 ### Which server each release needs
 
@@ -41,17 +43,27 @@ make bootstrap     # install XcodeGen, SwiftLint and gitleaks, turn on the git h
 make open          # open it in Xcode, pick an iPhone simulator, and Run (⌘R)
 ```
 
-The Xcode project is generated from [`project.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/project.yml) and isn't checked in. Run
-`make project` after pulling changes that touch it, or after adding files.
+The Xcode project is generated from
+[`project.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/project.yml) and isn't
+checked in. Run `make project` after pulling changes that touch it, or after adding files.
 
 The simulator needs no Apple developer account. HealthKit works in it with sample data you add
 in the simulator's Health app. Push notifications can be tried with
 `xcrun simctl push booted docs/samples/run-shoes.apns` (or `run-rename.apns`, `run-stretch.apns`,
 `workout.apns`, `yoga.apns`, `sync-done.apns`, `injury-check-in.apns`).
 
+## Try it without a server
+
+The app has a fake server built in, the one its tests use (`FakeTerminatorServer`, with made-up
+activities, measurements and gear). To use it, add `-ui-testing` to the scheme's launch
+arguments (Product › Scheme › Edit Scheme › Run › Arguments) and Run: log in with any email and
+the password `password`. Nothing is sent anywhere, Health and notifications are off, and what
+you change is gone at the next launch.
+
 ## Run the backend locally
 
-In a checkout of [terminator](https://github.com/jzucker2/terminator) (it needs Docker):
+In a checkout of [terminator](https://github.com/jzucker2/terminator) (it needs Docker; the
+server's [Quick start](https://jzucker2.github.io/terminator/quick-start/) has the details):
 
 ```bash
 make env    # then add your Strava app's id and secret to .env
@@ -72,4 +84,5 @@ has the details, including push notifications from your server.
 > Set your team in `Config/Local.xcconfig`, not in Xcode's Signing & Capabilities tab. Xcode
 > saves it in the generated project, which `make project` replaces, and so do `make open`,
 > `make build`, `make test` and `make check`, which generate it first. `Local.xcconfig` is
-> git-ignored, every target reads it (the notification extension too), and it stays put.
+> git-ignored, every target reads it (the notification and widget extensions too), and it stays
+> put.

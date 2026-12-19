@@ -162,10 +162,9 @@ logs directly from the Collector.
 
 - [ ] **The docs site's loose ends** (from 0.36.0): screenshots of the app, on the README and
   the Features page (from the simulator, with `FakeTerminatorServer`'s sample data, never a real
-  account's); and maybe `TerminatorKit`'s API reference with DocC,
-  beside the Sphinx pages. Once the site is live, the server's docs are to link it
-  (its `ios-app.md` and README; asked in jzucker2/terminator#111, open).
-
+  account's); and maybe `TerminatorKit`'s API reference with DocC, beside the Sphinx pages. Once
+  the site is live, the server's docs are to link it (its `ios-app.md` and README; asked in
+  jzucker2/terminator#111, open).
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after

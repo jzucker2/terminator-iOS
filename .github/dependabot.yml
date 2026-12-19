@@ -1,8 +1,10 @@
-# Keeps the workflows' actions current (GitHub Actions only: the Swift package has no outside
-# dependencies). Xcode, the runner images and the tools pinned in scripts/install-tools.sh and
-# the Makefile are watched by the monthly stay-current workflow instead, and updated by hand
-# (AGENTS.md, "Staying current with iOS, Xcode and the tools"). One grouped pull request a month. Like every pull request, it must bump the version
-# before merging (CI's Version check): push `make bump part=patch` to its branch (AGENTS.md).
+# Keeps the workflows' actions and the docs site's tools (Sphinx, MyST, Furo, in docs/uv.lock)
+# current; the Swift package has no outside dependencies. Xcode, the runner images and the tools
+# pinned in scripts/install-tools.sh and the Makefile are watched by the monthly stay-current
+# workflow instead, and updated by hand (AGENTS.md, "Staying current with iOS, Xcode and the
+# tools"). One grouped pull request a month for each. Like every pull request, each must bump the
+# version before merging (CI's Version check): push `make bump part=patch` to its branch
+# (AGENTS.md). CI's Docs job builds the site with the docs tools' new versions.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,3 +16,12 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "Update the CI actions"
+  - package-ecosystem: uv
+    directory: /docs
+    schedule:
+      interval: monthly
+    groups:
+      docs-tools:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Update the docs site's tools"

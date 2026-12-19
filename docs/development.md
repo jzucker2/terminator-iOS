@@ -29,8 +29,9 @@ The simulator is picked by `scripts/simulator-destination.sh`, an iPhone on the 
 installed: set `SIMULATOR_NAME="iPhone 17 Pro"` for a particular one, or `DESTINATION=...` for
 anything else.
 
-CI ([`.github/workflows/ci.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/.github/workflows/ci.yml)) runs SwiftLint, a secret scan, the
-package tests, and the app's build with its unit and UI tests on every push and pull request,
+CI
+([`.github/workflows/ci.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/.github/workflows/ci.yml))
+runs SwiftLint, a secret scan, the package tests, and the app's build with its unit and UI tests on every push and pull request,
 and checks a pull request's version (see [Releases](#releases)). A pull request skips the app's
 build and tests (the longest job, about 15 minutes) when everything since its last passing
 commit is docs: Markdown files and `docs/` (`scripts/ci-changes.sh`). Lint and the project use
@@ -41,12 +42,14 @@ publishes it on each merge to `master`.
 
 ## Releases
 
-Every merge to `master` is a release. [`release.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/.github/workflows/release.yml) tags
-`v<version>` and publishes a GitHub release whose notes list the commits since the last one,
+Every merge to `master` is a release.
+[`release.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/.github/workflows/release.yml)
+tags `v<version>` and publishes a GitHub release whose notes list the commits since the last one,
 then the pull requests merged.
 
-The version is `MARKETING_VERSION` in [`Config/Base.xcconfig`](https://github.com/jzucker2/terminator-iOS/blob/master/Config/Base.xcconfig), with the
-build number `CURRENT_PROJECT_VERSION`. So each pull request bumps them with
+The version is `MARKETING_VERSION` in
+[`Config/Base.xcconfig`](https://github.com/jzucker2/terminator-iOS/blob/master/Config/Base.xcconfig),
+with the build number `CURRENT_PROJECT_VERSION`. So each pull request bumps them with
 `make bump part=patch` (`minor` for new features, `major` for breaking changes), and CI's
 Version check fails until it does: the version and build must be above both the last release's
 and master's. `make release-notes` shows what the next release's notes will say.
@@ -69,8 +72,8 @@ pull requests can't merge the same version.
   out, Home, activities, Health, Profile, Settings and Preferences.
 
 None needs a server: they use `FakeTerminatorServer`, an in-memory stand-in for the backend.
-The UI tests launch the app with `-ui-testing`, which does the same. You can too (Edit Scheme
-› Arguments), to try the app without a server: any email, password `password`.
+The UI tests launch the app with `-ui-testing`, which does the same. You can too, to try the
+app without a server: [Getting started](getting-started.md#try-it-without-a-server) says how.
 
 [Testing](testing.md) has how CI splits them in three, where their time goes, and the flakes
 found so far.
@@ -90,11 +93,14 @@ Packages/TerminatorKit/ Everything that doesn't need UIKit or HealthKit, tested 
   Auth/                 The keychain login
   Persistence/          SwiftData models, the schema, SyncStore (background writes)
   Sync/                 SyncEngine (outbox and pulls), NetworkMonitor
-  Testing/              FakeTerminatorServer
+  Health/               HealthSync: what's read from Health, watched and sent; kinds and units
+  Support/              Formatting, push payloads, server presets, feature switches, the widget's snapshot
+  Testing/              FakeTerminatorServer, FakeHealthSource
 AppTests/, AppUITests/  App unit tests and UI tests
 Config/                 xcconfig files (team, bundle id, servers); Local.xcconfig is yours
 docs/                   This site's pages (Sphinx: conf.py, uv.lock), samples/ for push notifications
 project.yml             The Xcode project, for XcodeGen
 ```
 
-[AGENTS.md](https://github.com/jzucker2/terminator-iOS/blob/master/AGENTS.md) has the conventions, for people and coding agents alike.
+[AGENTS.md](https://github.com/jzucker2/terminator-iOS/blob/master/AGENTS.md) has the
+conventions, for people and coding agents alike.

@@ -10,14 +10,17 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 The iPhone and iPad app for [terminator](https://github.com/jzucker2/terminator), the server
-that syncs your Strava activities and Apple Health data ([its docs](https://jzucker2.github.io/terminator/)). It shows your activities and health
-data, works offline, sends Apple Health data to your server in the background, has a Home and
-Lock Screen widget, and gets the server's push notifications for new activities.
+that syncs your Strava activities and Apple Health data
+([its docs](https://jzucker2.github.io/terminator/)). It shows your activities and health data,
+works offline, sends Apple Health data to your server in the background, has a Home and Lock
+Screen widget, and gets the server's push notifications for new activities.
 
-**Docs: <https://jzucker2.github.io/terminator-iOS/>**, with [Features](https://jzucker2.github.io/terminator-iOS/features.html),
-[Getting started](https://jzucker2.github.io/terminator-iOS/getting-started.html), [Development](https://jzucker2.github.io/terminator-iOS/development.html),
-[Architecture](https://jzucker2.github.io/terminator-iOS/architecture.html) and the [Roadmap](https://jzucker2.github.io/terminator-iOS/roadmap.html). The same pages
-are in [`docs/`](docs).
+**Docs: <https://jzucker2.github.io/terminator-iOS/>**, with
+[Features](https://jzucker2.github.io/terminator-iOS/features.html),
+[Getting started](https://jzucker2.github.io/terminator-iOS/getting-started.html),
+[Development](https://jzucker2.github.io/terminator-iOS/development.html),
+[Architecture](https://jzucker2.github.io/terminator-iOS/architecture.html) and the
+[Roadmap](https://jzucker2.github.io/terminator-iOS/roadmap.html). The same pages are in [`docs/`](docs).
 
 ## What it does
 
@@ -37,8 +40,9 @@ are in [`docs/`](docs).
 
 ## Quick start
 
-You need a Mac with Xcode 27 or later, [Homebrew](https://brew.sh), and a terminator server
-(**0.73.0 or later**) for anything but the simulator's built-in fake one.
+You need a Mac with Xcode 27 or later and [Homebrew](https://brew.sh). To use the app for real
+you need a terminator server, **0.73.0 or later**; to try it without one, the app has a fake
+server built in (Getting started says how).
 
 ```bash
 git clone https://github.com/jzucker2/terminator-iOS.git
@@ -47,13 +51,14 @@ make bootstrap     # install XcodeGen, SwiftLint and gitleaks, turn on the git h
 make open          # open it in Xcode, pick an iPhone simulator, and Run (⌘R)
 ```
 
-[Getting started](https://jzucker2.github.io/terminator-iOS/getting-started.html) has running the server locally, running on your
-phone (set your team in `Config/Local.xcconfig`, never in Xcode), and trying it with no server.
-`make help` lists the commands; `make check` runs everything CI runs.
+[Getting started](https://jzucker2.github.io/terminator-iOS/getting-started.html) has trying it without a
+server, running the server locally, and running on your phone (set your team in
+`Config/Local.xcconfig`, never in Xcode). `make help` lists the commands; `make check` runs lint
+and every test, as CI does.
 
-The app supports the server's current version only. [Which server each release
-needs](https://jzucker2.github.io/terminator-iOS/getting-started.html#which-server-each-release-needs) lists the oldest server for
-each release.
+The app supports the server's current version only.
+[Which server each release needs](https://jzucker2.github.io/terminator-iOS/getting-started.html#which-server-each-release-needs)
+lists the oldest server for each release.
 
 ## Contributing
 
