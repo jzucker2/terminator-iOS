@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import TerminatorKit
 
@@ -21,7 +22,7 @@ import Testing
             device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
         )
         health = HealthSync(source: source, api: api, defaults: UserDefaults(suiteName: Self.suite)!)
-        try await health.requestAuthorization(for: HealthSyncGroup.allCases)
+        try await health.requestAuthorization(for: HealthSyncKind.allCases)
         source.withState { $0.daily = [DailyTotalUpload(type: "steps", date: DayKey(date: .now), value: 5000, unit: "count")] }
     }
 
@@ -128,7 +129,7 @@ import Testing
     }
 
     @Test func watchesWhatsSwitchedOnAndStops() async throws {
-        await health.startObserving([.measurements]) {}
+        await health.startObserving(HealthSyncGroup.measurements.kinds) {}
         let measured = Set(HealthSyncGroup.measurements.healthKitIdentifiers)
         #expect(Set(source.withState { $0.watched }) == measured)
         #expect(source.withState { $0.delivery } == measured)
@@ -140,9 +141,9 @@ import Testing
     @Test func aChangeOfSwitchesDuringAStartLeavesDeliveryMatchingWhatsWatched() async throws {
         let firstDaily = try #require(HealthSyncGroup.dailyTotals.healthKitIdentifiers.first)
         source.gate.hold("delivery on \(firstDaily)")
-        let starting = Task { await health.startObserving(HealthSyncGroup.allCases) {} }
+        let starting = Task { await health.startObserving(HealthSyncKind.allCases) {} }
         await source.gate.arrival(of: "delivery on \(firstDaily)")
-        await health.startObserving([.measurements]) {}  // daily totals off while it waits
+        await health.startObserving(HealthSyncGroup.measurements.kinds) {}  // daily totals off while it waits
         source.gate.release("delivery on \(firstDaily)")
         await starting.value
         let measured = Set(HealthSyncGroup.measurements.healthKitIdentifiers)
@@ -154,10 +155,10 @@ import Testing
     @Test func backgroundDeliveryRefusedIsAskedAgain() async throws {
         let weight = HealthMeasurementKind.weight.healthKitIdentifier
         source.withState { $0.refusesDelivery = [weight] }
-        await health.startObserving([.measurements]) {}
+        await health.startObserving(HealthSyncGroup.measurements.kinds) {}
         #expect(!source.withState { $0.delivery }.contains(weight))
         source.withState { $0.refusesDelivery = [] }
-        await health.startObserving([.measurements]) {}  // as at the next launch or switch change
+        await health.startObserving(HealthSyncGroup.measurements.kinds) {}  // as at the next launch or switch change
         #expect(source.withState { $0.delivery } == Set(HealthSyncGroup.measurements.healthKitIdentifiers))
     }
 
@@ -168,10 +169,10 @@ import Testing
         let (refused, later) = (measured[0], measured[1])
         source.withState { $0.refusesDelivery = [refused] }
         source.gate.hold("delivery on \(later)")
-        let starting = Task { await health.startObserving([.measurements]) {} }
+        let starting = Task { await health.startObserving(HealthSyncGroup.measurements.kinds) {} }
         await source.gate.arrival(of: "delivery on \(later)")  // the refused one has been tried
         source.withState { $0.refusesDelivery = [] }
-        await health.startObserving([.measurements]) {}  // returns at once: a pass is under way
+        await health.startObserving(HealthSyncGroup.measurements.kinds) {}  // returns at once: a pass is under way
         source.gate.release("delivery on \(later)")
         await starting.value
         #expect(source.withState { $0.delivery } == Set(measured))
@@ -180,7 +181,7 @@ import Testing
     @Test func notConnectedWatchesNothing() async throws {
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
         let fresh = HealthSync(source: source, api: api, defaults: Self.unconnected())
-        await fresh.startObserving(HealthSyncGroup.allCases) {}
+        await fresh.startObserving(HealthSyncKind.allCases) {}
         #expect(source.withState { $0.watched }.isEmpty)
     }
 
@@ -188,7 +189,133 @@ import Testing
         source.withState { $0.refusesAuthorization = true }
         let api = APIClient(transport: server, credentials: InMemoryCredentialStore())
         let fresh = HealthSync(source: source, api: api, defaults: Self.unconnected())
-        await #expect(throws: FakeHealthSource.Refused.self) { try await fresh.requestAuthorization(for: [.measurements]) }
+        await #expect(throws: FakeHealthSource.Refused.self) {
+            try await fresh.requestAuthorization(for: HealthSyncGroup.measurements.kinds)
+        }
         #expect(!fresh.isConnected)
+    }
+
+    // MARK: Kinds, and when uploads happen (0.30.0)
+
+    @Test func aKindSwitchedOffIsntReadOrSent() async throws {
+        HealthSyncChoices(kindsOff: [.measurement(.waist), .daily(.activeEnergy)]).save(in: defaults)
+        _ = try await health.upload()
+        #expect(!source.withState { $0.reads }.contains(.waist))
+        #expect(source.withState { $0.reads }.contains(.weight))
+        let read = try #require(source.withState { $0.dailyReads }.last)
+        #expect(!read.kinds.contains(.activeEnergy) && read.kinds.contains(.steps))
+        #expect(read.last.days(since: read.first) == HealthSync.daysToSend - 1)
+    }
+
+    @Test func runningStepsAreAskedForOnlyWithSteps() async throws {
+        HealthSyncChoices(kindsOff: [HealthSyncKind.steps]).save(in: defaults)
+        _ = try await health.upload()
+        let read = try #require(source.withState { $0.dailyReads }.last)
+        #expect(!read.kinds.contains(.steps) && !read.kinds.contains(.runningSteps))
+    }
+
+    @Test func watchedWithoutWakingTheApp() async throws {
+        await health.startObserving(HealthSyncGroup.measurements.kinds) {}
+        await health.startObserving(HealthSyncGroup.measurements.kinds, wakesApp: false) {}
+        #expect(Set(source.withState { $0.watched }) == Set(HealthSyncGroup.measurements.healthKitIdentifiers))
+        #expect(source.withState { $0.delivery }.isEmpty)  // turned off again
+    }
+
+    // MARK: Backfill
+
+    static let today = DayKey(rawValue: "2026-12-18")!
+
+    /// A day's steps for each of `count` days, ending `today`.
+    func putSteps(days count: Int, endingOn last: DayKey = today) {
+        let totals = (0..<count).map { back in
+            DailyTotalUpload(type: "steps", date: last.adding(days: -back), value: 1000, unit: "count")
+        }
+        source.withState { $0.daily = totals }
+    }
+
+    @Test func aBackfillSendsOldestFirstInSteps() async throws {
+        putSteps(days: 500)
+        let started = try await health.startBackfill(.twoYears, today: Self.today)
+        #expect(started.first == DayKey(rawValue: "2024-12-18"))
+        #expect(started.totalDays == 731)
+        let heard = Mutex<[Int]>([])
+        let done = try #require(try await health.backfill(pause: .zero) { progress in heard.withLock { $0.append(progress.daysDone) } })
+        #expect(done.isDone && done.finishedAt != nil)
+        #expect(done.sent == 500)
+        #expect(heard.withLock { $0 } == [200, 400, 600, 731])
+        let reads = source.withState { $0.dailyReads }
+        #expect(reads.map(\.first) == reads.map(\.first).sorted())  // oldest first
+        #expect(reads.allSatisfy { $0.last.days(since: $0.first) < HealthSync.backfillDays })
+        #expect(uploads.allSatisfy { $0.daily.count <= HealthUploadBatcher.maxPerUpload })
+        #expect(HealthBackfillProgress.saved(in: defaults) == done)
+    }
+
+    @Test func aStoppedBackfillCarriesOnWhereItGotTo() async throws {
+        putSteps(days: 365)
+        _ = try await health.startBackfill(.oneYear, today: Self.today)
+        // Offline from the second step: the first is kept.
+        server.gate.hold("POST apple-health/samples")
+        let running = Task { try await health.backfill(pause: .zero) }
+        await server.gate.arrival(of: "POST apple-health/samples")
+        server.isOffline = true
+        server.gate.release("POST apple-health/samples")
+        await #expect(throws: (any Error).self) { try await running.value }
+        let stopped = try #require(HealthBackfillProgress.saved(in: defaults))
+        #expect(!stopped.isDone)
+        server.isOffline = false
+        let sentBefore = uploads.count
+        let done = try #require(try await health.backfill(pause: .zero))
+        #expect(done.isDone)
+        // Picked up at the day it stopped on, not the first.
+        #expect(source.withState { $0.dailyReads }.last?.first.days(since: stopped.first) ?? 0 >= stopped.daysDone)
+        #expect(uploads.count > sentBefore)
+    }
+
+    @Test func everythingStartsAtHealthsOldestDay() async throws {
+        putSteps(days: 30)
+        let started = try await health.startBackfill(.everything, today: Self.today)
+        #expect(started.first == Self.today.adding(days: -29))
+        // Never before 1990, which the server refuses.
+        source.withState { $0.daily = [DailyTotalUpload(type: "steps", date: DayKey(rawValue: "1985-06-01")!, value: 1, unit: "count")] }
+        #expect(try await health.startBackfill(.everything, today: Self.today).first == HealthBackfillRange.oldestDay)
+        // Nothing in Health: done at once, nothing sent.
+        source.withState { $0.daily = [] }
+        let empty = try await health.startBackfill(.everything, today: Self.today)
+        #expect(empty.isDone)
+        _ = try await health.backfill(pause: .zero)
+        #expect(uploads.isEmpty)
+    }
+
+    @Test func aLogOutStopsABackfillAndForgetsIt() async throws {
+        putSteps(days: 365)
+        _ = try await health.startBackfill(.oneYear, today: Self.today)
+        server.gate.hold("POST apple-health/samples")
+        let running = Task { try await health.backfill(pause: .zero) }
+        await server.gate.arrival(of: "POST apple-health/samples")
+        await health.reset()
+        server.gate.release("POST apple-health/samples")
+        await #expect(throws: CancellationError.self) { try await running.value }
+        #expect(HealthBackfillProgress.saved(in: defaults) == nil)
+        #expect(uploads.count == 1)  // the one under way, and no more
+    }
+
+    @Test func aBackfillSendsOnlyTheDailyTotalsSwitchedOn() async throws {
+        HealthSyncChoices(groupsOff: [.dailyTotals]).save(in: defaults)
+        await #expect(throws: CancellationError.self) { try await health.startBackfill(.sixMonths, today: Self.today) }
+        HealthSyncChoices(kindsOff: [.daily(.flightsClimbed)]).save(in: defaults)
+        _ = try await health.startBackfill(.sixMonths, today: Self.today)
+        _ = try await health.backfill(pause: .zero)
+        #expect(source.withState { $0.dailyReads }.allSatisfy { !$0.kinds.contains(.flightsClimbed) })
+    }
+
+    @Test func oneBackfillAtATime() async throws {
+        putSteps(days: 30)
+        _ = try await health.startBackfill(.sixMonths, today: Self.today)
+        source.gate.hold("daily")
+        let running = Task { try await health.backfill(pause: .zero) }
+        await source.gate.arrival(of: "daily")
+        await #expect(throws: CancellationError.self) { try await health.backfill(pause: .zero) }
+        source.gate.release("daily")
+        #expect(try await running.value?.isDone == true)
     }
 }

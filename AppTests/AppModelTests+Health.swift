@@ -7,7 +7,10 @@ import Testing
 /// for, watched and sent when they change, also while Health is still answering.
 extension AppModelTests {
     /// What Health keeps in the host app's defaults, forgotten before and after each test.
-    private static let healthKeys = ["health.connected", "health.sync.on", "health.sync.groupsOff", "health.readSomething"]
+    private static let healthKeys = [
+        "health.connected", "health.sync.on", "health.sync.groupsOff", "health.sync.kindsOff", "health.sync.automatic",
+        "health.sync.background", "health.readSomething", "health.backfill"
+    ]
         + HealthMeasurementKind.allCases.map { "health.anchor.\($0.rawValue)" }
 
     private static func forgetHealth() {
@@ -32,7 +35,7 @@ extension AppModelTests {
         let source = FakeHealthSource()
         let model = try await connected(to: source)
         #expect(model.isHealthConnected)
-        #expect(source.withState { $0.authorizations } == [HealthSyncGroup.allCases])
+        #expect(source.withState { $0.authorizations } == [HealthSyncKind.allCases])
         #expect(Set(source.withState { $0.watched }) == Set(HealthSyncGroup.allCases.flatMap(\.healthKitIdentifiers)))
         #expect(server.withState { $0.uploads.count } == 1)
     }
@@ -66,7 +69,7 @@ extension AppModelTests {
         try await turningOn.value
         #expect(!model.healthChoices.isSwitchedOn(.dailyTotals))
         #expect(!HealthSyncChoices.saved().isSwitchedOn(.dailyTotals))
-        #expect(source.withState { $0.dailyReads } == 1)  // only when connecting
+        #expect(source.withState { $0.dailyReads }.count == 1)  // only when connecting
     }
 
     /// Health failing to ask leaves the switch off.
@@ -79,5 +82,86 @@ extension AppModelTests {
         source.withState { $0.refusesAuthorization = true }
         await #expect(throws: FakeHealthSource.Refused.self) { try await model.setHealthSync(.dailyTotals, on: true) }
         #expect(!model.healthChoices.isSwitchedOn(.dailyTotals))
+    }
+
+    // MARK: Kinds, uploads and the backfill (0.30.0)
+
+    /// A kind switched on asks Health about it alone, and is sent from then on.
+    @Test func aKindSwitchedOnIsAskedForAlone() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        try await model.setHealthSync(.measurement(.bodyFat), on: false)
+        #expect(!HealthSyncChoices.saved().sends(.measurement(.bodyFat)))
+        #expect(!source.withState { $0.watched }.contains(HealthMeasurementKind.bodyFat.healthKitIdentifier))
+        try await model.setHealthSync(.measurement(.bodyFat), on: true)
+        #expect(source.withState { $0.authorizations }.last == [.measurement(.bodyFat)])
+        #expect(source.withState { $0.watched }.contains(HealthMeasurementKind.bodyFat.healthKitIdentifier))
+        // Steps back on bring running steps with them.
+        try await model.setHealthSync(HealthSyncKind.steps, on: false)
+        try await model.setHealthSync(HealthSyncKind.steps, on: true)
+        #expect(source.withState { $0.authorizations }.last == [HealthSyncKind.steps, HealthSyncKind.runningSteps])
+    }
+
+    /// "Upload automatically" off: nothing's watched or sent on its own, and Send now still sends.
+    @Test func uploadsOnlyWhenAskedWithAutomaticOff() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        await model.setHealthUploads(automatically: false)
+        #expect(source.withState { $0.watched }.isEmpty)
+        #expect(source.withState { $0.delivery }.isEmpty)
+        let uploads = server.withState { $0.uploads.count }
+        await model.uploadHealth(automatically: true)
+        await model.backgroundRefresh()
+        #expect(server.withState { $0.uploads.count } == uploads)
+        await model.uploadHealth()  // Send now
+        #expect(server.withState { $0.uploads.count } == uploads + 1)
+    }
+
+    /// "Upload in the background" off: watched while the app runs, but Health can't wake it.
+    @Test func backgroundOffStillWatchesWhileOpen() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        #expect(!source.withState { $0.delivery }.isEmpty)
+        await model.setHealthUploads(inBackground: false)
+        #expect(Set(source.withState { $0.watched }) == Set(HealthSyncKind.identifiers(of: HealthSyncKind.allCases)))
+        #expect(source.withState { $0.delivery }.isEmpty)
+    }
+
+    /// A backfill from Settings sends the older days and keeps where it got to; logging out
+    /// forgets it.
+    @Test func aBackfillSendsOlderDaysAndLoggingOutForgetsIt() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        let today = DayKey(date: .now)
+        source.withState { state in
+            state.daily = (0..<100).map { DailyTotalUpload(type: "steps", date: today.adding(days: -$0), value: 100, unit: "count") }
+        }
+        await model.startHealthBackfill(.sixMonths)
+        let done = try #require(model.healthBackfill)
+        #expect(done.isDone && done.sent == 100)
+        #expect(!model.isBackfillingHealth && model.healthBackfillError == nil)
+        await model.logOut()
+        #expect(model.healthBackfill == nil)
+        #expect(HealthBackfillProgress.saved() == nil)
+    }
+
+    /// No daily total switched on: nothing to send further back, and it says so.
+    @Test func aBackfillNeedsADailyTotal() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        try await model.setHealthSync(.dailyTotals, on: false)
+        await model.startHealthBackfill(.oneYear)
+        #expect(model.healthBackfill == nil)
+        #expect(model.healthBackfillError != nil)
     }
 }

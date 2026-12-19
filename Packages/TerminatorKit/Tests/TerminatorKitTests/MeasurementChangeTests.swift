@@ -188,15 +188,62 @@ struct HealthSyncChoicesTests {
         #expect(HealthSyncGroup.measurements.healthKitIdentifiers.contains("HKQuantityTypeIdentifierBodyMass"))
         #expect(!HealthSyncGroup.measurements.healthKitIdentifiers.contains("HKQuantityTypeIdentifierStepCount"))
         #expect(HealthSyncGroup.dailyTotals.healthKitIdentifiers.contains("HKQuantityTypeIdentifierStepCount"))
-        #expect(HealthSyncGroup.dailyTotals.readsWorkouts)  // for running steps
-        #expect(!HealthSyncGroup.measurements.readsWorkouts)
+        #expect(HealthSyncKind.runningSteps.readsWorkouts)  // the steps inside runs
+        #expect(HealthSyncKind.runningSteps.healthKitIdentifiers.isEmpty)
+        #expect(HealthSyncGroup.measurements.kinds.allSatisfy { !$0.readsWorkouts })
+    }
+
+    @Test func eachKindHasItsOwnSwitch() {
+        var choices = HealthSyncChoices()
+        choices.set(.measurement(.bodyFat), on: false)
+        #expect(!choices.sends(.measurement(.bodyFat)))
+        #expect(choices.sends(.measurement(.weight)))
+        #expect(choices.sending == [.measurements, .dailyTotals])
+        // A group's switch off covers its kinds, which keep their own.
+        choices.set(.measurements, on: false)
+        #expect(!choices.sends(.measurement(.weight)))
+        #expect(choices.isSwitchedOn(.measurement(.weight)))
+        // Every kind in a group off: the group sends nothing.
+        choices = HealthSyncChoices(kindsOff: Set(HealthSyncGroup.measurements.kinds))
+        #expect(choices.sending == [.dailyTotals])
+    }
+
+    @Test func runningStepsGoOnlyWithSteps() {
+        var choices = HealthSyncChoices()
+        choices.set(HealthSyncKind.steps, on: false)
+        #expect(!choices.sends(HealthSyncKind.runningSteps))
+        #expect(!choices.mayChooseRunningSteps)
+        #expect(choices.isSwitchedOn(HealthSyncKind.runningSteps))  // back with steps
+        choices.set(HealthSyncKind.steps, on: true)
+        #expect(choices.sends(HealthSyncKind.runningSteps))
+    }
+
+    @Test func automaticAndBackgroundUploads() {
+        var choices = HealthSyncChoices()
+        #expect(choices.watches && choices.wakesApp)
+        choices.uploadsInBackground = false
+        #expect(choices.watches && !choices.wakesApp)  // still sent while the app runs
+        choices.uploadsInBackground = true
+        choices.uploadsAutomatically = false
+        #expect(!choices.watches && !choices.wakesApp)  // background is under automatic
+        #expect(choices.sendsAnything)  // Send now still sends
+    }
+
+    @Test func aKindsSavedNameIsTheServers() {
+        #expect(HealthSyncKind.allCases.map(\.rawValue).count == Set(HealthSyncKind.allCases.map(\.rawValue)).count)
+        #expect(HealthSyncKind(rawValue: "body_fat") == .measurement(.bodyFat))
+        #expect(HealthSyncKind(rawValue: "running_steps") == HealthSyncKind.runningSteps)
+        #expect(HealthSyncKind(rawValue: "sleep") == nil)
     }
 
     @Test func theyreRememberedOnThePhone() throws {
         let defaults = try #require(UserDefaults(suiteName: "HealthSyncChoicesTests"))
         defer { defaults.removePersistentDomain(forName: "HealthSyncChoicesTests") }
         #expect(HealthSyncChoices.saved(in: defaults) == HealthSyncChoices())  // on until changed
-        let choices = HealthSyncChoices(isOn: false, groupsOff: [.measurements])
+        let choices = HealthSyncChoices(
+            isOn: false, groupsOff: [.measurements], kindsOff: [.daily(.flightsClimbed)],
+            uploadsAutomatically: false, uploadsInBackground: false
+        )
         choices.save(in: defaults)
         #expect(HealthSyncChoices.saved(in: defaults) == choices)
     }

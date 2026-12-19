@@ -455,18 +455,6 @@ public actor SyncStore {
         }
     }
 
-    /// What the sync problems say, newest first, for a bug report: as Settings › Sync shows
-    /// them, but without what each change was about (a name, a day; ``Redaction/hideDetails(_:)``).
-    public func issueMessages() throws -> [String] {
-        let descriptor = FetchDescriptor<SyncIssue>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        return try modelContext.fetch(descriptor).map { Redaction.hideDetails($0.message) }
-    }
-
-    public func dismissIssues() throws {
-        try modelContext.delete(model: SyncIssue.self)
-        try modelContext.save()
-    }
-
     /// Forgets everything: on log out, so the next user starts empty.
     public func wipe() throws {
         for model in TerminatorStore.CurrentSchema.models {

@@ -16,8 +16,8 @@ final class HealthKitSource: HealthSource {
         HKQuantityType(HKQuantityTypeIdentifier(rawValue: identifier))
     }
 
-    private static var dailyTypes: [(DailyTotalKind, HKQuantityType)] {
-        DailyTotalKind.allCases.compactMap { kind in
+    private static func dailyTypes(_ kinds: Set<DailyTotalKind>) -> [(DailyTotalKind, HKQuantityType)] {
+        DailyTotalKind.allCases.filter(kinds.contains).compactMap { kind in
             kind.healthKitIdentifier.map { (kind, quantityType($0)) }
         }
     }
@@ -33,11 +33,11 @@ final class HealthKitSource: HealthSource {
         }
     }
 
-    func requestAuthorization(for groups: [HealthSyncGroup]) async throws {
+    func requestAuthorization(for kinds: [HealthSyncKind]) async throws {
         var types = Set<HKObjectType>()
-        for group in groups {
-            types.formUnion(group.healthKitIdentifiers.map(Self.quantityType))
-            if group.readsWorkouts { types.insert(HKObjectType.workoutType()) }
+        for kind in kinds {
+            types.formUnion(kind.healthKitIdentifiers.map(Self.quantityType))
+            if kind.readsWorkouts { types.insert(HKObjectType.workoutType()) }
         }
         guard !types.isEmpty else { return }
         try await store.requestAuthorization(toShare: [], read: types)
@@ -99,18 +99,18 @@ final class HealthKitSource: HealthSource {
         )
     }
 
-    /// Each day's totals for the last `days` days, as Health counts them (overlaps between phone and watch
-    /// removed), plus running steps: the steps inside each day's running workouts.
-    func dailyTotals(days: Int) async throws -> [DailyTotalUpload] {
+    /// Each day's totals from `first` through `last`, as Health counts them (overlaps between phone and
+    /// watch removed), plus running steps if asked: the steps inside each day's running workouts.
+    func dailyTotals(_ kinds: Set<DailyTotalKind>, from first: DayKey, through last: DayKey) async throws -> [DailyTotalUpload] {
         let calendar = Calendar.current
-        let end = Date.now
-        let start = calendar.date(
-            byAdding: .day, value: -(days - 1), to: calendar.startOfDay(for: end)
-        ) ?? end
+        guard let start = first.date(calendar: calendar),
+              let afterLast = last.adding(days: 1).date(calendar: calendar) else { return [] }
+        let end = min(afterLast, .now)
+        guard start < end else { return [] }
         let range = HKQuery.predicateForSamples(withStart: start, end: end)
         var totals: [DailyTotalUpload] = []
         var daysWithSteps: Set<DayKey> = []
-        for (kind, type) in Self.dailyTypes {
+        for (kind, type) in Self.dailyTypes(kinds) {
             let descriptor = HKStatisticsCollectionQueryDescriptor(
                 predicate: .quantitySample(type: type, predicate: range), options: .cumulativeSum,
                 anchorDate: start, intervalComponents: DateComponents(day: 1)
@@ -126,6 +126,7 @@ final class HealthKitSource: HealthSource {
                 if kind == .steps { daysWithSteps.insert(day) }
             }
         }
+        guard kinds.contains(.runningSteps) else { return totals }
         // Running steps are extra: if they can't be read, send the rest without them, rather
         // than zeros (which would be wrong) or nothing at all.
         let running: [DayKey: Double]
@@ -141,6 +142,18 @@ final class HealthKitSource: HealthSource {
                                            value: running[day] ?? 0, unit: "count"))
         }
         return totals
+    }
+
+    /// The oldest day any of the kinds has a sample on, in the phone's time zone.
+    func earliestDay(of kinds: Set<DailyTotalKind>) async throws -> DayKey? {
+        var earliest: Date?
+        for (_, type) in Self.dailyTypes(kinds) {
+            let oldest = try await HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: type)], sortDescriptors: [SortDescriptor(\.startDate, order: .forward)], limit: 1
+            ).result(for: store).first
+            if let date = oldest?.startDate, date < earliest ?? .distantFuture { earliest = date }
+        }
+        return earliest.map { DayKey(date: $0) }
     }
 
     private func runningSteps(from start: Date, to end: Date, calendar: Calendar) async throws -> [DayKey: Double] {

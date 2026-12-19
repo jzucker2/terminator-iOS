@@ -141,6 +141,9 @@ extension StoreSuites {
             let issue = try #require(try await engine.store.issueMessages().first)
             #expect(issue.hasPrefix("Couldn't rename to “…”: "))
             #expect(!issue.contains("Nope"))
+            // For the notification that says so at once: what's been refused since, in full.
+            #expect(try await engine.store.issueMessages(since: .distantPast).first?.contains("Nope") == true)
+            #expect(try await engine.store.issueMessages(since: .now.addingTimeInterval(60)).isEmpty)
             server.withState { $0.forcedStatus = nil }
             await engine.sync()
             let cached = try #require(try fetch(CachedActivity.self).first { $0.remoteID == activity.id })

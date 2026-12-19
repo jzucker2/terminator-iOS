@@ -4,8 +4,8 @@ import Foundation
 /// around them (what's watched, which upload runs, when anchors are kept) is tested on the Mac
 /// against ``FakeHealthSource``. The app's is `HealthKitSource`.
 public protocol HealthSource: Sendable {
-    /// Asks to read the groups' types. Health asks only about types it hasn't asked about before.
-    func requestAuthorization(for groups: [HealthSyncGroup]) async throws
+    /// Asks to read the kinds' types. Health asks only about types it hasn't asked about before.
+    func requestAuthorization(for kinds: [HealthSyncKind]) async throws
 
     /// Watches these types (HealthKit identifiers) for new samples, calling `onChange` for each,
     /// in place of what was watched before; none stops watching. Done at once, without a wait,
@@ -19,8 +19,13 @@ public protocol HealthSource: Sendable {
     /// What's new in a measurement kind since the anchor (nil: everything), and what was deleted.
     func readMeasurements(_ kind: HealthMeasurementKind, since anchor: Data?) async throws -> MeasurementRead
 
-    /// The last `days` days' totals, today's included, with running steps.
-    func dailyTotals(days: Int) async throws -> [DailyTotalUpload]
+    /// The kinds' totals for each day from `first` through `last`, days in the phone's time zone,
+    /// with running steps if asked (they come with steps).
+    func dailyTotals(_ kinds: Set<DailyTotalKind>, from first: DayKey, through last: DayKey) async throws -> [DailyTotalUpload]
+
+    /// The oldest day the kinds have anything on, nil when they have nothing: where a backfill
+    /// of everything starts.
+    func earliestDay(of kinds: Set<DailyTotalKind>) async throws -> DayKey?
 }
 
 /// One read of a measurement kind.

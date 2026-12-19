@@ -12,7 +12,7 @@ struct HomeView: View {
     @Query(filter: CachedDay.visible, sort: \CachedDay.date, order: .reverse) private var days: [CachedDay]
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
-    @Query private var issues: [SyncIssue]
+    @Query(sort: \SyncIssue.createdAt) private var issues: [SyncIssue]
     @Query private var homes: [CachedHome]
     @State private var renaming: CachedActivity?
     @State private var editing: CachedActivity?
@@ -42,6 +42,7 @@ struct HomeView: View {
                 $0.syncState != .pendingDelete && !$0.missing.isEmpty && ($0.startDate ?? .distantPast) >= recent
             }
             List {
+                RefusedChangesBanner(refused: issues.filter { $0.createdAt > model.refusalsSeenUntil })
                 TodaySection(
                     day: days.first { Calendar.current.isDate($0.date, inSameDayAs: now) },
                     goal: profile?.dailyStepGoal, units: units
@@ -421,5 +422,40 @@ private struct WeekSection: View {
         if totals.distanceMeters > 0 { parts.append(DisplayFormat.distance(meters: totals.distanceMeters, system: units)) }
         if totals.movingTimeSeconds > 0 { parts.append(DisplayFormat.duration(seconds: totals.movingTimeSeconds)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// At the top of Home: changes the server refused since the user last looked, saying what and
+/// why (0.30.0), until dismissed. Most come from a notification's button, sent while the app
+/// wasn't open; the list stays in Settings › Sync until its problems are dismissed there.
+private struct RefusedChangesBanner: View {
+    @Environment(AppModel.self) private var model
+    let refused: [SyncIssue]
+    private static let shown = 3
+
+    var body: some View {
+        if !refused.isEmpty {
+            Section {
+                ForEach(refused.suffix(Self.shown).reversed()) { issue in
+                    Label(issue.message, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+                if refused.count > Self.shown {
+                    Text("And \(refused.count - Self.shown) more in Settings.")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Show in Settings") { model.openSettings() }
+                        .buttonStyle(.borderless)
+                    Spacer()
+                    Button("Dismiss") { model.markRefusalsSeen() }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("home.refused.dismiss")
+                }
+            } header: {
+                Text(refused.count == 1 ? "A change was refused" : "\(refused.count) changes were refused")
+            }
+            .accessibilityIdentifier("home.refused")
+        }
     }
 }

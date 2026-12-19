@@ -98,6 +98,16 @@ public enum DailyTotalKind: String, CaseIterable, Sendable {
     case flightsClimbed = "flights_climbed"
     case activeEnergy = "active_energy"
 
+    public var label: String {
+        switch self {
+        case .steps: "Steps"
+        case .runningSteps: "Running steps"
+        case .walkingRunningDistance: "Walking and running distance"
+        case .flightsClimbed: "Flights climbed"
+        case .activeEnergy: "Active energy"
+        }
+    }
+
     /// `nil` for running steps, which the phone works out from its running workouts.
     public var healthKitIdentifier: String? {
         switch self {

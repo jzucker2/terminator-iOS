@@ -99,6 +99,8 @@ targets:
           - remote-notification
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
+          # Each backfill of older Health data, as iOS's continued processing task (0.30.0).
+          - $(PRODUCT_BUNDLE_IDENTIFIER).healthBackfill.*
         NSHealthShareUsageDescription: >-
           Terminator sends your weight, body measurements and daily step totals to your own
           terminator server, to show beside your activities.

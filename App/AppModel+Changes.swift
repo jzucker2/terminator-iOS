@@ -31,6 +31,14 @@ extension AppModel {
         try await engine?.deleteDay(day)
     }
 
+    static let refusalsSeenKey = "sync.refusalsSeenUntil"
+
+    /// Home's banner of refused changes, dismissed: they stay listed in Settings › Sync.
+    func markRefusalsSeen() {
+        refusalsSeenUntil = .now
+        UserDefaults.standard.set(refusalsSeenUntil, forKey: Self.refusalsSeenKey)
+    }
+
     func dismissSyncIssues() async {
         try? await engine?.store.dismissIssues()
     }
