@@ -165,6 +165,12 @@ logs directly from the Collector.
   account's); and maybe `TerminatorKit`'s API reference with DocC, beside the Sphinx pages. Once
   the site is live, the server's docs are to link it (its `ios-app.md` and README; asked in
   jzucker2/terminator#111, open).
+- [ ] **Link the docs site from the app** (once it's published, after 0.36.0 merges: until then
+  its address doesn't answer). Settings › Developer gets a "Docs" link to the site (and maybe
+  the server's docs beside it), opened in Safari as About's links are. The address goes in
+  `AppInfo` beside `repository`, so one place has it. About's "Roadmap" could then open the
+  site's roadmap page instead of the Markdown file on GitHub; to decide then. The app's
+  screens' words are its own (AGENTS.md), so nothing is needed from the server.
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
