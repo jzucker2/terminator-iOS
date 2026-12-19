@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import TerminatorKit
 import WidgetKit
@@ -14,7 +15,7 @@ struct TerminatorWidgetBundle: WidgetBundle {
 
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: WidgetSnapshot.widgetKind, provider: SnapshotProvider()) { entry in
+        AppIntentConfiguration(kind: WidgetSnapshot.widgetKind, intent: ChooseSportsIntent.self, provider: SnapshotProvider()) { entry in
             TodayWidgetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
                 .widgetURL(URL(string: "terminator://home"))
@@ -25,36 +26,81 @@ struct TodayWidget: Widget {
     }
 }
 
+/// The widget's one setting (Edit Widget): which sports it shows. None chosen, it shows every
+/// sport of the week, as Home does.
+struct ChooseSportsIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Sports"
+    static let description = IntentDescription("Show only the sports you choose, or leave it empty for every sport.")
+
+    @Parameter(title: "Sports", default: [])
+    var sports: [SportChoice]
+
+    init() {}
+}
+
+/// A sport to choose, as Home counts them: Running for runs of every kind, or a sport type.
+struct SportChoice: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Sport"
+    static let defaultQuery = SportQuery()
+
+    /// `Running`, or a Strava sport type (`Yoga`), as the snapshot's sums name them.
+    let id: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(SportType.displayName(id))") }
+}
+
+/// The sports offered: Running, the common sports, then any other in the cache.
+struct SportQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [SportChoice] {
+        identifiers.map(SportChoice.init)
+    }
+
+    func suggestedEntities() async throws -> [SportChoice] {
+        let done = WidgetSnapshot.url().flatMap(WidgetSnapshot.read)?.sportsDone ?? []
+        return WidgetSnapshot.sportChoices(sportsDone: done).map(SportChoice.init)
+    }
+}
+
 struct SnapshotEntry: TimelineEntry {
     let date: Date
     /// Nil when logged out, or before the app's first sync.
     let snapshot: WidgetSnapshot?
+    /// The sports chosen in Edit Widget, or none for every sport.
+    var chosen: [String] = []
 
     /// Today's steps, nil once the snapshot is from another day.
     var steps: Int? { snapshot?.steps(at: date) }
-    /// This week's totals, nil once the snapshot's week has ended.
-    var week: WidgetSnapshot? { snapshot.flatMap { $0.isThisWeek(date) ? $0 : nil } }
+    /// This week's count, sums and sports as chosen, nil once the snapshot's week has ended.
+    var week: (week: WidgetSnapshot.Sums, sports: [WidgetSnapshot.Sums])? {
+        snapshot.flatMap { $0.isThisWeek(date) ? $0.shown(chosen: chosen) : nil }
+    }
+    var units: UnitSystem { snapshot?.unitSystem ?? .metric }
+    /// What the week's count is of: one sport's name when one is chosen.
+    var weekTitle: String { chosen.count == 1 ? SportType.displayName(chosen[0]) : "This week" }
 }
 
-struct SnapshotProvider: TimelineProvider {
+struct SnapshotProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
         SnapshotEntry(date: .now, snapshot: .placeholder)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping @Sendable (SnapshotEntry) -> Void) {
+    func snapshot(for configuration: ChooseSportsIntent, in context: Context) async -> SnapshotEntry {
         let snapshot = WidgetSnapshot.url().flatMap(WidgetSnapshot.read)
-        completion(SnapshotEntry(date: .now, snapshot: context.isPreview ? snapshot ?? .placeholder : snapshot))
+        return SnapshotEntry(
+            date: .now, snapshot: context.isPreview ? snapshot ?? .placeholder : snapshot, chosen: configuration.sports.map(\.id)
+        )
     }
 
     /// One entry now and one when it goes out of date by itself (midnight, a new week), so a
     /// widget the app hasn't reloaded doesn't go on showing yesterday's steps as today's. The
     /// app reloads it whenever the snapshot changes.
-    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
+    func timeline(for configuration: ChooseSportsIntent, in context: Context) async -> Timeline<SnapshotEntry> {
         let now = Date.now
+        let chosen = configuration.sports.map(\.id)
         let snapshot = WidgetSnapshot.url().flatMap(WidgetSnapshot.read)
-        var entries = [SnapshotEntry(date: now, snapshot: snapshot)]
-        if let snapshot { entries.append(SnapshotEntry(date: snapshot.nextChange(after: now), snapshot: snapshot)) }
-        completion(Timeline(entries: entries, policy: .never))
+        var entries = [SnapshotEntry(date: now, snapshot: snapshot, chosen: chosen)]
+        if let snapshot { entries.append(SnapshotEntry(date: snapshot.nextChange(after: now), snapshot: snapshot, chosen: chosen)) }
+        return Timeline(entries: entries, policy: .never)
     }
 }
 
@@ -131,7 +177,7 @@ private struct WeekCount: View {
     var body: some View {
         let count = entry.week?.week.count ?? 0
         VStack(alignment: .leading, spacing: 2) {
-            Text("This week").font(.caption).foregroundStyle(.secondary)
+            Text(entry.weekTitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Text(count == 1 ? "1 activity" : "\(count) activities").font(.subheadline.bold())
         }
     }
@@ -162,7 +208,10 @@ private struct MediumView: View {
                     ForEach(week.sports.prefix(3)) { sport in
                         VStack(alignment: .leading, spacing: 0) {
                             Text("\(sport.name) · \(sport.count)").font(.caption.bold()).lineLimit(1)
-                            Text(sport.amounts(units: week.unitSystem)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            let amounts = sport.amounts(units: entry.units)
+                            if !amounts.isEmpty {
+                                Text(amounts).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -190,14 +239,20 @@ private struct StepsGauge: View {
 private struct RectangularView: View {
     let entry: SnapshotEntry
 
+    /// "3 activities this week", or with one sport chosen "2 Running this week".
+    static func countLine(_ count: Int, chosen: [String]) -> String {
+        if chosen.count == 1 { return "\(count) \(SportType.displayName(chosen[0])) this week" }
+        return count == 1 ? "1 activity this week" : "\(count) activities this week"
+    }
+
     var body: some View {
         let count = entry.week?.week.count ?? 0
         VStack(alignment: .leading, spacing: 1) {
             Label(entry.steps.map { "\($0.formatted()) steps" } ?? "No steps yet", systemImage: "figure.walk")
                 .font(.headline).lineLimit(1)
-            Text(count == 1 ? "1 activity this week" : "\(count) activities this week").lineLimit(1)
+            Text(Self.countLine(count, chosen: entry.chosen)).lineLimit(1)
             if let week = entry.week, week.week.distanceMeters > 0 {
-                Text(week.week.amounts(units: week.unitSystem)).foregroundStyle(.secondary).lineLimit(1)
+                Text(week.week.amounts(units: entry.units)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

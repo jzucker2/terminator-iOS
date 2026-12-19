@@ -33,9 +33,9 @@ import Testing
         ])
         #expect(snapshot.week.count == 6)
         #expect(snapshot.week.distanceMeters == 49000)
-        #expect(snapshot.sports.count == WidgetSnapshot.sportsKept)
-        // Most time first: the two runs together (95 minutes), then the ride, the yoga, the weights.
-        #expect(snapshot.sports.map(\.sport) == ["Running", "Ride", "Yoga", "WeightTraining"])
+        // Every sport, most time first: the two runs together (95 minutes), then the ride, the yoga,
+        // the weights, the walk.
+        #expect(snapshot.sports.map(\.sport) == ["Running", "Ride", "Yoga", "WeightTraining", "Walk"])
         #expect(snapshot.sports.first?.count == 2)
         #expect(snapshot.day == DayKey(rawValue: "2026-12-16"))
     }
@@ -58,6 +58,50 @@ import Testing
         later.steps = 6500
         #expect(!later.showsTheSame(as: first))
         #expect(!first.showsTheSame(as: nil))
+    }
+
+    @Test func chosenSportsShowOnlyThemInTheirOrderEvenWithNothingThisWeek() {
+        let snapshot = Self.snapshot(activities: [
+            Self.run(10, minutes: 50), Self.run(8, minutes: 45, sport: "TrailRun"), Self.run(30, minutes: 70, sport: "Ride")
+        ])
+        let all = snapshot.shown(chosen: [])
+        #expect(all.week == snapshot.week)
+        #expect(all.sports == snapshot.sports)
+
+        let chosen = snapshot.shown(chosen: ["Swim", "Running", "Running"])
+        #expect(chosen.sports.map(\.sport) == ["Swim", "Running"])  // once each, as chosen
+        #expect(chosen.sports[0].isEmpty)
+        #expect(chosen.week.count == 2)  // the two runs, not the ride
+        #expect(chosen.week.distanceMeters == 18000)
+        #expect(chosen.week.sport == nil)
+    }
+
+    @Test func theChoiceOfSportsIsRunningTheCommonOnesThenOthersDone() {
+        let snapshot = Self.snapshot(activities: [])
+        #expect(snapshot.sportsDone == [])
+        let choices = WidgetSnapshot.sportChoices(sportsDone: ["Running", "Kitesurf", "Yoga", "AlpineSki"])
+        #expect(choices.first == "Running")
+        #expect(!choices.contains("Run") && !choices.contains("TrailRun"))  // runs are one choice
+        #expect(choices.filter { $0 == "Yoga" }.count == 1)
+        #expect(Array(choices.suffix(2)) == ["AlpineSki", "Kitesurf"])
+    }
+
+    @Test func itKeepsEverySportDoneAsHomeCountsThem() {
+        let week = HomeSummary.week(containing: Self.wednesday, firstWeekday: 2, calendar: Self.calendar)
+        let snapshot = WidgetSnapshot(
+            madeAt: Self.wednesday, steps: nil, stepGoal: nil, units: .metric, week: week, activities: [],
+            sportsDone: ["Run", "TrailRun", nil, "Yoga", ""], calendar: Self.calendar
+        )
+        #expect(snapshot.sportsDone == ["Running", "Yoga"])
+    }
+
+    @Test func aSnapshotWrittenBeforeTheChoiceOfSportsIsStillRead() throws {
+        var older = try JSONSerialization.jsonObject(with: JSONCoding.makeEncoder().encode(Self.snapshot())) as? [String: Any]
+        older?.removeValue(forKey: "sportsDone")
+        let data = try JSONSerialization.data(withJSONObject: try #require(older))
+        let read = try JSONCoding.makeDecoder().decode(WidgetSnapshot.self, from: data)
+        #expect(read.sportsDone == nil)
+        #expect(read.steps == 6200)
     }
 
     @Test func itsStepsAreOnlyForTheDayItWasMade() {
@@ -128,6 +172,7 @@ extension StoreSuites {
             let inWeek = activities.filter { HomeSummary.isIn(week, start: $0.startDate) }
             #expect(snapshot.week.count == inWeek.count)
             #expect(snapshot.weekStart == week.start)
+            #expect(snapshot.sportsDone == Set(activities.compactMap { SportGroup.countedAs($0.sportType) }).sorted())
         }
 
         @Test func todayWaitingToBeDeletedHasNoSteps() async throws {
