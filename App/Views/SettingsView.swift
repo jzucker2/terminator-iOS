@@ -213,6 +213,7 @@ struct DeveloperSettingsView: View {
     @State private var changes = 0
     @State private var confirmingReset = false
     @State private var confirmingSwitch = false
+    @State private var confirmingBreak = false
     @State private var message: String?
 
     private static func describe(_ source: FeatureFlag.Source) -> String {
@@ -220,6 +221,24 @@ struct DeveloperSettingsView: View {
         case .phone: "Set on this phone"
         case .server: "From the server"
         case .appDefault: "The app's default"
+        }
+    }
+
+    private static let localDataFooter = "Reset forgets what's saved on this phone and downloads it again. You stay "
+        + "logged in. Break saved data is for testing: at the next launch the app can't read its saved data, and offers to start over."
+
+    private static let breakExplanation = "For testing Start Over. What's saved on this phone is replaced with data "
+        + "no version of the app can read, then downloaded again once you start over."
+
+    private func breakSavedData() async {
+        do {
+            try await model.askToBreakSavedData()
+            message = "At the next launch the saved data will be unreadable. Close the app from the app switcher, then open it."
+        } catch {
+            switch error {
+            case .changesWaiting(let count):
+                message = "\(count) change(s) haven't been sent yet. Send them first, so starting over can't lose them."
+            }
         }
     }
 
@@ -272,10 +291,12 @@ struct DeveloperSettingsView: View {
 
             Section {
                 Button("Reset local data", role: .destructive) { confirmingReset = true }
+                Button("Break saved data…", role: .destructive) { confirmingBreak = true }
+                    .accessibilityIdentifier("developer.breakSavedData")
             } header: {
                 Text("Local data")
             } footer: {
-                Text("Forgets what's saved on this phone and downloads it again. You stay logged in.")
+                Text(Self.localDataFooter)
             }
 
             if let message {
@@ -294,6 +315,11 @@ struct DeveloperSettingsView: View {
             Text(pending.isEmpty
                 ? "Everything is downloaded again from the server."
                 : "\(pending.count) change(s) haven't been sent yet and will be lost.")
+        }
+        .confirmationDialog("Break saved data?", isPresented: $confirmingBreak, titleVisibility: .visible) {
+            Button("Break at next launch", role: .destructive) { Task { await breakSavedData() } }
+        } message: {
+            Text(Self.breakExplanation)
         }
         .confirmationDialog("Switch server?", isPresented: $confirmingSwitch, titleVisibility: .visible) {
             Button("Log out", role: .destructive) { Task { await model.logOut() } }

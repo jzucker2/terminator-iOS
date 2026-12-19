@@ -192,18 +192,6 @@ logs directly from the Collector.
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
   change is queued, or say it's out of date? Nothing's wrong meanwhile, only behind.
-- [ ] **A Developer setting to break the saved data, for testing Start Over on a phone**
-  (0.9.0's recovery). Today Start Over is tested only by unit tests and in the simulator, with
-  a store planted on disk; no phone has a store no version matches any more. The setting
-  (Settings › Developer, beside the reset) would ask first, then record a flag. At the next
-  launch, before the store is opened, the app clears the flag (so it fires once), moves the
-  real store aside, and writes a small one in a shape no version has (the tests'
-  `ShapeNoVersionHas`, moved into the package). From there nothing is faked: the open fails,
-  the store is found to match no version, and the real alert shows. About 30 lines, in every
-  build behind the confirmation. It can't test the wait for the unlock, which needs iOS's real
-  file protection. To decide: whether it refuses while changes are waiting to be sent, so it
-  can't lose one (suggested). Worth doing before the next change to saved data that should be
-  checked on a phone.
 - [ ] **A UI test's launch can still fail on CI** ([Testing](testing.md), "Known flakes"): the
   warm-up's "Timed out while launching" hasn't come back since 0.8.3 (and on iOS 27.2 the first
   launch still takes 43 to 64 seconds, so it's still needed), but 0.8.4's first run had a
@@ -233,6 +221,15 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The widget's sports** (0.35.0): Edit Widget chooses which sports it shows (Running, the
+  common sports, any other done); none chosen, every sport of the week, as before. With some, the
+  week's count and totals are only theirs, and each shows even with nothing this week.
+- [x] **A Developer setting to break the saved data, for testing Start Over on a phone**
+  (0.35.0; 0.9.0's recovery): Settings › Developer › Break saved data asks, then the next launch
+  replaces the store with one no version matches, before opening it, once; the real alert shows.
+  Refused while changes wait to be sent, when asked and again at the launch (one queued after
+  asking stops it), so it can't lose one. It can't test the wait for the
+  unlock, which needs iOS's own file protection.
 - [x] **A widget** (0.34.0): today's steps toward the goal and this week's activities, on the
   Home Screen (small: the steps and the week's count; medium: each sport's too) and the Lock
   Screen (a ring of the steps, or a line of each). It shows what Home works out, from a snapshot

@@ -20,9 +20,13 @@ extension SyncStore {
         let day = try modelContext.fetch(FetchDescriptor<CachedDay>(predicate: #Predicate {
             $0.dayKey == today && $0.syncStateRaw != deleted
         })).first
+        // Every sport done, for the widget's choice: only the sport types, not whole activities.
+        var everySport = FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.syncStateRaw != deleted })
+        everySport.propertiesToFetch = [\.sportType]
+        let sportsDone = try modelContext.fetch(everySport).map(\.sportType)
         return WidgetSnapshot(
             madeAt: now, steps: day?.steps, stepGoal: profile.dailyStepGoal, units: profile.unitSystem, week: week,
-            activities: activities.map(\.amounts), calendar: calendar
+            activities: activities.map(\.amounts), sportsDone: sportsDone, calendar: calendar
         )
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import TerminatorKit
 import UIKit
 
@@ -21,6 +22,8 @@ struct AppConfiguration {
     /// Where the widget's snapshot is written (``WidgetSnapshot``): the app group's container, or
     /// nil for none (the fake server's runs, so a UI test never replaces the phone's widget).
     var widgetSnapshotURL: URL?
+    /// Where Developer's "Break saved data" is asked for (``TerminatorStore/askToBreak(defaults:)``).
+    var developerDefaults = UserDefaults.standard
 
     static let uiTestingArgument = "-ui-testing"
     /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
@@ -51,6 +54,19 @@ struct AppConfiguration {
             healthSource: HealthKitSource.isAvailable ? HealthKitSource() : nil, usesPush: true,
             widgetSnapshotURL: WidgetSnapshot.url()
         )
+    }
+
+    /// The app's container. First, if Developer's "Break saved data" asked for it, the store on
+    /// disk is replaced with one no version matches, so this open finds it as it would a real one.
+    func openStore() -> (container: ModelContainer, problem: TerminatorStore.StoreProblem?) {
+        if !inMemoryStore {
+            switch TerminatorStore.breakIfAsked(defaults: developerDefaults, at: storeURL ?? TerminatorStore.storeURL) {
+            case .broke: Log.app.notice("Broke the saved data, as asked in Settings › Developer")
+            case .refusedChangesWaiting: Log.app.notice("Didn't break the saved data: changes were waiting to be sent")
+            case .notBroken: break
+            }
+        }
+        return TerminatorStore.makeAppContainer(inMemory: inMemoryStore, at: storeURL)
     }
 
     static func fake(

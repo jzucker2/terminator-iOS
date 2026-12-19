@@ -70,8 +70,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
   server's web app has them, for daily weigh-ins. Swipe to delete.
 - **Widget:** today's steps toward your goal and this week's activities, on the Home Screen
-  (each sport's totals on the medium one) and the Lock Screen, as Home shows them. Up to date
-  after each sync; a tap opens Home.
+  (each sport's totals on the medium one) and the Lock Screen, as Home shows them, or only the
+  sports you choose in Edit Widget. Up to date after each sync; a tap opens Home.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
   and Totals open their page in the server's web app, in Safari, unless the server has no web
   app. The other way, the web app's "Open in the app" links open the same screen in the app.
@@ -120,7 +120,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   brought. When an ordinary update was already under way, it says so, follows that, and asks
   for everything once it's done.
 - **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
-  login tokens, resetting local data.
+  login tokens, resetting local data, and breaking the saved data on purpose to test Start Over
+  on a phone.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, the
   server's version, and both time zones, the one the server uses for you and the phone's (with what follows
   which when they differ). Report a bug (in Settings, and on the login screen) is what you write, plus

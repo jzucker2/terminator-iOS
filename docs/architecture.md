@@ -118,6 +118,19 @@ metadata to tell them apart (`TerminatorStore.StoreProblem`):
 - **It still can't be read on that second try** (a damaged file): the app runs from memory that
   launch, without an alert, as a later launch may open it.
 
+**Testing Start Over on a phone** (0.35.0). No phone's store matches no version by itself, so
+Settings › Developer has **Break saved data**: after asking, it records a flag
+(`TerminatorStore.askToBreak`), and the next launch, before opening the store
+(`AppConfiguration.openStore`), replaces it with one saved in a shape no version has
+(`breakIfAsked`, the tests' `ShapeNoVersionHas`) and forgets the flag, so it happens once. From
+there nothing is faked: the open fails, the store is found to match no version, and the real
+alert shows. It's refused while changes wait to be sent, since starting over would lose them,
+and asked again at the launch, since one can be queued after asking (offline): then the store
+is left as it is and the request forgotten. The cache it replaces comes back from the server.
+If the files can't be written (the phone still locked), the flag stays, and the store's open
+after the unlock (`AppModel.start`, through the same `openStore`) makes it, in that launch. It
+can't test the wait for the unlock itself, which needs iOS's own file protection.
+
 The screens read the model's current container (`RootView`), and are made again when it's
 replaced (`containerGeneration`). The alerts stay outside what's made again: an `.id` on the
 view that presents an alert at launch stops it showing, as an early version of this did. Bug
@@ -791,6 +804,12 @@ then have two writers) or use its login, so the app hands it a snapshot instead:
 - The widget never calls the server. Its timeline has an entry for now and one for when the
   snapshot goes out of date by itself: at midnight its steps are yesterday's and show as none,
   and once the week has ended its totals show as none, until the app syncs again.
+- **Which sports** (0.35.0): Edit Widget's "Sports" (`ChooseSportsIntent`, an App Intent the
+  widget reads, the app not involved) chooses some. None chosen, it shows the week and its
+  sports as Home does; with some, only those, in the order chosen, each even with nothing this
+  week, and the week's count and sums only theirs (`WidgetSnapshot.shown`). So the snapshot
+  keeps every sport of the week, and every sport in the cache (`sportsDone`) for the choices:
+  Running (runs of every kind as one), the common sports, then any other done.
 - Steps are a health value, so the file stays in the app group's container on the phone,
   protected until the first unlock after a restart (as the store is), so the Lock Screen's
   widget can read it on a locked phone. UI tests' fake server writes no snapshot, so a test run

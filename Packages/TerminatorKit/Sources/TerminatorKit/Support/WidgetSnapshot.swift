@@ -39,15 +39,15 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
     public var weekStart: Date
     public var weekEnd: Date
     public var week: Sums
-    /// Each sport's, runs of every kind as one, most time first: at most ``sportsKept``.
+    /// Each sport's this week, runs of every kind as one, most time first.
     public var sports: [Sums]
-
-    /// As many sports as the largest widget shows.
-    public static let sportsKept = 4
+    /// Every sport in the cache, as Home counts them (runs as one), for the widget's choice of
+    /// sports. Nil in a snapshot written before 0.35.0 (until the app writes it again).
+    public var sportsDone: [String]?
 
     public init(
         madeAt: Date, day: DayKey, steps: Int?, stepGoal: Int?, units: String, weekStart: Date, weekEnd: Date,
-        week: Sums, sports: [Sums]
+        week: Sums, sports: [Sums], sportsDone: [String]? = nil
     ) {
         self.madeAt = madeAt
         self.day = day
@@ -58,6 +58,7 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
         self.weekEnd = weekEnd
         self.week = week
         self.sports = sports
+        self.sportsDone = sportsDone
     }
 
     /// A count and its sums, for the week or one sport in it.
@@ -69,6 +70,9 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
         public var movingTimeSeconds: Int
 
         public var id: String { sport ?? "" }
+
+        /// Whether nothing was counted.
+        public var isEmpty: Bool { count < 1 }
 
         public init(sport: String?, count: Int, distanceMeters: Double, movingTimeSeconds: Int) {
             self.sport = sport
@@ -97,16 +101,45 @@ public struct WidgetSnapshot: Codable, Sendable, Equatable {
     }
 
     /// Home's week and sports for `activities`, the ones started in `week`, and that day's steps.
+    /// `sportsDone`: every activity's sport type in the cache, whenever it was.
     public init(
         madeAt: Date, steps: Int?, stepGoal: Int?, units: UnitSystem, week: DateInterval,
-        activities: [HomeSummary.Amounts], calendar: Calendar = .current
+        activities: [HomeSummary.Amounts], sportsDone: [String?] = [], calendar: Calendar = .current
     ) {
         let (total, sports) = HomeSummary.totals(of: activities)
         self.init(
             madeAt: madeAt, day: DayKey(date: madeAt, calendar: calendar), steps: steps, stepGoal: stepGoal,
             units: units.rawValue, weekStart: week.start, weekEnd: week.end, week: Sums(total),
-            sports: sports.prefix(Self.sportsKept).map(Sums.init)
+            sports: sports.map(Sums.init),
+            sportsDone: Set(sportsDone.compactMap(SportGroup.countedAs).filter { !$0.isEmpty }).sorted()
         )
+    }
+
+    /// What the widget shows of the week: with no sports `chosen`, the whole week and its sports
+    /// (most time first); with some, only those, in the order chosen, each even with nothing this
+    /// week, and the week's count and sums only theirs.
+    public func shown(chosen: [String]) -> (week: Sums, sports: [Sums]) {
+        guard !chosen.isEmpty else { return (week, sports) }
+        var seen = Set<String>()
+        let picked = chosen.filter { seen.insert($0).inserted }.map { sport in
+            sports.first { $0.sport == sport } ?? Sums(sport: sport, count: 0, distanceMeters: 0, movingTimeSeconds: 0)
+        }
+        let total = Sums(
+            sport: nil, count: picked.reduce(0) { $0 + $1.count },
+            distanceMeters: picked.reduce(0) { $0 + $1.distanceMeters },
+            movingTimeSeconds: picked.reduce(0) { $0 + $1.movingTimeSeconds }
+        )
+        return (total, picked)
+    }
+
+    /// The sports the widget offers to choose, as Home counts them: the groups (Running), then the
+    /// common sports not in one, then any other sport done, by name.
+    public static func sportChoices(sportsDone: [String]) -> [String] {
+        let common = SportGroup.all.map(\.name) + SportType.common.compactMap(SportGroup.countedAs)
+        var seen = Set<String>()
+        let first = common.filter { seen.insert($0).inserted }
+        let others = Set(sportsDone).subtracting(seen).sorted { SportType.displayName($0) < SportType.displayName($1) }
+        return first + others
     }
 
     public var unitSystem: UnitSystem { UnitSystem(rawValue: units) ?? .metric }

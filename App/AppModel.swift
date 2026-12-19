@@ -110,8 +110,8 @@ final class AppModel {
     /// The saved data couldn't be read, as when it's locked until the phone's first unlock:
     /// ``start()`` waits for the phone's protected data and opens it again.
     private(set) var waitsForUnlock: Bool
-    /// Where the store is kept, when a test gives it; nil for the app's own place.
-    let storeURL: URL?
+    /// What it runs against: kept to open the store again after the unlock (``storeURL``).
+    @ObservationIgnored let configuration: AppConfiguration
     private let protectedData: ProtectedData
     @ObservationIgnored private let changesCursors: ChangesCursors  // forgotten on log out
     @ObservationIgnored let widgetSnapshotURL: URL?  // the widget's snapshot (updateWidget), or nil
@@ -163,11 +163,11 @@ final class AppModel {
     @ObservationIgnored private var startTask: Task<Void, Never>?
 
     init(configuration: AppConfiguration = .current()) {
-        storeURL = configuration.storeURL
+        self.configuration = configuration
         protectedData = configuration.protectedData
         changesCursors = configuration.changesCursors
         widgetSnapshotURL = configuration.widgetSnapshotURL
-        let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore, at: configuration.storeURL)
+        let opened = configuration.openStore()
         container = opened.container
         storeProblem = opened.problem
         storeCouldNotOpen = opened.problem == .matchesNoVersion
@@ -206,7 +206,7 @@ final class AppModel {
         if waitsForUnlock {
             // Nothing runs from memory meanwhile, so nothing done in it is lost.
             await protectedData.becameAvailable()
-            let opened = TerminatorStore.makeAppContainer(inMemory: false, at: storeURL)
+            let opened = configuration.openStore()  // with a break asked for that the lock stopped
             container = opened.container
             storeProblem = opened.problem
             storeCouldNotOpen = opened.problem == .matchesNoVersion
