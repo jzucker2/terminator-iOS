@@ -149,8 +149,6 @@ logs directly from the Collector.
   - fewer, longer UI tests (one launch walking several screens), since each launch costs about
     7 seconds, keeping them stable as AGENTS.md asks.
 - [ ] **Localization**: the strings are in English only.
-- [ ] **A widget** with today's steps and the week's activities.
-
 - [ ] **A docs site**: the app's own docs as a site, like the server's. To decide what's best
   for an iOS project: DocC (Apple's, builds from the code's comments and articles, publishes to
   GitHub Pages, and documents `TerminatorKit`'s API too) or MkDocs, which the server uses (one
@@ -235,6 +233,11 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **A widget** (0.34.0): today's steps toward the goal and this week's activities, on the
+  Home Screen (small: the steps and the week's count; medium: each sport's too) and the Lock
+  Screen (a ring of the steps, or a line of each). It shows what Home works out, from a snapshot
+  the app writes to their app group after each sync and as it goes to the background; it never
+  calls the server, and asks to open the app when logged out. A tap opens Home.
 - [x] **Records** (0.33.0, #60; the server's 0.77.0 and 0.78.0): your fastest three efforts at
   each distance, all time or in a year (`GET /activities/records`; the years the server's
   `years` lists, from 0.78.0, or back to the oldest run the phone knows of from 0.77.0, which

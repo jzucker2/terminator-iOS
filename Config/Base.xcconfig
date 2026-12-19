@@ -4,6 +4,11 @@
 // The bundle id is $(BUNDLE_ID_PREFIX).terminator. The backend's APNS_TOPIC must match it.
 BUNDLE_ID_PREFIX = com.jzucker2
 
+// The app group the app and its widget share (the widget's snapshot). From the prefix, so a
+// developer's own prefix in Local.xcconfig gives their own group; Xcode registers it with
+// automatic signing.
+APP_GROUP = group.$(BUNDLE_ID_PREFIX).terminator
+
 // Needed to run on a phone (push and HealthKit need a provisioning profile). The simulator
 // builds without one.
 DEVELOPMENT_TEAM =
@@ -13,5 +18,5 @@ DEVELOPMENT_TEAM =
 // https:/$()/host.
 TERMINATOR_SERVERS =
 
-MARKETING_VERSION = 0.33.0
-CURRENT_PROJECT_VERSION = 40
+MARKETING_VERSION = 0.34.0
+CURRENT_PROJECT_VERSION = 41

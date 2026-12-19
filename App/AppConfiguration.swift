@@ -18,6 +18,9 @@ struct AppConfiguration {
     /// Where the last `GET /changes` cursor is kept: UserDefaults, or memory for the fake server
     /// (a new one each launch, which wouldn't know a cursor from the last).
     var changesCursors = ChangesCursors(defaults: .standard)
+    /// Where the widget's snapshot is written (``WidgetSnapshot``): the app group's container, or
+    /// nil for none (the fake server's runs, so a UI test never replaces the phone's widget).
+    var widgetSnapshotURL: URL?
 
     static let uiTestingArgument = "-ui-testing"
     /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
@@ -45,7 +48,8 @@ struct AppConfiguration {
         }
         return AppConfiguration(
             transport: URLSessionTransport(), credentials: KeychainCredentialStore(), inMemoryStore: false,
-            healthSource: HealthKitSource.isAvailable ? HealthKitSource() : nil, usesPush: true
+            healthSource: HealthKitSource.isAvailable ? HealthKitSource() : nil, usesPush: true,
+            widgetSnapshotURL: WidgetSnapshot.url()
         )
     }
 

@@ -114,6 +114,7 @@ final class AppModel {
     let storeURL: URL?
     private let protectedData: ProtectedData
     @ObservationIgnored private let changesCursors: ChangesCursors  // forgotten on log out
+    @ObservationIgnored let widgetSnapshotURL: URL?  // the widget's snapshot (updateWidget), or nil
     /// A start over is under way (``startOverWithNewSavedData()``).
     private var isStartingOver = false
     let api: APIClient
@@ -165,6 +166,7 @@ final class AppModel {
         storeURL = configuration.storeURL
         protectedData = configuration.protectedData
         changesCursors = configuration.changesCursors
+        widgetSnapshotURL = configuration.widgetSnapshotURL
         let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore, at: configuration.storeURL)
         container = opened.container
         storeProblem = opened.problem
@@ -390,6 +392,7 @@ final class AppModel {
         await engine?.cancelSyncs()
         try? await engine?.store.wipe()
         changesCursors.forgetAll()
+        forgetWidget()  // today's steps and the week are the last account's
         forgetHealthBackfill()
         await health?.reset()
         lastReport = nil
@@ -466,6 +469,7 @@ final class AppModel {
         // A `reset` pull starts the list's older pages again from its own end (a full Strava sync
         // may have brought older ones): a list that had reached the end goes on again.
         await recheckOlderActivities()
+        await updateWidget()
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
         }
