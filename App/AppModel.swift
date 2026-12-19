@@ -47,6 +47,8 @@ final class AppModel {
     var isBackfillingHealth = false
     var healthBackfillError: String?
     @ObservationIgnored var healthBackfillWork: Task<Void, Never>?
+    /// Goes up with each log out and reset of local data: a backfill's answers from before are dropped.
+    @ObservationIgnored var healthBackfillGeneration = 0
     /// Each kind's `keep_within`, for a `keep` goal: remembered from the server's last answer.
     var keepLimits = MeasurementKeepLimits.saved()
     /// Whether ``keepLimits`` were read since this launch or login.
@@ -332,10 +334,8 @@ final class AppModel {
     func resetLocalData() async {
         await engine?.cancelSyncs()  // a pull under way would otherwise write into the wiped cache
         try? await engine?.store.wipe()
-        healthBackfillWork?.cancel()  // its progress goes with the reset
+        forgetHealthBackfill()  // its progress goes with the reset
         await health?.reset()
-        healthBackfill = nil
-        healthBackfillError = nil
         lastReport = nil
         selectedActivityID = nil
         openedInjuryID = nil
@@ -393,12 +393,10 @@ final class AppModel {
         await engine?.cancelSyncs()
         try? await engine?.store.wipe()
         changesCursors.forgetAll()
-        healthBackfillWork?.cancel()
+        forgetHealthBackfill()
         await health?.reset()
         lastReport = nil
         lastHealthUpload = nil
-        healthBackfill = nil
-        healthBackfillError = nil
         selectedActivityID = nil
         openedInjuryID = nil
         selectedTab = .home

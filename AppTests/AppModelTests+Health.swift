@@ -181,4 +181,43 @@ extension AppModelTests {
         #expect(model.healthBackfill == nil)
         #expect(HealthBackfillProgress.saved() == nil)
     }
+
+    /// Stop tapped while a backfill is still starting (reading Health's oldest day): it stops,
+    /// and nothing is saved or sent.
+    @Test func stopWorksWhileABackfillStarts() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        let uploads = server.withState { $0.uploads.count }
+        source.gate.hold("earliest")
+        let starting = Task { await model.startHealthBackfill(.everything) }
+        await source.gate.arrival(of: "earliest")
+        #expect(model.isBackfillingHealth)
+        model.stopHealthBackfill()
+        source.gate.release("earliest")
+        await starting.value
+        #expect(!model.isBackfillingHealth)
+        #expect(model.healthBackfill == nil && HealthBackfillProgress.saved() == nil)
+        #expect(server.withState { $0.uploads.count } == uploads)
+    }
+
+    /// Resetting local data while a backfill starts: its answer doesn't bring it back.
+    @Test func aResetWhileABackfillStartsForgetsIt() async throws {
+        Self.forgetHealth()
+        defer { Self.forgetHealth() }
+        let source = FakeHealthSource()
+        let model = try await connected(to: source)
+        source.gate.hold("earliest")
+        let starting = Task { await model.startHealthBackfill(.everything) }
+        await source.gate.arrival(of: "earliest")
+        let resetting = Task { await model.resetLocalData() }
+        // The reset stops the backfill first; let the held read answer once it has.
+        while model.healthBackfillGeneration == 0 { await Task.yield() }
+        source.gate.release("earliest")
+        await starting.value
+        await resetting.value
+        #expect(model.healthBackfill == nil && HealthBackfillProgress.saved() == nil)
+        #expect(model.healthBackfillError == nil)
+    }
 }
