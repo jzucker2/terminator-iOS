@@ -167,6 +167,8 @@ team, tell the user to set it there.
   `Testing/` (`FakeTerminatorServer`, `FakeHealthSource`).
 - `NotificationContent/`: the Notification Content Extension. It builds a notification's
   buttons from its payload (`PushPayload.choices`); the app handles the taps.
+- `Widget/`: the widget extension. It reads the `WidgetSnapshot` the app writes to their app
+  group after each sync (`AppModel.updateWidget`), and never calls the server or opens the store.
 - `AppTests/` (Swift Testing, hosted), `AppUITests/` (XCTest, run with `-ui-testing`).
 - `Config/`: xcconfigs. `Local.xcconfig` (git-ignored) holds a developer's team id, bundle id
   prefix and servers.

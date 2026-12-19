@@ -18,6 +18,7 @@ How the app is put together, and how offline mode works. For the server's side s
 - [Links from the web app](#links-from-the-web-app)
 - [Apple Health](#apple-health)
 - [Push notifications](#push-notifications)
+- [The widget](#the-widget)
 - [Feature switches](#feature-switches)
 - [Testing without a server](#testing-without-a-server)
 
@@ -513,6 +514,8 @@ app**, `terminator://open?v=1&server=…&page=…`, following the server's
 - The server's `tests/app_link_cases.json` writes the format down case by case, and
   `ServerAppLinkTests` checks `AppLink` against a copy of it, as it is.
 
+The widget's tap opens `terminator://home`: Home, whatever tab was open (0.34.0).
+
 **Without the web app.** `GET /client-config` says whether the server has its web app
 (`web_app`, its 0.75.0; `WEB_ENABLED`). Without one every page is a 404, so "Open on the server"
 is hidden. The answer is remembered on the phone, and forgotten at log out; a server older than
@@ -771,6 +774,27 @@ To try a notification in the simulator without a server:
 ```bash
 xcrun simctl push booted docs/samples/run-shoes.apns   # or run-rename.apns, run-stretch.apns, workout.apns, yoga.apns, sync-done.apns, injury-check-in.apns
 ```
+
+## The widget
+
+The Home and Lock Screen widget (`Widget/`, 0.34.0) shows today's steps toward the goal and this
+week's activities. It's a process of its own and can't open the app's store (SwiftData would
+then have two writers) or use its login, so the app hands it a snapshot instead:
+
+- `SyncStore.widgetSnapshot` works it out from the cache as Home does (`HomeSummary`: the week
+  from the account's week start, runs of every kind as one, changes still queued on top, a day
+  waiting to be deleted not counted), off the main thread.
+- `AppModel.updateWidget` writes it as `WidgetSnapshot.json` in the app group's container, after
+  each sync and as the app goes to the background (for changes made since), and reloads the
+  widget only when what it shows changed: iOS limits how often a widget reloads from the
+  background. A log out deletes the file, and the widget asks to open the app.
+- The widget never calls the server. Its timeline has an entry for now and one for when the
+  snapshot goes out of date by itself: at midnight its steps are yesterday's and show as none,
+  and once the week has ended its totals show as none, until the app syncs again.
+- Steps are a health value, so the file stays in the app group's container on the phone,
+  protected until the first unlock after a restart (as the store is), so the Lock Screen's
+  widget can read it on a locked phone. UI tests' fake server writes no snapshot, so a test run
+  never replaces the phone's widget.
 
 ## Feature switches
 

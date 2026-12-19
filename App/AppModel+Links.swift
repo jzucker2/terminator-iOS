@@ -19,6 +19,13 @@ extension AppModel {
         case "signup":
             openInvite(url)
             return
+        case "home":
+            // The widget's tap: Home, whatever was open (logged out, the login screen shows).
+            // Closing the sheets first, as `show` does, or Totals or Records would cover it.
+            showsTotals = false
+            showsRecords = false
+            selectedTab = .home
+            return
         default:
             break
         }

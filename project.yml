@@ -41,6 +41,7 @@ targets:
     dependencies:
       - package: TerminatorKit
       - target: TerminatorNotificationContent
+      - target: TerminatorWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).terminator
@@ -73,6 +74,9 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
+        # Shared with the widget, which reads the snapshot the app writes there.
+        com.apple.security.application-groups:
+          - $(APP_GROUP)
     info:
       path: App/Info.plist
       properties:
@@ -119,6 +123,7 @@ targets:
           # must be https.
           NSAllowsLocalNetworking: true
         TerminatorServers: $(TERMINATOR_SERVERS)
+        TerminatorAppGroup: $(APP_GROUP)
         # Replaced with the git commit by the "Stamp the git commit" build phase, for About.
         TerminatorCommit: unknown
 
@@ -153,6 +158,36 @@ targets:
               - terminator.workout
             UNNotificationExtensionInitialContentSizeRatio: 0.01
             UNNotificationExtensionUserInteractionEnabled: false
+
+  # The Home and Lock Screen widget: today's steps and this week's activities, from the snapshot
+  # the app writes to their app group (WidgetSnapshot). It never calls the server.
+  TerminatorWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+    dependencies:
+      - package: TerminatorKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).terminator.widget
+        PRODUCT_NAME: TerminatorWidget
+    entitlements:
+      path: Widget/TerminatorWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(APP_GROUP)
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Terminator
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        TerminatorAppGroup: $(APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
   TerminatorTests:
     type: bundle.unit-test
