@@ -5,6 +5,8 @@
 App/Info.plist
 NotificationContent/Info.plist
 App/Terminator.entitlements
+Widget/Info.plist
+Widget/TerminatorWidget.entitlements
 xcuserdata/
 DerivedData/
 build/

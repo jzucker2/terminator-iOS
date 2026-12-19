@@ -69,6 +69,9 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   shows its change since the one before, green toward your goal for it and red away (goals are
   picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
   server's web app has them, for daily weigh-ins. Swipe to delete.
+- **Widget:** today's steps toward your goal and this week's activities, on the Home Screen
+  (each sport's totals on the medium one) and the Lock Screen, as Home shows them. Up to date
+  after each sync; a tap opens Home.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
   and Totals open their page in the server's web app, in Safari, unless the server has no web
   app. The other way, the web app's "Open in the app" links open the same screen in the app.
@@ -274,6 +277,8 @@ App/                    The app target: SwiftUI views, AppModel, HealthKit, push
   Health/               HealthKitSource: HealthKit's calls for the package's HealthSync
   Push/                 Notification permission, categories and the APNs token
   Diagnostics/          About's facts, bug reports, and the logs kept for them
+Widget/                 The Home and Lock Screen widget, from the snapshot the app writes
+NotificationContent/    The notification buttons' extension
 Packages/TerminatorKit/ Everything that doesn't need UIKit or HealthKit, tested on the Mac
   API/                  APIClient, endpoints, the server's JSON (DTOs)
   Auth/                 The keychain login

@@ -19,6 +19,10 @@ extension AppModel {
         case "signup":
             openInvite(url)
             return
+        case "home":
+            // The widget's tap: Home, whatever was open (logged out, the login screen shows).
+            selectedTab = .home
+            return
         default:
             break
         }

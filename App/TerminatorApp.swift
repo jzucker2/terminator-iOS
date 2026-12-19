@@ -34,6 +34,8 @@ struct TerminatorApp: App {
                     time.end()
                 }
                 LogArchive.saveInBackground()  // for the next bug report
+                // Changes made since the last sync (a run renamed, a day deleted) show on it too.
+                Task { await appDelegate.model.updateWidget() }
             default:
                 break
             }

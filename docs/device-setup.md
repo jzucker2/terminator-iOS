@@ -38,6 +38,9 @@ Automatic signing turns on what `App/Terminator.entitlements` lists (it's genera
   (from `APS_ENVIRONMENT` in `Config/*.xcconfig`).
 - **HealthKit**, with **Background Delivery**.
 - **Background Modes**: background fetch and remote notifications (in `Info.plist`).
+- **App Groups**, `group.<BUNDLE_ID_PREFIX>.terminator` (`APP_GROUP` in `Config/Base.xcconfig`),
+  shared with the widget, which reads the snapshot the app writes there. Automatic signing
+  registers the group with your team, from your prefix.
 
 If Xcode says a capability isn't on for the app id, turn it on under Certificates,
 Identifiers & Profiles › Identifiers.
@@ -76,6 +79,10 @@ The buttons come from a Notification Content Extension embedded in the app
 your team; it has no entitlements or capabilities of its own, and `APNS_TOPIC` stays the app's
 id.
 
+The widget is another extension, `<BUNDLE_ID_PREFIX>.terminator.widget`, with the app group as
+its one entitlement (`Widget/TerminatorWidget.entitlements`, generated). A build signed without
+the group still runs: the app writes no snapshot, and the widget asks to open the app.
+
 ## Entitlements reference
 
 | Entitlement | Value | Why |
@@ -84,6 +91,7 @@ id.
 | `com.apple.developer.healthkit` | `true` | Reading Apple Health |
 | `com.apple.developer.healthkit.access` | `[]` | No clinical records |
 | `com.apple.developer.healthkit.background-delivery` | `true` | Woken when Health gets new samples |
+| `com.apple.security.application-groups` | `group.<prefix>.terminator` | The widget's snapshot (app and widget) |
 
 | Info.plist key | Why |
 | --- | --- |
@@ -95,3 +103,4 @@ id.
 | `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh`; and `<bundle id>.healthBackfill.*`, iOS's continued task for each backfill of older Health data (0.30.0) |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | `http` to local servers only |
 | `TerminatorServers` | Servers for the login screen's picker, from `TERMINATOR_SERVERS` |
+| `TerminatorAppGroup` | The app group, from `APP_GROUP`, where the app and the widget find the snapshot |
