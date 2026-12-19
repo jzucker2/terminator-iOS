@@ -40,12 +40,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   server's 0.50.0) for activities older than the phone keeps, which Home's list can't see now.
   Asked for on the server's roadmap ("The iOS app"). To decide: how far back to ask, and
   whether it's online only or kept in the cache.
-- [ ] **Opening the web app's links in the app**: an activity, a measurement, an injury and the
-  rest opened on the matching screen from an "Open in the app" link on the web app's pages.
-  On the server's roadmap ("For the iOS app"), not built there yet; to decide with it: a custom
-  scheme (`terminator://activities/<id>`, any server, but iOS asks before opening) or universal
-  links (each server's domain in the app's associated domains, and its
-  `apple-app-site-association`, so better for one known server). Ids only, never tokens.
 
 ### Apple Health
 
@@ -196,15 +190,8 @@ logs directly from the Collector.
   ahead or far back, beside the same days sent again. The cleanup, and refusing such days from
   now on, is the server's: terminator#94. Nothing for the app to do unless the server asks it to
   send older days again.
-- [ ] **Hide "Open on the server" when the web app is off** (0.25.0): a server with
-  `WEB_ENABLED=false` answers the links with a 404, and nothing tells the app. The server's
-  `GET /client-config` (or `/version`) could say whether its web app is on; the app would then
-  show the links only when it is. Needs the server's side first.
 - [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
   (`by_preset`) as well as by sport; Totals only offers sports.
-- [ ] **Open an activity from an injury's course** (0.20.0): the course lists each day's
-  activities but doesn't open them. One that's cached could open its page; one older than the
-  cache would need `GET /activities/{id}`.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
@@ -249,6 +236,20 @@ logs directly from the Collector.
   made offline.)
 
 ## Done
+
+- [x] **Opening the web app's links in the app** (0.31.0): the web app's "Open in the app"
+  links (`terminator://open`, the server's 0.75.0) open the same screen: an activity, an injury,
+  gear, measurements, the rotation (on Home) and Totals. Only for the server the app is logged
+  in to; another server's link, a newer version or a page without a screen says why. An
+  activity older than the cache is read from the server and stored. `ServerAppLinkTests` copies
+  the server's `tests/app_link_cases.json`. A custom scheme, as the server chose; universal
+  links stay on its roadmap.
+- [x] **Hide "Open on the server" when the web app is off** (0.31.0): `web_app` in
+  `GET /client-config` (the server's 0.75.0); a server older than that doesn't say, and the
+  links show.
+- [x] **Open an activity from an injury's course** (0.31.0): a tap opens it on Activities,
+  read from the server first when it's older than the cache; a notification's Open does the
+  same.
 
 - [x] **More switches for Apple Health sync** (0.30.0): a switch per kind under the groups
   (Settings › Apple Health › Choose kinds; running steps go only with steps), and "Upload

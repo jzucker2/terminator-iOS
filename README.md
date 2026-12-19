@@ -62,7 +62,8 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
   server's web app has them, for daily weigh-ins. Swipe to delete.
 - **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
-  and Totals open their page in the server's web app, in Safari.
+  and Totals open their page in the server's web app, in Safari, unless the server has no web
+  app. The other way, the web app's "Open in the app" links open the same screen in the app.
 - **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
   better or worse, a note); an injury's page shows whether it's current, its latest pain and a
