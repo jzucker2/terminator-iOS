@@ -9,11 +9,11 @@ final class LoginUITests: UITestCase {
         waitForHome()
 
         openSettings()
-        // Log out is at the end of a long form, which loads rows as they scroll into view.
+        // Log out is at the end of a long form, which makes rows as they scroll into view.
+        // `scrollTo` looks for the row before asking whether it can be tapped: asking first, of a
+        // row not made yet, retries over the whole form and once timed out on CI (0.32.0).
         let logOut = app.buttons["settings.logout"]
-        for _ in 0..<8 where !logOut.isHittable {
-            app.swipeUp()
-        }
+        scrollTo(logOut)
         XCTAssertTrue(logOut.waitForExistence(timeout: 5))
         logOut.tap()
         let alert = app.alerts["Log out?"]
