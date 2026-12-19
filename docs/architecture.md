@@ -374,8 +374,15 @@ A `4xx` other than `401`, `408` or `429` won't work on a retry (a `422`, or a `4
 or edit on Strava without write permission, or for removing gear while the server doesn't allow
 it). The operation is dropped, its change is undone here (a rename or edit is reverted by the
 next pull, which pulls everything after a refusal; a deleted measurement comes back), and a
-`SyncIssue` is stored. Settings › Sync lists them until dismissed: a refusal shows the next
-time the app is opened, not as a notification.
+`SyncIssue` is stored. Settings › Sync lists them until dismissed, and Home has a count that
+opens it.
+
+**Shown more prominently (0.30.0).** A change made from a notification's button is sent at once,
+usually with the app in the background; refused then, a local notification says so with the
+server's reason (`RefusedChangeNotice`), and a tap opens the activity. Home also shows a banner at
+the top listing the changes refused since it was last dismissed (`refusalsSeenUntil`, kept in
+`UserDefaults` rather than on `SyncIssue`, so the cache's schema doesn't change), with "Show in
+Settings" and "Dismiss"; dismissing it leaves them listed in Settings.
 
 ### Sending again safely
 
@@ -387,7 +394,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 
 | Request | Sent again |
 | --- | --- |
-| `POST /apple-health/samples` (batches) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
+| `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
@@ -480,8 +487,8 @@ too (`AppModelTests+Health`). Calls overlap only at its waits, and each is safe 
 - An upload asked for while one runs shares it if that one sends every group switched on, and
   otherwise waits for it to end and then sends what's switched on then (as saved, not as it
   was when asked). One waiting across a log out or reset sends nothing.
-- A group's switch remembers the last choice asked for, so a permission answer that comes late
-  can't switch a group back on after it was turned off.
+- A group's or kind's switch remembers the last choice asked for, so a permission answer that
+  comes late can't switch it back on after it was turned off.
 
 **What the user switches on (0.27.0).** Settings › Apple Health shows "Connect Apple Health"
 until Health has been asked, then "Sync with Apple Health" and a switch each for body
@@ -495,6 +502,42 @@ With the sync off, nothing is read and "Send now" is hidden. Health never says w
 was refused, so when an upload brings nothing and nothing has ever come from Health on this
 phone, Settings says so and links to iOS's Settings. These are the user's choices, apart from
 the `healthSync` feature switch (whether the feature is there at all).
+
+**A switch per kind, and when uploads happen (0.30.0).** Under the groups, "Choose kinds" has a
+switch for each kind (`HealthSyncKind`: weight but not body fat), kept as the kinds off, so a kind
+added later starts on. A kind off is treated as a group off: not asked for, read, watched or sent,
+its anchor kept. Running steps are counted from steps inside running workouts, so they're sent
+only with steps; steps switched back on ask Health about workouts too. Two more switches:
+
+- **Upload automatically** (on by default): new data sent on its own, from Health's observers,
+  a background refresh and a switch turned on. Off, nothing is watched, and only "Send now",
+  pulling to refresh on Health and a backfill send (`uploadHealth(automatically:)`).
+- **Upload in the background**, shown under it: whether HealthKit may wake the app
+  (`startObserving(_:wakesApp:)` turns background delivery off for every type, the observers
+  staying), and whether a background refresh sends Health data. Off, uploads still happen while
+  the app runs. So background is a choice within automatic, never on its own.
+
+**Sending older days (0.30.0).** Every upload sends the last week of daily totals; measurements
+need no backfill, as each kind's first read has no anchor and so sends everything. "Send older
+daily totals" (6 months, 1 year, 2 years or everything) sends the daily totals switched on
+further back (`HealthSync.startBackfill` and `backfill`):
+
+- Oldest first, 200 days a step (the server's 1000 entries an upload, for five kinds), with a
+  second's pause between steps. Everything starts at Health's oldest day for those kinds, never
+  before 1990, which the server refuses.
+- Its progress (`HealthBackfillProgress`) is saved after each step, so one stopped (by the user,
+  iOS, going offline, the app quitting) carries on from the oldest day not yet sent with
+  "Continue". Sending a day again is safe: the server replaces a day's totals. A log out stops it
+  and forgets it; a daily total switched off meanwhile isn't sent.
+- One at a time. The server doesn't rate-limit Health uploads (its `docs/apple-health.md` has no
+  limit), so nothing here waits for a `Retry-After`: a `429`, like any failure, stops it with its
+  progress kept.
+- It runs inside iOS 26's continued processing task (`HealthBackfillTask`,
+  `BGContinuedProcessingTask`, identifiers `<bundle id>.healthBackfill.*` in Info.plist), asked
+  for when the user starts it, so it goes on after they leave the app, its progress shown by iOS;
+  iOS stopping it (the user cancels it there) stops it as "Stop" does. When iOS won't run one now
+  (submitted with `.fail`), it runs while the app is open instead. It's never started again by
+  itself: iOS allows these only for something the user started.
 
 **Measurement goals (0.27.0).** A measurement's change since the one before follows the
 server's rule (its `docs/apple-health.md`, "Goals"), so the app and the web app agree: worked

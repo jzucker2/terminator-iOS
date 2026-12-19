@@ -21,10 +21,6 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
   sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
   on relaunch, and can't sort; measurements and devices have neither.
-### Notifications
-
-- [ ] **Show refused notification actions** on the next launch more prominently than
-  Settings › Sync.
 
 ### Activities
 
@@ -58,35 +54,12 @@ where it fails, how, since when, and what it covered. None at the moment.
   their routes, nutrition, mindful minutes), and read back what's useful in the app. To decide
   with the server: which kinds it accepts (its `apple-health.md`), and each kind's permission,
   background delivery and batching here. The items below are parts of it.
-- [ ] **More switches for Apple Health sync**, after 0.27.0's ("Sync with Apple Health" and a
-  switch each for body measurements and daily totals, in Settings › Apple Health):
-  - **Separate switches for background and automatic uploads**, when they're built:
-    "Upload automatically" (sends new Health data on its own, whenever the app runs: on opening,
-    after a sync, from Health's observers while it's open) and "Upload in the background"
-    (lets iOS wake the app to send: Health's background delivery, and any `BGProcessingTask`
-    from "Investigate background uploads"). They overlap (background uploads are automatic
-    ones too), so to define then: whether background is a choice under automatic, what each
-    turns on and off exactly, and what "Send now" does with both off.
-  - **A switch per kind** within each group (weight but not body fat), and activities
-    (workouts) once the app sends them. A kind switched off isn't read, and isn't asked
-    permission for.
-  - Maybe remembered on the server too, if they should apply to every phone (it would need a
-    preference for them); 0.27.0's are this phone's.
-- [ ] **Backfill Health history**: send older data on request, in steps of 6 months, 1 year,
-  2 years or everything, from Settings › Health. Measurements already go back to the start
-  (their first anchored query has no anchor); daily totals go back only seven days, so a
-  backfill is mostly theirs, and each new kind's (sleep, heart rate) once the app sends more.
-  Sent oldest first in the server's batches (at most 1000 entries an upload, about 200 days of
-  every daily kind), with progress shown, resumable after being stopped or going offline, and
-  safe to run again (the server replaces a day's totals). Rate-limited on both sides: a pause
-  between batches here, honouring 429 and `Retry-After`, and run while charging or in a
-  `BGProcessingTask` for "everything". To decide with the server: whether it wants its own
-  limit for backfills, and whether to send the range first so it can say how much it'll take.
 - [ ] **Investigate background uploads**: whether Health's background delivery (hourly at best,
   per kind) is enough, or a `BGProcessingTask` should also upload when charging, catch up after
   a missed wake, and send large first uploads in pieces. Measure how often iOS really wakes the
-  app, how long it may run, and what that costs in battery, then decide what "Upload automatically"
-  turns on.
+  app, how long it may run, and what that costs in battery, then decide whether "Upload in the
+  background" (0.30.0, HealthKit's background delivery and the background refresh) should turn
+  more on.
 - [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
   renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
   `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
@@ -206,6 +179,11 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
+  `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
+  which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
+  leaving the app, and that cancelling it in iOS's UI stops it with "Continue" left in Settings.
+  If iOS refuses it for want of a background mode, add the one it asks for in `project.yml`.
 - [ ] **Activities' filters and search reach only the cache** (0.29.0): older activities come
   into the list as it scrolls, so a filter or a search shows what's cached, and the list's last
   row reads older pages while it's on screen (all of them, when few match). The server's
@@ -272,6 +250,26 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **More switches for Apple Health sync** (0.30.0): a switch per kind under the groups
+  (Settings › Apple Health › Choose kinds; running steps go only with steps), and "Upload
+  automatically" with "Upload in the background" under it. Automatic off: nothing is watched, and
+  only Send now, pulling to refresh on Health and a backfill send. Background off: HealthKit no
+  longer wakes the app (background delivery off, no Health upload in a background refresh), and
+  uploads go on while it's open. Kept on this phone; remembering them on the server for every
+  phone would need a preference there, not asked for yet.
+- [x] **Backfill Health history** (0.30.0): "Send older daily totals" in Settings › Apple
+  Health, 6 months, 1 year, 2 years or everything (from Health's oldest day, never before 1990).
+  Oldest first, 200 days an upload with a second's pause between, progress shown and saved after
+  each step, so it carries on with "Continue" after being stopped, going offline or the app
+  quitting, and safe to run again. It runs in iOS 26's `BGContinuedProcessingTask`, so it goes on
+  after leaving the app, with iOS showing its progress, and only while the app is open when iOS
+  won't run one. Measurements needed none (each kind's first read sends everything). The server
+  doesn't rate-limit Health uploads, so it asked nothing of it: a failure, `429` included, stops
+  it with its progress kept.
+- [x] **Show refused notification actions** (0.30.0): a change made from a notification's
+  button that the server refuses is said at once in a local notification with the server's
+  reason (a tap opens the activity), and in a banner at the top of Home until dismissed, besides
+  Settings › Sync's list.
 - [x] **"Running" in the Activities and Totals filters** (0.29.0), as the server's web app has
   it since its 0.72.0: the filter's sports start with "Running, every kind" (Run, Trail Run and
   Virtual Run together, `SportGroup`) when more than one kind of run is cached. The list matches
