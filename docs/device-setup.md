@@ -92,6 +92,6 @@ id.
 | `NSCameraUsageDescription` | Shown before scanning the server's QR code for logging in |
 | `CFBundleURLTypes`: `terminator` | The server's QR code link (`terminator://pair?...`), opened by the Camera app |
 | `UIBackgroundModes`: `fetch`, `remote-notification` | Background refresh; notifications that wake the app |
-| `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh` |
+| `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh`; and `<bundle id>.healthBackfill.*`, iOS's continued task for each backfill of older Health data (0.30.0) |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | `http` to local servers only |
 | `TerminatorServers` | Servers for the login screen's picker, from `TERMINATOR_SERVERS` |
