@@ -34,8 +34,10 @@ extension AppModelTests {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         model.selectedTab = .activities
+        model.showsRecords = true  // a sheet over every tab, which would hide Home
         await model.open(URL(string: "terminator://home")!)
         #expect(model.selectedTab == .home)
+        #expect(!model.showsRecords)
         #expect(model.notice == nil)  // not read as a broken login link
     }
 }
