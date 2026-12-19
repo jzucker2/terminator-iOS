@@ -222,6 +222,7 @@ Newest first. "Kept" means it's in place now.
 
 | Release | Tried | Result | Kept? |
 | --- | --- | --- | --- |
+| 0.33.0 | The helpers that look before acting (`scrollTo`, `scrollBackTo`, `type`, and `tap(_:until:)` in place of `openTab`'s, `openSettings`' and Gear's own loops) stop looking once it's there: they were `for _ in 0..<8 where !isOnScreen(element)`, and a `where` skips an iteration but doesn't end the loop, so each call looked every time, 16 queries for `scrollTo` with the row on screen from the start | Found from master's run for 0.32.0, where `testReportABugBeforeLoggingIn` took 118.5 seconds (25 to 30 before): with the bug report's long preview on screen each query took 1 to 6 seconds, so `scrollTo` spent 40 seconds looking at a row already there. Locally that test went from about 25 seconds to 15. CI after: see 0.33.0's pull request | Yes |
 | 0.8.3 | Testing on the newest iOS runtime installed, not the oldest (`scripts/simulator-destination.sh`) | Not a speed-up but a fix: the oldest (27.0) simulator's keyboard crashed at launch under Xcode 27.2, hanging a test for 11 minutes ("Known flakes"). First run on 27.2: every shard passed, testing 3.2, 2.8 and 3.6 minutes, the run 12.4 minutes; the first warm-up launch still 43 to 64 seconds, so the warm-up stays. CI's log now names the simulator and its iOS version (0.8.4) | Yes |
 | 0.8.3 | Warming up the simulator before the tests (`scripts/warm-up-simulator.sh`: launch the app until a launch is quick), against the first-launch timeout ("Known flakes") | First run: no launch timeout, and testing even (3.3, 3.4, 3.5 minutes). The wait moved rather than vanished: boot 79 to 103 seconds, then `simctl install` about 4 minutes (it waits out the simulator's first-boot work), then launches of 25 to 68 seconds, then 2 to 19, then quick; the tests started about 12 seconds after. Each shard's test step 11.3 to 12.2 minutes, against 5.7 to 14.8 before: about the same on average, much steadier. To confirm over more runs that the timeout has stopped | Yes, being confirmed |
 | 0.8.3 | A third shard of the app's tests (Settings; Login and Profile; everything else) | The longest testing phase went from 5.3 minutes to 3.9 (testing 3.7, 3.9 and 2.4). The run as a whole took 12.8 minutes against 10.8, because one shard's simulator boot took 6.2 minutes (another's 2.4, on the same setup): the boot's spread swamps the saving in a single run. Rebalanced (Profile moved to shard 3, for about 3.7, 3.0 and 3.4 minutes of testing), to be judged over a few runs | Yes |
@@ -246,6 +247,11 @@ try running things side by side on one runner again (an early boot, clones) with
 runner; spread the work across runners instead. And leave booting to `xcodebuild test`: the
 simulator being "booted" (`simctl bootstatus`) isn't the same as it being ready to launch an
 app, and taking the boot out of `xcodebuild`'s hands made it slower.
+
+**The lesson of the loop that didn't stop:** in Swift, `for _ in 0..<n where condition` runs
+the condition on every iteration and only skips the body; it never ends the loop early. A
+UI test's look at the screen is a query that can take seconds on CI, so a helper that waits or
+scrolls stops as soon as it has what it wants (`if done { return }`), never with a `where`.
 
 ## Still to try
 

@@ -355,8 +355,8 @@ through the screens. In a UI test:
   in the change that saw it, before calling the pull request ready. Read the test's steps in the
   log up to the failure (where the time went, which query it waited on), then ask whether the
   test could be rewritten to be both more stable and faster, not only made to pass:
-  - the shared helpers in `UITestCase` (`scrollTo`, `type`, `waitForHome`) instead of a loop or
-    wait of its own: they hold what each earlier flake taught;
+  - the shared helpers in `UITestCase` (`scrollTo`, `tap(_:until:)`, `type`, `waitForHome`)
+    instead of a loop or wait of its own: they hold what each earlier flake taught;
   - no query that searches a whole long form, or asks `isHittable` of a row the form hasn't
     made yet (it retries over the form, and once took 5 minutes on CI);
   - a shorter path to what it checks, or a unit test in its place.

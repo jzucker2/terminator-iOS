@@ -49,10 +49,7 @@ final class ProfileUITests: UITestCase {
         scrollTo(gearRow)
         XCTAssertTrue(gearRow.waitForExistence(timeout: 10))
         let title = app.navigationBars["Gear"]
-        for _ in 0..<3 where !title.exists {
-            gearRow.tap()
-            _ = title.waitForExistence(timeout: 5)
-        }
+        tap(gearRow, until: title)
         XCTAssertTrue(title.exists, "Gear didn't open")
         let flats = app.buttons.matching(NSPredicate(format: "identifier == 'gear.row' AND label CONTAINS 'Race flats'")).firstMatch
         XCTAssertTrue(flats.waitForExistence(timeout: 15))
