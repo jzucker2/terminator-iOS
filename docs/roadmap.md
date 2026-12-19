@@ -24,6 +24,15 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Activities
 
+- [ ] **Records** (#60): your fastest best efforts at each distance, all time or by year, from
+  the server's `GET /activities/records` (its 0.77.0, terminator#105, still open: not on its
+  `master` yet). Suggested: a Records screen with All time and a year picker, a section per
+  distance, each effort opening its activity (with its Garmin `attribution`, and the
+  `garmin_devices` note as on Totals). It reads the server online, since records come from the
+  server's table rather than the cache: to decide whether offline shows the last answer or says
+  it needs a connection, and whether to show `runs_without_details` with a way to list them
+  (`GET /activities?details=false`, a new filter). Once it exists, the server can add an "Open
+  in the app" link from its web app's Records page (a new `page` for `AppLink`).
 - [ ] **Revisit: Home's last weeks from the cache or from `GET /home`** (decided for 0.28.0: the
   cache). Home works out this week against last and the 8 weeks' charts from cached activities,
   as it does the week, so they show offline and with changes still queued, from one source. The
