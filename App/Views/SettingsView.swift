@@ -302,6 +302,11 @@ struct DeveloperSettingsView: View {
                 Text(Self.localDataFooter)
             }
 
+            // Below the actions, so what one did shows next to them, above the links.
+            if let message {
+                Section { Text(message).foregroundStyle(.secondary) }
+            }
+
             Section {
                 Link("This app's docs", destination: AppInfo.docsSite)
                     .accessibilityIdentifier("developer.docs")
@@ -311,10 +316,6 @@ struct DeveloperSettingsView: View {
                 Text("Docs")
             } footer: {
                 Text(Self.docsFooter)
-            }
-
-            if let message {
-                Section { Text(message).foregroundStyle(.secondary) }
             }
         }
         .navigationTitle("Developer")
