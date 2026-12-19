@@ -49,6 +49,11 @@ extension AppModelTests {
         model.showsTotals = true
         model.openSettings()
         #expect(!model.showsTotals)
+        // A notification that opens no screen (the server's test) leaves it open.
+        model.showsTotals = true
+        let test = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "event": "test"]]))
+        await model.openFromNotification(test)
+        #expect(model.showsTotals)
     }
 
     /// An activity older than the cache is read from the server and stored, then opens.

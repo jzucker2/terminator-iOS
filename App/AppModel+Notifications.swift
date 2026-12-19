@@ -54,14 +54,16 @@ extension AppModel {
     /// opens its injury's page, or Profile's list of current injuries when it names several; a
     /// sync finishing opens Activities, where the new ones are. Others (the test) open the app.
     func openFromNotification(_ payload: PushPayload) async {
-        showsTotals = false  // a sheet over every tab: it would hide what the tap opens
+        // Totals is a sheet over every tab: closed only when the tap opens a screen it would hide.
         if let first = payload.injuryIDs.first {
+            showsTotals = false
             selectedTab = .profile
             showsSettings = false
             profileStackID = UUID()  // from Profile's root, whatever was open there
             openedGearID = nil  // a link's gear page, else both would open
             openedInjuryID = payload.injuryIDs.count == 1 ? first : nil
         } else if payload.event == "sync.done" {
+            showsTotals = false
             selectedTab = .activities
             selectedActivityID = nil
             // Pulls what the sync brought: tapped while the app was open, nothing else would.
