@@ -495,6 +495,7 @@ app**, `terminator://open?v=1&server=…&page=…`, following the server's
 | `measurements` | Health |
 | `rotation` | Home, where the rotation shows |
 | `totals` | Totals, over Activities |
+| `records` | Records, over every tab (0.33.0; the server's link since its 0.78.0) |
 
 - A link opens only for the server the app is logged in to (`AppLink.isFor`: the same scheme,
   host, port and path, whatever the host's case or a trailing `/`). The address is the one the
