@@ -72,6 +72,8 @@ struct MainTabView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // Over every tab: it opens from Activities and from Profile.
+        .sheet(isPresented: $model.showsRecords) { RecordsView() }
     }
 }
 

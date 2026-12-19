@@ -34,9 +34,11 @@ final class ActivityUITests: UITestCase {
             .press(forDuration: 0.2, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
         // The switch inside the identified element: that one has no frame of its own.
         let toggle = commute.switches.firstMatch
+        // A long wait: each look is a query, and on a slow CI runner one taken while the sheet
+        // moved took 9 seconds and then had to retry, so 10 seconds allowed only that one look.
         let raised = NSPredicate { _, _ in toggle.frame.maxY < screenHeight * 0.75 }
         XCTAssertEqual(
-            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 10), .completed,
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 30), .completed,
             "the edit sheet didn't grow to full height"
         )
         // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy
@@ -55,7 +57,7 @@ final class ActivityUITests: UITestCase {
         XCTAssertEqual(tags.label, "Commute")
     }
 
-    func testFilteringActivitiesAndTheirTotals() throws {
+    func testFilteringActivitiesTheirTotalsAndRecords() throws {
         waitForHome()
         openTab("Activities")
         let run = app.staticTexts["Morning Run"]
@@ -73,6 +75,24 @@ final class ActivityUITests: UITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["totals.chart"].waitForExistence(timeout: 15), "the totals weren't read")
         let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 activity'")).firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        app.buttons["Done"].firstMatch.tap()
+
+        // Records, beside Totals: the fake server's Tempo Tuesday has its full details, so its best
+        // efforts are the records; Morning Run doesn't, so Records says so at the end of its list,
+        // and lists it. It opens behind Records, which closes.
+        let records = app.buttons["activities.records"]
+        XCTAssertTrue(records.waitForExistence(timeout: 10), "Totals didn't close")
+        records.tap()
+        XCTAssertTrue(app.buttons["records.effort"].firstMatch.waitForExistence(timeout: 15), "the records weren't read")
+        let missing = app.buttons["records.withoutDetails"]
+        scrollTo(missing)
+        XCTAssertTrue(missing.exists, "Records didn't count the run without full details")
+        missing.tap()
+        let listed = app.buttons["records.runWithoutDetails"].firstMatch
+        XCTAssertTrue(listed.waitForExistence(timeout: 15), "the runs without full details weren't listed")
+        listed.tap()
+        XCTAssertTrue(app.buttons["activity.edit"].waitForExistence(timeout: 15), "the run didn't open")
+        XCTAssertFalse(missing.exists)
     }
 
     func testDeleteAMeasurement() throws {

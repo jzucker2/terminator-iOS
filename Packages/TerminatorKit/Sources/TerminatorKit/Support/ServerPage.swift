@@ -17,6 +17,8 @@ public enum ServerPage: Equatable, Sendable {
     case rotation
     /// Totals by week, month or year.
     case totals
+    /// Your fastest best efforts at each distance (the server's 0.77.0).
+    case records
 
     /// The page's path under the server's address, as the web app's routes name it.
     public var path: String {
@@ -27,6 +29,7 @@ public enum ServerPage: Equatable, Sendable {
         case .measurements: "measurements"
         case .rotation: "rotation"
         case .totals: "totals"
+        case .records: "records"
         }
     }
 

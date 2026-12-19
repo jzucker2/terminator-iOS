@@ -44,19 +44,23 @@ import Testing
         #expect(details.bestEfforts.map(\.prRank) == [nil, 1])
     }
 
-    /// A split shorter than the unit (the last, usually) is called by its length, not its number,
-    /// written as the phone's language writes numbers. A fixed locale, so it passes on any Mac.
-    @Test func aShortSplitShowsItsLength() {
+    /// A lap's or split's distance, under a "km" or "mi" heading: a short last split's length
+    /// shows it's short, so its pace isn't read as a whole one's. Written as the phone's language
+    /// writes numbers; a fixed locale, so it passes on any Mac.
+    @Test func aLapsOrSplitsDistanceIsInTheHeadingsUnit() {
         let english = Locale(identifier: "en_US")
-        func label(_ split: ActivityDetails.Split, _ position: Int, _ units: UnitSystem, _ locale: Locale = english) -> String {
-            split.label(position: position, units: units, locale: locale)
-        }
-        #expect(label(.init(split: 8, distanceMeters: 1000.4), 8, .metric) == "8")
-        #expect(label(.init(split: 9, distanceMeters: 42), 9, .metric) == "0.04")
-        #expect(label(.init(distanceMeters: 1609.5), 3, .imperial) == "3")
-        #expect(label(.init(split: 5, distanceMeters: 804.7), 5, .imperial) == "0.50")
-        #expect(label(.init(split: 2), 2, .metric) == "2")  // no distance: its number
-        #expect(label(.init(split: 9, distanceMeters: 42), 9, .metric, Locale(identifier: "de_DE")) == "0,04")
+        #expect(DisplayFormat.distanceValue(meters: 1000.4, system: .metric, locale: english) == "1.00")
+        #expect(DisplayFormat.distanceValue(meters: 42, system: .metric, locale: english) == "0.04")
+        #expect(DisplayFormat.distanceValue(meters: 1609.5, system: .imperial, locale: english) == "1.00")
+        #expect(DisplayFormat.distanceValue(meters: 804.7, system: .imperial, locale: english) == "0.50")
+        #expect(DisplayFormat.distanceValue(meters: 42, system: .metric, locale: Locale(identifier: "de_DE")) == "0,04")
+    }
+
+    /// A pace under a "/km" or "/mi" heading, as the full one without its unit.
+    @Test func aPaceInAColumnLeavesItsUnitToTheHeading() {
+        #expect(DisplayFormat.paceValue(metersPerSecond: 1000.0 / 312, system: .metric) == "5:12")
+        #expect(DisplayFormat.paceValue(metersPerSecond: 1609.344 / 600, system: .imperial) == "10:00")
+        #expect(DisplayFormat.paceValue(metersPerSecond: 0, system: .metric) == nil)
     }
 
     /// A list of an unexpected shape is left empty, a value of another type left out: the

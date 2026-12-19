@@ -11,6 +11,21 @@ public enum DisplayFormat {
         }
     }
 
+    /// A distance in kilometres or miles without its unit, `1.00`, for a column whose heading
+    /// names it (a lap's or split's): the last split's `0.04` shows it's a short one. Written as
+    /// `locale` writes numbers.
+    public static func distanceValue(meters: Double, system: UnitSystem, locale: Locale = .current) -> String {
+        let unit = system == .metric ? 1000 : 1609.344
+        return (meters / unit).formatted(.number.precision(.fractionLength(2)).locale(locale))
+    }
+
+    /// Minutes per km or mile without the unit, `5:12`, for a column whose heading names it.
+    public static func paceValue(metersPerSecond speed: Double, system: UnitSystem) -> String? {
+        guard speed > 0, speed.isFinite else { return nil }
+        let unitMeters = system == .metric ? 1000 : 1609.344
+        return duration(seconds: Int((unitMeters / speed).rounded()))
+    }
+
     public static func elevation(meters: Double, system: UnitSystem) -> String {
         switch system {
         case .metric:

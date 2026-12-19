@@ -77,3 +77,17 @@ public enum SchemaV12: VersionedSchema {
         ]
     }
 }
+
+/// 0.33.0: the server's 0.77.0. Records' last answer for each period (``CachedRecords``), so
+/// Records shows offline. A new model only: the others are SchemaV12's.
+public enum SchemaV13: VersionedSchema {
+    public static let versionIdentifier = Schema.Version(13, 0, 0)
+
+    public static var models: [any PersistentModel.Type] {
+        [
+            CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
+            CachedHome.self, CachedRotation.self, CachedRecords.self
+        ]
+    }
+}

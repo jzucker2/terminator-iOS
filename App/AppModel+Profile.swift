@@ -12,6 +12,7 @@ extension AppModel {
         openedInjuryID = nil  // a check-in reminder's injury page, else both would open
         openedGearID = nil  // and a link's gear page
         showsTotals = false  // a sheet over every tab, which would hide Settings
+        showsRecords = false  // and so is Records
         showsSettings = true
     }
 

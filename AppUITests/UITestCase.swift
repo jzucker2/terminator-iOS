@@ -36,7 +36,8 @@ class UITestCase: XCTestCase {
     func type(_ text: String, into field: XCUIElement) {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        for _ in 0..<3 where !(field.value(forKey: "hasKeyboardFocus") as? Bool ?? false) {
+        for _ in 0..<3 {
+            if field.value(forKey: "hasKeyboardFocus") as? Bool ?? false { break }
             field.tap()
             _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5)
         }
@@ -50,13 +51,21 @@ class UITestCase: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 15))
     }
 
+    /// Taps `button` until `shown` is there (a screen's title, say): a tap can be lost on a busy
+    /// machine. Three tries, and none once it's there. (A `for ... where` loop here kept looking
+    /// after it was, which costs a query each time: on a slow runner, seconds.)
+    func tap(_ button: XCUIElement, until shown: XCUIElement) {
+        for _ in 0..<3 {
+            if shown.exists { return }
+            button.tap()
+            _ = shown.waitForExistence(timeout: 5)
+        }
+    }
+
     /// Opens a tab and checks it opened, by its title: a tap can be lost on a busy machine.
     func openTab(_ name: String) {
         let title = app.navigationBars[name]
-        for _ in 0..<3 where !title.exists {
-            app.buttons[name].firstMatch.tap()
-            _ = title.waitForExistence(timeout: 5)
-        }
+        tap(app.buttons[name].firstMatch, until: title)
         XCTAssertTrue(title.exists, "the \(name) tab didn't open")
     }
 
@@ -66,23 +75,25 @@ class UITestCase: XCTestCase {
         let title = app.navigationBars["Settings"]
         let button = app.buttons["profile.settings"]
         XCTAssertTrue(button.waitForExistence(timeout: 5))
-        for _ in 0..<3 where !title.exists {
-            button.tap()
-            _ = title.waitForExistence(timeout: 5)
-        }
+        tap(button, until: title)
         XCTAssertTrue(title.exists, "Settings didn't open")
     }
 
-    /// Scrolls a form until the element is on screen: forms load rows as they appear.
+    /// Scrolls a form until the element is on screen: forms load rows as they appear. Stops as
+    /// soon as it is: each look queries the screen, which on a slow runner with a long text on it
+    /// (the bug report's preview) took seconds. (Until 0.33.0, `for ... where` here looked all 8
+    /// times even once it was on screen, and one test spent 40 seconds looking.)
     func scrollTo(_ element: XCUIElement) {
-        for _ in 0..<8 where !isOnScreen(element) {
+        for _ in 0..<8 {
+            if isOnScreen(element) { return }
             app.swipeUp()
         }
     }
 
     /// Scrolls back up until the element is on screen, after checking something lower down.
     func scrollBackTo(_ element: XCUIElement) {
-        for _ in 0..<8 where !isOnScreen(element) {
+        for _ in 0..<8 {
+            if isOnScreen(element) { return }
             app.swipeDown()
         }
     }

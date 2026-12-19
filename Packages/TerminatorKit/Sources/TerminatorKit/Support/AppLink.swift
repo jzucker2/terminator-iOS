@@ -68,18 +68,24 @@ public enum AppLinkError: Error, Equatable, LocalizedError {
 }
 
 extension ServerPage {
+    /// The pages without an id, by their path.
+    private static let lists: [String: ServerPage] = [
+        "measurements": .measurements, "rotation": .rotation, "totals": .totals, "records": .records
+    ]
+
     /// The page at the web app's `path` (`activities/<id>`, `totals`), as ``path`` builds it;
     /// `nil` for a page the app has no screen for, one without the id it needs, an id that isn't
     /// one, or a list with something after it.
     public init?(path: String) {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if parts.count == 1, let page = Self.lists[parts[0]] {
+            self = page
+            return
+        }
         switch (parts.first, parts.count) {
         case ("activities", 2): guard let id = UUID(uuidString: parts[1]) else { return nil }; self = .activity(id)
         case ("injuries", 2): guard let id = UUID(uuidString: parts[1]) else { return nil }; self = .injury(id)
         case ("gear", 2): guard !parts[1].isEmpty else { return nil }; self = .gear(parts[1])
-        case ("measurements", 1): self = .measurements
-        case ("rotation", 1): self = .rotation
-        case ("totals", 1): self = .totals
         default: return nil
         }
     }

@@ -78,6 +78,8 @@ final class AppModel {
     var openedGearID: String?
     /// Totals is open, over Activities.
     var showsTotals = false
+    /// Records is open (from Activities or Profile): a sheet over every tab, like Totals.
+    var showsRecords = false
     /// An activity an "Open in the app" link or an injury's course asked for that isn't cached
     /// yet, while it's read from the server.
     var openingActivityID: UUID?
@@ -397,6 +399,7 @@ final class AppModel {
         openedGearID = nil
         openingActivityID = nil
         showsTotals = false
+        showsRecords = false
         selectedTab = .home
         showsSettings = false
         loginMessage = message

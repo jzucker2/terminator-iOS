@@ -79,6 +79,8 @@ struct ActivitiesView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Totals", systemImage: "chart.bar") { model.showsTotals = true }
                         .accessibilityIdentifier("activities.totals")
+                    Button("Records", systemImage: "trophy") { model.showsRecords = true }
+                        .accessibilityIdentifier("activities.records")
                     ActivityFilterMenu(filter: $filter, activities: activities, gear: gear)
                 }
             }

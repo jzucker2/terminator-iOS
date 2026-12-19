@@ -57,7 +57,12 @@ and XCTest UI tests, XcodeGen, SwiftLint, GitHub Actions. iOS 27 and later.
   background when Strava is busy, and get them again once it has them. They're kept with the
   activity, so they show offline, with its calories, temperature and perceived exertion.
   A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
-  them too.
+  them too. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
+  as the server's web app does.
+- **Records:** your fastest three efforts at each distance (400m, 1K, 1 mile, 5K and so on), all
+  time or in a year, from Activities or Profile; each opens its run. It says how many runs have
+  no full details yet, so their best efforts may be missing, and lists them. The last answer is
+  kept, so it shows offline. Needs a server of version 0.77.0 or later.
 - **Health:** body measurements and daily step totals from Apple Health, each with a chart over
   a month, three months, a year or all of it (steps with your goal): "All" reads the rest of
   the history from the server once, and keeps it. Each measurement

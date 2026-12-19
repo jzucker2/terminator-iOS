@@ -16,6 +16,7 @@ import Testing
         #expect(ServerPage.measurements.url(server: server).absoluteString == "https://terminator.example.com/measurements")
         #expect(ServerPage.rotation.url(server: server).absoluteString == "https://terminator.example.com/rotation")
         #expect(ServerPage.totals.url(server: server).absoluteString == "https://terminator.example.com/totals")
+        #expect(ServerPage.records.url(server: server).absoluteString == "https://terminator.example.com/records")
     }
 
     /// A server behind a proxy's sub-path keeps it, with or without a slash at its end.

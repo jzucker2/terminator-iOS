@@ -82,8 +82,9 @@ extension AppModel {
 
     /// The app's screen for a page of the web app.
     func show(_ page: ServerPage) async {
-        // A sheet covers every tab: left open, Totals would hide the screen opened behind it.
+        // A sheet covers every tab: left open, Totals or Records would hide the screen opened behind it.
         showsTotals = false
+        showsRecords = false
         switch page {
         case let .activity(id):
             await openActivity(id)
@@ -100,6 +101,8 @@ extension AppModel {
         case .totals:
             selectedTab = .activities
             showsTotals = true
+        case .records:
+            showsRecords = true
         }
     }
 
@@ -114,6 +117,7 @@ extension AppModel {
         let session = sessionNumber
         selectedTab = .activities
         showsTotals = false
+        showsRecords = false
         selectedActivityID = id
         guard let store = engine?.store else { return }
         let cached = (try? await store.cachedActivities(among: [id])) ?? []

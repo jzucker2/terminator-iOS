@@ -14,8 +14,25 @@ extension FakeTerminatorServer {
         if cursor != nil, offset > 0 {
             return (422, try encoder.encode(["detail": "Send cursor or offset, not both"]))
         }
+        // The list's filters the app sends: sport types ("any of"), whether full details are
+        // stored (`details`; none fetched counts as without, as an outdated version would), and
+        // the start time's bounds (`after` inclusive, `before` not; with either, no start time is out).
+        let sports = Set(query.filter { $0.name == "sport_type" }.compactMap(\.value))
+        let details = query.first { $0.name == "details" }?.value.map { $0 == "true" }
+        let after = query.first { $0.name == "after" }?.value.flatMap(Self.serverDate)
+        let before = query.first { $0.name == "before" }?.value.flatMap(Self.serverDate)
+        let matching = state.activities.filter { activity in
+            if !sports.isEmpty, !sports.contains(ActivityFilter.sport(activity.sportType)) { return false }
+            if let details, (activity.detailsFetchedAt != nil) != details { return false }
+            if after != nil || before != nil {
+                guard let start = activity.startDate else { return false }
+                if let after, start < after { return false }
+                if let before, start >= before { return false }
+            }
+            return true
+        }
         // Newest first, activities without a start time last; the id orders those sharing a time.
-        var sorted = state.activities.sorted { PageKey($0) > PageKey($1) }
+        var sorted = matching.sorted { PageKey($0) > PageKey($1) }
         if let cursor {
             guard let after = PageKey(cursor: cursor) else {
                 return (422, try encoder.encode(["detail": "Not a cursor this server gave"]))
@@ -25,7 +42,7 @@ extension FakeTerminatorServer {
         let page = Array(sorted.dropFirst(offset).prefix(limit))
         let next = sorted.count > offset + page.count ? page.last.map { PageKey($0).cursor } : nil
         let items = page.map { Self.served($0, state: state) }
-        return (200, try encoder.encode(ActivityPage(items: items, total: state.activities.count, nextCursor: next)))
+        return (200, try encoder.encode(ActivityPage(items: items, total: matching.count, nextCursor: next)))
     }
 
     /// The next page's address is in a `Link` header, so this answers with headers too.

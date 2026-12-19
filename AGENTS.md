@@ -32,16 +32,23 @@ means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, 
 change to how it works out a measurement's change over a week and a month its
 `tests/measurement_change_cases.json` likewise, and a change to its web app's "Open in the app"
 links its `tests/app_link_cases.json` (never add a case to any of them only on the app's side:
-send it to the server's file). If the server's docs and code
+send it to the server's file: in an issue). If the server's docs and code
 disagree, or the app needs something the server doesn't have, say so rather than guessing: the
 fix may belong in the server.
+
+**Ask the server for changes with an issue, never a pull request.** Whatever the server's repo
+needs (code, docs, a test case, a word), open an issue on it (`gh issue create -R
+jzucker2/terminator`) saying what and where: the files, what's wrong and what it should say, and
+any open pull request of the server's it overlaps. Never branch, commit, push or open a pull
+request there: its changes are made on its side, often on a release branch already under way.
+Read it freely.
 
 **Notifications' words come from the server.** Each kind's name (Settings' switches), and the
 titles and bodies its notifications show, are the server's "Wording" table in
 `push-notifications.md` and its `GET /labels`; never choose them here. `ServerWordingTests`
 holds that table, copied as it is, and checks the app's names against it: when the server
 changes it, copy the new table there. To change a name or a title, change the server first
-(open an issue or pull request on its repo), then copy it. The words on a notification's
+(open an issue on its repo), then copy it. The words on a notification's
 buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
@@ -348,8 +355,8 @@ through the screens. In a UI test:
   in the change that saw it, before calling the pull request ready. Read the test's steps in the
   log up to the failure (where the time went, which query it waited on), then ask whether the
   test could be rewritten to be both more stable and faster, not only made to pass:
-  - the shared helpers in `UITestCase` (`scrollTo`, `type`, `waitForHome`) instead of a loop or
-    wait of its own: they hold what each earlier flake taught;
+  - the shared helpers in `UITestCase` (`scrollTo`, `tap(_:until:)`, `type`, `waitForHome`)
+    instead of a loop or wait of its own: they hold what each earlier flake taught;
   - no query that searches a whole long form, or asks `isHittable` of a row the form hasn't
     made yet (it retries over the form, and once took 5 minutes on CI);
   - a shorter path to what it checks, or a unit test in its place.

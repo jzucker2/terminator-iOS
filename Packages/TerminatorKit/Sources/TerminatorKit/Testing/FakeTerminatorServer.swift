@@ -17,6 +17,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var inviteCodes: Set<String> = [FakeTerminatorServer.sampleInviteCode]
         /// Too many sign-ups from this address: `POST /auth/register` answers `429`.
         public var signupsLimited = false
+        /// False answers `GET /activities/records` with a `404`, as a server older than 0.77.0.
+        public var hasRecords = true
         public var user: UserDTO
         public var activities: [ActivityDTO]
         public var measurements: [MeasurementDTO]
@@ -278,6 +280,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (202, try encoder.encode(JobAccepted(jobID: "test-push", status: "queued", alreadyQueued: false)))
         case ("GET", "activities/totals"):
             return try routeActivityTotals(url: url, state: &state)
+        case ("GET", "activities/records"):
+            return try routeActivityRecords(url: url, state: state)
         case ("GET", "activities"):
             return try routeActivities(url: url, state: &state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "rename":
