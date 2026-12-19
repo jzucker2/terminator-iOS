@@ -73,6 +73,8 @@ struct SignUpSheet: View {
                 }
             }
             .task(id: server) {
+                // Another server's answer doesn't hold for this one: can't tell until it says.
+                signups = nil
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
                 signups = await model.signupPolicy(for: server)
