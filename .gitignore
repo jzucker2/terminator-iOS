@@ -28,3 +28,7 @@ Config/Local.xcconfig
 *.mobileprovision
 
 .DS_Store
+
+# The docs site (make docs)
+docs/.venv/
+docs/_build/

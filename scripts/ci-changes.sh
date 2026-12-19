@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Says whether CI must build and test the app, as "app=true" or "app=false" (appended to
 # GITHUB_OUTPUT when set). False only when everything since the last commit that passed CI is
-# docs: Markdown files and docs/, which no build or test reads.
+# docs: Markdown files and docs/, which no build or test of the app reads (CI's Docs job builds
+# the docs site from them every time).
 #
 # The comparison is with the last passing commit, not the commit before: CI cancels a run when
 # a newer push arrives, so a docs-only push can follow code that was never tested.

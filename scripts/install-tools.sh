@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the pinned SwiftLint and XcodeGen into a folder (default build/tools) and prints the
 # folders to put on PATH. CI uses it, so a new release of either can't change lint results or
-# the generated project under a pull request. The versions are the ones the README names; to
-# move to new ones, change both here with their release zips' SHA-256 (shasum -a 256).
+# the generated project under a pull request. The versions are the ones docs/getting-started.md
+# names; to move to new ones, change both here with their release zips' SHA-256 (shasum -a 256).
 set -euo pipefail
 
 SWIFTLINT_VERSION=0.65.1

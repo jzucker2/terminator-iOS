@@ -1,0 +1,104 @@
+# Features
+
+What the app does, by screen and by what runs behind it.
+
+- **Sign up** in the app, on a server that takes sign-ups (with an invite code when it asks for
+  one), and log in at once. An invite link or QR code from the server's Admin opens sign-up with
+  the server and code filled in.
+- **Log in and out** as a phone "device" on your server, with your password or the QR code on
+  the server's Settings › Logins (scanned in the app or with the Camera app, or its code typed
+  in). Tokens refresh by themselves and live
+  in the keychain. Logging out stops this phone's notifications. Also: change your password
+  (this phone stays logged in; every other login ends), log out everywhere, delete your account, and point the app at any server (a picker plus any address you type).
+- **Home:** today's steps toward your goal, this week's activities and totals per sport (runs of
+  every kind as one "Running"), each sport against last week and a small chart of the main ones
+  over the last 8 weeks, what
+  needs doing (a run without shoes or a name, a workout without a preset, changes waiting or
+  refused), current injuries to check in on, the workout rotation from yesterday to tomorrow,
+  and when it last synced and the server last heard from Strava. A day with nothing yet says
+  why (Health not connected or failing, Strava not linked or quiet, a sync that failed). Worked out from the cache, so
+  it opens at once and offline.
+- **Activities:** search them, open one for its stats, rename it (here only, or on Strava
+  too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
+  Sports, gear and name presets have the server web app's icons and names. Rename offers
+  your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
+  Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
+  notifications again, without opening it. Filter the list by sport (or "Running, every kind"),
+  gear and date, and see
+  totals of what the filter matches per week, month or year, charted by sport (totals need the
+  network). An activity's page can have the server get its full details from Strava, which a
+  sync leaves out (the description, laps, splits and best efforts among them), or in the
+  background when Strava is busy, and get them again once it has them. They're kept with the
+  activity, so they show offline, with its calories, temperature and perceived exertion.
+  A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
+  them too. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
+  as the server's web app does.
+- **Records:** your fastest three efforts at each distance (400m, 1K, 1 mile, 5K and so on), all
+  time or in a year, from Activities or Profile; each opens its run. It says how many runs have
+  no full details yet, so their best efforts may be missing, and lists them. The last answer is
+  kept, so it shows offline. Needs a server of version 0.77.0 or later.
+- **Health:** body measurements and daily step totals from Apple Health, each with a chart over
+  a month, three months, a year or all of it (steps with your goal): "All" reads the rest of
+  the history from the server once, and keeps it. Each measurement
+  shows its change since the one before, green toward your goal for it and red away (goals are
+  picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
+  server's web app has them, for daily weigh-ins. Swipe to delete.
+- **Widget:** today's steps toward your goal and this week's activities, on the Home Screen
+  (each sport's totals on the medium one) and the Lock Screen, as Home shows them, or only the
+  sports you choose in Edit Widget. Up to date after each sync; a tap opens Home.
+- **Open on the server:** an activity, injury or piece of gear, your measurements, the rotation
+  and Totals open their page in the server's web app, in Safari, unless the server has no web
+  app. The other way, the web app's "Open in the app" links open the same screen in the app.
+- **Profile:** you and your injuries, your workout rotation, a Gear screen, and Settings in its
+  toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
+  better or worse, a note); an injury's page shows whether it's current, its latest pain and a
+  chart of pain over time, and its check-ins say which day of it they were. Its course shows its
+  check-ins beside each day's activities, narrowed to sports or presets (needs the network). Set up the workout rotation: a day for each of your name presets,
+  workouts paused for a while, and whether Home shows it.
+  See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
+  own), make it your default, retire it, or mark it for runs. All of it works offline.
+- **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
+  edits, deletes, gear settings, injuries and check-ins, the rotation, preferences and
+  notification switches) show at once, are queued, and are sent in order when the server can be
+  reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
+  refresh pulls everything). See [Architecture](architecture.md#offline-mode).
+- **Responsive:** network and cache work run on background actors, never the main thread.
+  Layouts adapt from iPhone to iPad (sidebar, split view, adaptive grids).
+- **Apple Health sync:** weight, waist, body fat, lean mass, BMI, height and daily totals
+  (steps, running steps, distance, flights, active energy), with only new and deleted samples
+  sent each time, in the background as Health gets them. Settings turns the sync off, body
+  measurements or daily totals, or each kind on its own (what's off isn't read), and whether it
+  uploads on its own and in the background; and it sends older daily totals (6 months, 1, 2
+  years or everything) as iOS's background task, resumable if stopped.
+- **Push notifications:** new runs, workouts and yoga from the server. Pick a run's shoes or a
+  workout's name preset, or rename it, straight from its notification (a Notification Content
+  Extension builds the buttons), or tap to open it. A change made there that the server refuses
+  is said at once in a notification of its own, and at the top of Home until dismissed. Settings asks for notifications first (or,
+  once refused, links to iOS Settings) and, once they're allowed, shows their switches (one for
+  each kind, with when one was last sent, and "For every run" to get a run's every time, not
+  only when something's missing), a test notification, and samples of your newest
+  run's, workout's or yoga's notifications, whose buttons ask the server what they would do and
+  change nothing. A run's, workout's or yoga session's page can have the server send its own
+  notifications again, for one missed or from before the app was set up. Two more, each off until
+  turned on in Settings: a Strava sync finishing (a tap opens Activities), and a daily reminder,
+  at the hour you pick, to check in on a current injury (a tap opens it).
+- **Post-run stretch:** a run with no stretch after it (a workout named with "stretch") needs
+  one, on Home and in its notification, and gets a reminder about an hour after it ends.
+  Settings › Post-run stretch turns it off or changes how long the stretch can wait.
+- **Preferences:** Settings › Preferences changes units, the week's first day, your time zone
+  (the server's, or this phone's) and the daily step goal, and edits your name presets for each sport (add, rename, delete, reorder, add or
+  remove a sport, or go back to the defaults). Units, the week, the time zone and the goal change offline, like
+  the notification and stretch settings; editing name presets needs the network.
+- **Get everything from Strava again:** for the server's admins, Settings › Sync has the server
+  pull every activity from Strava again, follows it while the app is open, then pulls what it
+  brought. When an ordinary update was already under way, it says so, follows that, and asks
+  for everything once it's done.
+- **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
+  login tokens, resetting local data, and breaking the saved data on purpose to test Start Over
+  on a phone.
+- **About and Report a bug:** Settings › About has the app's version, build and commit, the
+  server's version, and both time zones, the one the server uses for you and the phone's (with what follows
+  which when they differ). Report a bug (in Settings, and on the login screen) is what you write, plus
+  the versions, sync state, settings and recent logs, shown in full and shared as a text file
+  through the share sheet. Logged in, it can also be sent to the server, for its admins to read
+  on Admin › Bug reports.

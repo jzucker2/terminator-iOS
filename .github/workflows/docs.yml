@@ -1,0 +1,55 @@
+name: Docs
+
+# Builds the docs site and publishes it to GitHub Pages (https://jzucker2.github.io/terminator-iOS/).
+# Every merge to master is a release (release.yml), so publishing master's docs on each push
+# there keeps the site describing the latest release. CI's Docs job builds them on every pull
+# request, so a page that breaks the build is found before it's merged.
+#
+# Run it by hand (Actions > Docs > Run workflow, on master) to publish again. Needs Settings >
+# Pages > Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time, and never cancelled half way: the newest waiting one runs last.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # The github-pages environment only takes deployments from the default branch.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # nothing after checkout needs the token
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: docs/uv.lock
+      - run: make docs
+      # Never publish a secret: scan what's about to go out (gitleaks, Docker).
+      - run: make docs-secrets-check
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/_build/html
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

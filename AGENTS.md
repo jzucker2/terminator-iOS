@@ -55,7 +55,7 @@ buttons and the app's own screens stay the app's.
 
 The app supports the server's current version only; the oldest it supports is **0.73.0**
 (paging past the cache: `next_cursor` in `GET /activities` and the `Link` header of
-`GET /apple-health/measurements`; and `full` in a Strava sync's job). The README's
+`GET /apple-health/measurements`; and `full` in a Strava sync's job). `docs/getting-started.md`'s
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 
@@ -73,9 +73,10 @@ it true. Keep what the app calls matched to what the server has:
   that the server no longer has, what changed shape, and what's new that a planned item could
   use. Put what's left to do on the roadmap.
 - **When the oldest supported version goes up** (the server's change is one every client must
-  have, or the user decides so), raise it here, add a row to the README's "Which server each
-  release needs" with the app's new version, raise `FakeTerminatorServer`'s `serverVersion` to
-  match, and take out what it makes dead, as for a new minimum iOS.
+  have, or the user decides so), raise it here, add a row to `docs/getting-started.md`'s "Which
+  server each release needs" with the app's new version, raise the server badge and the Quick
+  start's version in the README, raise `FakeTerminatorServer`'s `serverVersion` to match,
+  and take out what it makes dead, as for a new minimum iOS.
 
 ## Commands
 
@@ -93,6 +94,7 @@ Use the Makefile (`make help` lists everything).
 | A third of the app's tests, as one of CI's three runners runs them | `make test-shard SHARD=1` (or `2`, `3`) |
 | Lint and every test | `make check` |
 | Scan every commit for secrets (Docker) | `make secrets-check` |
+| Build the docs site (needs uv; warnings fail) | `make docs` (`make docs-open` to look at it) |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
 | What's behind: Xcode, the pinned tools | `scripts/check-current.sh` |
 
@@ -221,7 +223,8 @@ release you notice, says something's behind:
   on it; close the issue in the change that moves CI to it. `check-current.sh` flags CI behind
   with no such issue open, and such an issue still open once CI's runner has caught up.
 - **A pinned tool's new release** (SwiftLint, XcodeGen, gitleaks): its version (and checksums)
-  in `scripts/install-tools.sh` or the Makefile and the README, in one pull request, with lint
+  in `scripts/install-tools.sh` or the Makefile and `docs/getting-started.md`, in one pull request,
+  with lint
   and the secrets scan passing on the whole repo (a new SwiftLint can add rules).
 - **When an upgrade isn't mechanical** (an API to migrate, a runtime that's broken with the new
   Xcode, a runner without it, a tool with breaking changes): put it on the roadmap's Planned
@@ -468,10 +471,18 @@ even after a later commit removes it.
     one the server has finished asking for (its iOS page or contract test now covers it) comes
     out. Judge "shipped" from the server's `master`, never from a branch or an open pull request:
     an item waiting on one says it's open.
+- **The docs site** (<https://jzucker2.github.io/terminator-iOS/>) is `docs/`'s Markdown pages,
+  built with Sphinx, MyST and Furo as the server's site is (`docs/conf.py`, the tools locked in
+  `docs/uv.lock`), and published by `docs.yml` on each merge to master. CI's Docs job builds it
+  on every pull request, with warnings failing. A new page goes in a toctree in
+  `docs/index.md`. Link between pages with plain relative links (`testing.md#a-heading`), which
+  work on GitHub and on the site, and to anything outside `docs/` with a full GitHub URL. The
+  README stays short: what the app is, the badges, a quick start and links to the site.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/testing.md` for how the tests run and their speed,
   `docs/device-setup.md` for signing, entitlements and push, and the
-  README for features, installation and commands.
+  the pages the README points to for features, installation and commands (`docs/features.md`,
+  `docs/getting-started.md`, `docs/development.md`; the README keeps only a summary).
 
 ## Git
 
