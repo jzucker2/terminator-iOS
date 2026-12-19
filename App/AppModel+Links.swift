@@ -101,12 +101,15 @@ extension AppModel {
     func openActivity(_ id: UUID) async {
         // Logged out (a notification left from before): nothing to open, and nothing to ask.
         guard phase == .loggedIn else { return }
+        // Taken before any wait: a log out that starts during one moves it on, and what this
+        // hears after (an answer, an error from the ended login) is then dropped.
+        let session = sessionNumber
         selectedTab = .activities
         showsTotals = false
         selectedActivityID = id
         guard let store = engine?.store else { return }
-        guard !((try? await store.cachedActivities(among: [id])) ?? []).contains(id) else { return }
-        let session = sessionNumber
+        let cached = (try? await store.cachedActivities(among: [id])) ?? []
+        guard session == sessionNumber, !cached.contains(id) else { return }
         openingActivityID = id
         defer { if session == sessionNumber, openingActivityID == id { openingActivityID = nil } }
         do {

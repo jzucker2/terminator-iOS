@@ -134,6 +134,7 @@ extension AppModelTests {
         await opening.value
         #expect(try model.container.mainContext.fetchCount(FetchDescriptor<CachedActivity>()) == 0)
         #expect(model.notice == nil && model.selectedActivityID == nil)
+        #expect(model.loginMessage == nil)  // nothing from the ended login on the login screen
     }
 
     /// A notification left from before a log out opens nothing, and asks the server nothing.

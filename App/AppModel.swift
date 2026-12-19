@@ -396,6 +396,7 @@ final class AppModel {
         selectedTab = .home
         showsSettings = false
         loginMessage = message
+        notice = nil  // the old login's, about a link or an activity
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
         UserDefaults.standard.removeObject(forKey: Self.webAppKey)  // and may have its web app or not
