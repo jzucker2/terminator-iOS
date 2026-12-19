@@ -5,6 +5,8 @@ import TerminatorKit
 /// one of its activities: each opens the screen that matches the web app's page.
 extension AppModel {
     static let webAppKey = "server.webApp"
+    static let linkTitle = "Opening a link"
+    static let activityTitle = "Opening an activity"
 
     /// A `terminator://` link: the server's QR code, opened by the Camera app, or the web app's
     /// "Open in the app" (``openAppLink(_:)``).
@@ -22,7 +24,7 @@ extension AppModel {
             return
         }
         guard phase == .loggedOut else {
-            notice = "You're already logged in. To use this QR code, log out first, then scan it again."
+            say("You're already logged in. To use this QR code, log out first, then scan it again.")
             return
         }
         do {
@@ -32,11 +34,13 @@ extension AppModel {
         }
     }
 
-    /// On the login screen when it's showing; otherwise as a notice, wherever the user is.
-    func say(_ message: String) {
+    /// On the login screen when it's showing; otherwise as a notice, wherever the user is,
+    /// under `title`.
+    func say(_ message: String, title: String = "Logging in with a QR code") {
         if phase == .loggedOut {
             loginMessage = message
         } else {
+            noticeTitle = title
             notice = message
         }
     }
@@ -49,18 +53,22 @@ extension AppModel {
         do {
             link = try AppLink(url: url)
         } catch {
-            say(error.localizedDescription)
+            say(error.localizedDescription, title: Self.linkTitle)
             return
         }
         guard phase == .loggedIn, let serverURL else {
-            say("Log in to open that link, then open it again.")
+            say("Log in to open that link, then open it again.", title: Self.linkTitle)
             return
         }
         guard link.isFor(server: serverURL) else {
             // The address as the browser reached it: another address of this server (at home,
             // or its public domain) can't be told from another server's.
-            notice = "That link is for the server at \(link.server.host() ?? "another address"), "
-                + "but the app is logged in to \(serverURL.host() ?? "another"). Open the web app at the app's address to use its links."
+            say(
+                "That link is for the server at \(link.server.host() ?? "another address"), "
+                    + "but the app is logged in to \(serverURL.host() ?? "another"). "
+                    + "Open the web app at the app's address to use its links.",
+                title: Self.linkTitle
+            )
             return
         }
         await show(link.page)
@@ -91,6 +99,8 @@ extension AppModel {
     /// the server (`GET /activities/{id}`) and stored, so it opens as a cached one does (and stays
     /// offline afterwards); one the server no longer has says so.
     func openActivity(_ id: UUID) async {
+        // Logged out (a notification left from before): nothing to open, and nothing to ask.
+        guard phase == .loggedIn else { return }
         selectedTab = .activities
         showsTotals = false
         selectedActivityID = id
@@ -107,9 +117,9 @@ extension AppModel {
             guard session == sessionNumber else { return }
             if selectedActivityID == id { selectedActivityID = nil }
             if case APIError.http(status: 404, _) = error {
-                notice = "That activity isn't on the server any more."
+                say("That activity isn't on the server any more.", title: Self.activityTitle)
             } else {
-                notice = "Couldn't open that activity: \(error.localizedDescription)"
+                say("Couldn't open that activity: \(error.localizedDescription)", title: Self.activityTitle)
             }
         }
     }

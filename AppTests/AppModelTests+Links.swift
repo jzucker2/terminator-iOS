@@ -101,4 +101,57 @@ extension AppModelTests {
         await model.logOut()
         #expect(model.serverHasWebApp)
     }
+
+    /// A gear page a link opened goes when Settings or a check-in reminder's injury opens.
+    @Test func aLinksGearPageGivesWayToSettingsAndAnInjury() async throws {
+        try await loggedIn()
+        await model.open(link("gear/g12345"))
+        model.openSettings()
+        #expect(model.openedGearID == nil && model.showsSettings)
+        await model.open(link("gear/g12345"))
+        let reminder = try #require(PushPayload.from(userInfo: [
+            "terminator": ["v": 2, "event": "injury.check_in", "injury_ids": [UUID().uuidString]]
+        ]))
+        await model.openFromNotification(reminder)
+        #expect(model.openedGearID == nil && model.openedInjuryID != nil)
+    }
+
+    /// Logged out while a link's activity is read: the answer is dropped, not stored.
+    @Test func aLogOutWhileAnActivityIsReadStoresNothing() async throws {
+        try await loggedIn()
+        let old = server.withState { state in
+            var old = state.activities[0]
+            old.id = UUID()
+            state.activities.append(old)
+            return old.id
+        }
+        let route = "GET activities/\(old.uuidString.lowercased())"
+        server.gate.hold(route)
+        let opening = Task { await model.openActivity(old) }
+        await server.gate.arrival(of: route)
+        await model.logOut()
+        server.gate.release(route)
+        await opening.value
+        #expect(try model.container.mainContext.fetchCount(FetchDescriptor<CachedActivity>()) == 0)
+        #expect(model.notice == nil && model.selectedActivityID == nil)
+    }
+
+    /// A notification left from before a log out opens nothing, and asks the server nothing.
+    @Test func aNotificationsOpenWhileLoggedOutDoesNothing() async throws {
+        await model.start()
+        let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "activity_id": UUID().uuidString]]))
+        await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
+        #expect(model.selectedTab == .home && model.selectedActivityID == nil)
+        #expect(model.loginMessage == nil)
+        #expect(!server.requests.contains { $0.hasPrefix("GET activities/") })
+    }
+
+    /// What a link says comes under a title about links, not the QR code's.
+    @Test func aLinksNoticeHasItsOwnTitle() async throws {
+        try await loggedIn()
+        await model.open(link("settings"))
+        #expect(model.noticeTitle == AppModel.linkTitle)
+        await model.open(URL(string: "terminator://pair?v=1&server=http%3A%2F%2Flocalhost%3A8847&code=K7Q2-M9XD-4TPA")!)
+        #expect(model.noticeTitle == "Logging in with a QR code")
+    }
 }

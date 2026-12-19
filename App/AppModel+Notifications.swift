@@ -58,6 +58,7 @@ extension AppModel {
             selectedTab = .profile
             showsSettings = false
             profileStackID = UUID()  // from Profile's root, whatever was open there
+            openedGearID = nil  // a link's gear page, else both would open
             openedInjuryID = payload.injuryIDs.count == 1 ? first : nil
         } else if payload.event == "sync.done" {
             selectedTab = .activities

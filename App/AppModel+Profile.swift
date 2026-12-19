@@ -10,6 +10,7 @@ extension AppModel {
         selectedTab = .profile
         profileStackID = UUID()
         openedInjuryID = nil  // a check-in reminder's injury page, else both would open
+        openedGearID = nil  // and a link's gear page
         showsSettings = true
     }
 

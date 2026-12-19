@@ -55,8 +55,10 @@ final class AppModel {
     @ObservationIgnored var keepLimitsLoaded = false
     /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
-    /// Something to tell the user wherever they are (a QR code opened while logged in).
+    /// Something to tell the user wherever they are (a QR code opened while logged in), under
+    /// ``noticeTitle``.
     var notice: String?
+    var noticeTitle = "Logging in with a QR code"
     /// A login is under way (a password, a scanned or typed code, or a link from the Camera
     /// app). The login screen waits while it is, and a second one is refused: two at once would
     /// leave whichever finished last, and an extra device on the server. It covers only the
@@ -206,8 +208,10 @@ final class AppModel {
             Self.logStore(opened.problem, waitingForUnlock: false)
         }
         // Read at init too, but before the first unlock UserDefaults can't be read, and init
-        // would have taken Health as not connected and its switch as the default.
+        // would have taken Health as not connected and its switch as the default, and the
+        // server as having its web app.
         readHealthState()
+        serverHasWebApp = UserDefaults.standard.object(forKey: Self.webAppKey) as? Bool ?? true
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store, cursors: changesCursors)
         network.start { [weak self] in
@@ -321,6 +325,7 @@ final class AppModel {
         lastReport = nil
         selectedActivityID = nil
         openedInjuryID = nil
+        openedGearID = nil
         forgetHistoryReads()
         Log.sync.notice("Local data reset")
         await refresh()
@@ -352,6 +357,7 @@ final class AppModel {
         storeCouldNotOpen = false
         selectedActivityID = nil
         openedInjuryID = nil
+        openedGearID = nil
         forgetHistoryReads()
         if engine != nil {
             engine = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: changesCursors)
@@ -371,6 +377,9 @@ final class AppModel {
 
     private func endSession(message: String?) async {
         guard phase != .loggedOut else { return }
+        // First, so an answer that arrives while this runs (after the wipe below, say) is
+        // already stale, and isn't stored into the cache the log out has just emptied.
+        sessionNumber += 1
         // Stop any sync first: a pull under way would write the old account's data back.
         await engine?.cancelSyncs()
         try? await engine?.store.wipe()
@@ -407,7 +416,6 @@ final class AppModel {
         detailsAskedAgain = []
         lastSettingsSave = nil
         applyFeatureSwitches()
-        sessionNumber += 1
         phase = .loggedOut
         Log.app.info("Logged out")
     }
