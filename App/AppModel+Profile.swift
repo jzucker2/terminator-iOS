@@ -11,6 +11,7 @@ extension AppModel {
         profileStackID = UUID()
         openedInjuryID = nil  // a check-in reminder's injury page, else both would open
         openedGearID = nil  // and a link's gear page
+        showsTotals = false  // a sheet over every tab, which would hide Settings
         showsSettings = true
     }
 

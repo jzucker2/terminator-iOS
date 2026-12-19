@@ -76,6 +76,8 @@ extension AppModel {
 
     /// The app's screen for a page of the web app.
     func show(_ page: ServerPage) async {
+        // A sheet covers every tab: left open, Totals would hide the screen opened behind it.
+        showsTotals = false
         switch page {
         case let .activity(id):
             await openActivity(id)

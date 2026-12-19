@@ -43,6 +43,12 @@ extension AppModelTests {
         await model.open(link("totals"))
         #expect(model.selectedTab == .activities && model.showsTotals)
         #expect(model.notice == nil)
+        // Totals is a sheet over every tab: another link's screen closes it, or it would hide it.
+        await model.open(link("measurements"))
+        #expect(model.selectedTab == .health && !model.showsTotals)
+        model.showsTotals = true
+        model.openSettings()
+        #expect(!model.showsTotals)
     }
 
     /// An activity older than the cache is read from the server and stored, then opens.

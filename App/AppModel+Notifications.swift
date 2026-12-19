@@ -54,6 +54,7 @@ extension AppModel {
     /// opens its injury's page, or Profile's list of current injuries when it names several; a
     /// sync finishing opens Activities, where the new ones are. Others (the test) open the app.
     func openFromNotification(_ payload: PushPayload) async {
+        showsTotals = false  // a sheet over every tab: it would hide what the tap opens
         if let first = payload.injuryIDs.first {
             selectedTab = .profile
             showsSettings = false

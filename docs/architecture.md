@@ -447,6 +447,10 @@ Log out calls `DELETE /devices/current` (so the phone stops getting notification
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
 account's data back), wipes the cache, and forgets the Health anchors (after stopping an upload
 under way, which would save its own). It works offline too: the login is forgotten either way.
+The first thing it does is end the session (`AppModel.sessionNumber`, 0.31.0): a read still on
+its way checks it before storing what it got, so one that answers while the log out is under way
+(after the wipe, say) is dropped rather than stored into the emptied cache, and an error from it
+isn't shown on the login screen.
 Settings › Developer › Reset local data does the same, but stays logged in and pulls again.
 
 ## Links from the web app
@@ -476,7 +480,8 @@ app**, `terminator://open?v=1&server=…&page=…`, following the server's
 - An activity older than the cache is read with `GET /activities/{id}` and stored, then opens
   as a cached one does (`AppModel.openActivity`, which a notification's Open and an injury's
   course use too). Its page shows "Opening the activity…" meanwhile; one the server no longer
-  has says so. Stored like that, it stays in the cache: a pull drops only what's within its
+  has says so. Logged out, it does nothing: a notification left from before opens nothing.
+  Stored like that, it stays in the cache: a pull drops only what's within its
   window, and the next older page brings it again in its place.
 - The server's `tests/app_link_cases.json` writes the format down case by case, and
   `ServerAppLinkTests` checks `AppLink` against a copy of it, as it is.
