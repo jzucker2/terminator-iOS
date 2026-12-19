@@ -9,11 +9,14 @@ extension AppModel {
         guard phase == .loggedIn else { return }
         let session = sessionNumber
         // Offline or failing: keep what it said last.
-        guard let answer = try? await api.send(API.clientConfig()).features,
+        guard let answer = try? await api.send(API.clientConfig()),
               // An answer for a session that has ended (logged out, or out and in again) is
               // stale: applied now, it would bring back switches the log out forgot.
               phase == .loggedIn, sessionNumber == session else { return }
-        FeatureFlag.applyServer(answer)
+        // A server older than 0.75.0 doesn't say whether it has its web app: the links show.
+        serverHasWebApp = answer.webApp ?? true
+        UserDefaults.standard.set(serverHasWebApp, forKey: Self.webAppKey)
+        FeatureFlag.applyServer(answer.features)
         applyFeatureSwitches()
         // Observers started while Health sync was off; starting them again is harmless.
         await startHealthObservers()

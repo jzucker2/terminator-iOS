@@ -68,6 +68,18 @@ final class AppModel {
     /// An injury's page open on the Profile tab, by its server id: set by a check-in reminder's
     /// tap (``openFromNotification(_:)``).
     var openedInjuryID: UUID?
+    /// A piece of gear's page open on the Profile tab, by Strava's id for it: set by an "Open in
+    /// the app" link (``openAppLink(_:)``).
+    var openedGearID: String?
+    /// Totals is open, over Activities.
+    var showsTotals = false
+    /// An activity an "Open in the app" link or an injury's course asked for that isn't cached
+    /// yet, while it's read from the server.
+    var openingActivityID: UUID?
+    /// Whether the server has its web app (`web_app` in `GET /client-config`, its 0.75.0): "Open
+    /// on the server" shows only when it has. Remembered from its last answer; a server that
+    /// hasn't said (one older than 0.75.0, or not read yet) shows the links.
+    var serverHasWebApp = UserDefaults.standard.object(forKey: AppModel.webAppKey) as? Bool ?? true
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false
     /// When Home's banner of refused changes was last dismissed: it shows those refused since.
@@ -263,36 +275,6 @@ final class AppModel {
         }
     }
 
-    /// A `terminator://` link: the server's QR code, opened by the Camera app.
-    func open(_ url: URL) async {
-        await start()  // the link may be what launched the app
-        let pairing: PairingLink
-        do {
-            pairing = try PairingLink(url: url)
-        } catch {
-            say(error.localizedDescription)
-            return
-        }
-        guard phase == .loggedOut else {
-            notice = "You're already logged in. To use this QR code, log out first, then scan it again."
-            return
-        }
-        do {
-            try await logIn(pairing: pairing)
-        } catch {
-            say(error.localizedDescription)
-        }
-    }
-
-    /// On the login screen when it's showing; otherwise as a notice, wherever the user is.
-    private func say(_ message: String) {
-        if phase == .loggedOut {
-            loginMessage = message
-        } else {
-            notice = message
-        }
-    }
-
     private func didLogIn(to url: URL) async {
         Log.app.info("Logged in to \(url.host() ?? "?", privacy: .public)")
         serverURL = url
@@ -399,11 +381,16 @@ final class AppModel {
         lastHealthUpload = nil
         selectedActivityID = nil
         openedInjuryID = nil
+        openedGearID = nil
+        openingActivityID = nil
+        showsTotals = false
         selectedTab = .home
         showsSettings = false
         loginMessage = message
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
+        UserDefaults.standard.removeObject(forKey: Self.webAppKey)  // and may have its web app or not
+        serverHasWebApp = true
         namePresets = nil
         MeasurementKeepLimits.forget()  // the next server may say otherwise
         keepLimits = MeasurementKeepLimits()

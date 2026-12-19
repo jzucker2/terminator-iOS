@@ -33,8 +33,7 @@ extension AppModel {
             guard FeatureFlag.notificationActions.isEnabled() else { return }
             try? await rename(activity: activityID, to: name, onStrava: payload.renameOnStrava, preset: true)
         case .open:
-            selectedTab = .activities
-            selectedActivityID = activityID
+            await openActivity(activityID)  // read from the server first if a pull hasn't brought it
             return
         }
         await sendNow(about: activityID)

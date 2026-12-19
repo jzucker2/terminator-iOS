@@ -42,6 +42,16 @@ struct ProfileView: View {
                     ContentUnavailableView("Injury not found", systemImage: "bandage", description: Text("It may have been deleted."))
                 }
             }
+            .navigationDestination(item: $model.openedGearID) { id in
+                // An "Open in the app" link's gear, by Strava's id; not cached if it's gone.
+                if let item = gear.first(where: { $0.gearID == id }) {
+                    GearDetailView(gear: item)
+                } else {
+                    ContentUnavailableView(
+                        "Gear not found", systemImage: "shoe", description: Text("Pull to refresh on Profile, then open the link again.")
+                    )
+                }
+            }
             .refreshable { await model.refresh(everything: true) }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
             .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }
