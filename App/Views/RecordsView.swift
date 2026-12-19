@@ -55,7 +55,7 @@ struct RecordsView: View {
             }
             .navigationTitle("Records")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: RunsWithoutDetails.self) { _ in RunsWithoutDetailsView(units: units) }
+            .navigationDestination(for: RunsWithoutDetails.self) { link in RunsWithoutDetailsView(period: link.period, units: units) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { OpenOnServerLink(page: .records) }
                 ToolbarItem(placement: .confirmationAction) {
@@ -101,7 +101,7 @@ struct RecordsView: View {
             }
             if records.runsWithoutDetails > 0 {
                 Section {
-                    NavigationLink(value: RunsWithoutDetails()) {
+                    NavigationLink(value: RunsWithoutDetails(period: period)) {
                         Text(Self.missingSummary(records.runsWithoutDetails, period: period))
                     }
                     .accessibilityIdentifier("records.withoutDetails")
@@ -189,14 +189,17 @@ private struct RecordRow: View {
     }
 }
 
-/// Records' link to its list of runs without full details.
-private struct RunsWithoutDetails: Hashable {}
+/// Records' link to its list of runs without full details, in the period whose count it showed.
+private struct RunsWithoutDetails: Hashable {
+    let period: RecordsPeriod
+}
 
-/// The runs whose best efforts Records may be missing (`details=false`), newest first, a page at a
-/// time as the list scrolls. Each opens its run, whose page can fetch its full details. Online
+/// The runs in a period whose best efforts Records may be missing (`details=false`), newest first,
+/// a page at a time as the list scrolls. Each opens its run, whose page can fetch its full details. Online
 /// only: it's a list to act on, and it changes as they're fetched.
 struct RunsWithoutDetailsView: View {
     @Environment(AppModel.self) private var model
+    let period: RecordsPeriod
     let units: UnitSystem
     @State private var runs: [ActivityDTO] = []
     @State private var total = 0
@@ -228,7 +231,8 @@ struct RunsWithoutDetailsView: View {
                 } footer: {
                     Text("Open one to get its full details from Strava. The web app's Settings can fetch them for every run.")
                 }
-            } else if loaded {
+            } else if loaded, error == nil {
+                // Only from an answer: a failed read says so below, and claims nothing about them.
                 ContentUnavailableView("Every run has its full details", systemImage: "checkmark.circle")
             }
             if let error {
@@ -250,7 +254,7 @@ struct RunsWithoutDetailsView: View {
 
     private func load(cursor: String?) async {
         do {
-            let page = try await model.runsWithoutDetails(cursor: cursor)
+            let page = try await model.runsWithoutDetails(period, cursor: cursor)
             runs = cursor == nil ? page.items : runs + page.items.filter { item in !runs.contains { $0.id == item.id } }
             total = page.total
             next = page.nextCursor

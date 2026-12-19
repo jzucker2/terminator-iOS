@@ -126,11 +126,13 @@ public extension API {
         Endpoint(.get, "activities/records", query: period.query)
     }
 
-    /// Runs with no full details stored, or outdated ones (`details=false`): those whose best
-    /// efforts records may be missing, newest first, a page at a time.
-    static func runsWithoutDetails(limit: Int = 50, cursor: String? = nil) -> Endpoint<ActivityPage> {
+    /// Runs with no full details stored, or outdated ones (`details=false`), in `period`: those
+    /// whose best efforts its records may be missing, so the list matches its count. Newest first,
+    /// a page at a time.
+    static func runsWithoutDetails(_ period: RecordsPeriod = .allTime, limit: Int = 50, cursor: String? = nil) -> Endpoint<ActivityPage> {
         let sports = (SportGroup.named("Running")?.sportTypes ?? []).map { URLQueryItem(name: "sport_type", value: $0) }
         let page = [URLQueryItem(name: "limit", value: String(limit)), URLQueryItem(name: "details", value: "false")]
-        return Endpoint(.get, "activities", query: page + sports + (cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []))
+        let next = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+        return Endpoint(.get, "activities", query: page + sports + period.query + next)
     }
 }

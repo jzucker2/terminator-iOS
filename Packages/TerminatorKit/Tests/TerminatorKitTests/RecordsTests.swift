@@ -55,6 +55,11 @@ import Testing
         #expect(query.contains(URLQueryItem(name: "details", value: "false")))
         #expect(query.filter { $0.name == "sport_type" }.compactMap(\.value) == ["Run", "TrailRun", "VirtualRun"])
         #expect(query.contains(URLQueryItem(name: "cursor", value: "abc")))
+        #expect(!query.contains { $0.name == "after" || $0.name == "before" })
+        // A year's list asks for that year's runs, as its records' count does.
+        let year = API.runsWithoutDetails(.year(2026)).query
+        #expect(year.contains(URLQueryItem(name: "after", value: "2026-01-01")))
+        #expect(year.contains(URLQueryItem(name: "before", value: "2027-01-01")))
     }
 
     @Test func thePeriodsOfferedAreAllTimeThenEachYearNewestFirst() {
@@ -118,6 +123,10 @@ import Testing
         let records = try await api.send(API.activityRecords(.year(2026)))
         #expect(Set(records.distances.flatMap(\.efforts).compactMap(\.activityName)) == ["This year"])
         #expect(records.runsWithoutDetails == 1)
+        // The year's list matches the year's count; all time's has both.
+        let year = try await api.send(API.runsWithoutDetails(.year(2026)))
+        #expect(year.items.compactMap(\.name) == ["Not fetched"])
+        #expect(year.total == records.runsWithoutDetails)
         let page = try await api.send(API.runsWithoutDetails())
         #expect(page.items.compactMap(\.name).sorted() == ["Not fetched", "Old, not fetched"])
         #expect(page.total == 2)
@@ -171,6 +180,15 @@ extension StoreSuites {
             try await store.applyRecords(Self.records(missing: 1), period: .allTime)
             try await store.wipe()
             #expect(try kept().isEmpty)
+        }
+
+        /// What a read finishing after a log out drops again: its period only.
+        @Test func forgettingAPeriodLeavesTheOthers() async throws {
+            let store = await SyncStore.make(container: container)
+            try await store.applyRecords(Self.records(missing: 1), period: .allTime)
+            try await store.applyRecords(Self.records(missing: 2), period: .year(2026))
+            try await store.forgetRecords(.year(2026))
+            #expect(try kept().keys.sorted() == ["all"])
         }
 
         /// A 0.32.0 store (SchemaV12) on disk, with a change queued, opens as SchemaV13 with no

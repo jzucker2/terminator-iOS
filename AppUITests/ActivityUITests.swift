@@ -34,9 +34,11 @@ final class ActivityUITests: UITestCase {
             .press(forDuration: 0.2, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
         // The switch inside the identified element: that one has no frame of its own.
         let toggle = commute.switches.firstMatch
+        // A long wait: each look is a query, and on a slow CI runner one taken while the sheet
+        // moved took 9 seconds and then had to retry, so 10 seconds allowed only that one look.
         let raised = NSPredicate { _, _ in toggle.frame.maxY < screenHeight * 0.75 }
         XCTAssertEqual(
-            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 10), .completed,
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 30), .completed,
             "the edit sheet didn't grow to full height"
         )
         // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy

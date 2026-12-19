@@ -11,4 +11,11 @@ extension SyncStore {
         modelContext.insert(try CachedRecords(period: period, records: records, fetchedAt: fetchedAt))
         try modelContext.save()
     }
+
+    /// Forgets `period`'s kept answer: one stored for an account that has since logged out.
+    public func forgetRecords(_ period: RecordsPeriod) throws {
+        let key = period.key
+        try modelContext.delete(model: CachedRecords.self, where: #Predicate { $0.period == key })
+        try modelContext.save()
+    }
 }

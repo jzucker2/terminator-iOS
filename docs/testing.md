@@ -101,6 +101,16 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"the edit sheet didn't grow to full height"** (`ActivityUITests.testEditAnActivity`, 112
+  seconds, on 2026-12-19 in #61's first run, CI only; it passed on master's run before, also in 112
+  seconds). The screen recording shows the sheet did grow, with Commute mid-screen. Cause: the
+  wait for it gave 10 seconds, and on that slow runner the one look it got, a query for the switch
+  taken while the sheet moved, took 9 seconds and then retried, so the wait ran out before a
+  second look. Fixed in 0.33.0: the wait is 30 seconds, as the test's other waits already allow
+  for slow checks. Most of the test's time (24 seconds opening Activities on master) was the
+  helpers' loops that kept looking after they'd found it, also fixed in 0.33.0 ("What's been
+  tried").
+
 - **"Failed to get matching snapshots: Timed out while evaluating UI query" while scrolling
   Settings** (`LoginUITests.testLogInSeeActivitiesAndLogOut`, 5 minutes, on 2026-12-19 in #59;
   it passed on the re-run). Cause: the test scrolled to Log out with its own loop, asking
