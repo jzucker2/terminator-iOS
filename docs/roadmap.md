@@ -162,8 +162,7 @@ logs directly from the Collector.
 
 - [ ] **The docs site's loose ends** (from 0.36.0): screenshots of the app, on the README and
   the Features page (from the simulator, with `FakeTerminatorServer`'s sample data, never a real
-  account's); a licence, and its badge, once one is chosen (the server's is MIT; the app has
-  none yet, so it's all rights reserved); and maybe `TerminatorKit`'s API reference with DocC,
+  account's); and maybe `TerminatorKit`'s API reference with DocC,
   beside the Sphinx pages.
 
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
@@ -224,7 +223,8 @@ logs directly from the Collector.
   builds it on every pull request. The README's long sections became its Features, Getting
   started and Development pages (with the oldest server, wrongly 0.71.0 there, now 0.73.0), and
   the README is a summary, a quick start and links, with badges for CI, the docs, the latest
-  release, iOS, Swift, Xcode and the oldest server.
+  release, iOS, Swift, Xcode, the oldest server and the licence. The app is MIT licensed, as the
+  server is (`LICENSE`). The site's sidebar links the server's docs.
 - [x] **The widget's sports** (0.35.0): Edit Widget chooses which sports it shows (Running, the
   common sports, any other done); none chosen, every sport of the week, as before. With some, the
   week's count and totals are only theirs, and each shows even with nothing this week.

@@ -20,7 +20,7 @@ _base = (ROOT / "Config" / "Base.xcconfig").read_text()
 release = version = re.search(r"^MARKETING_VERSION\s*=\s*(\S+)", _base, re.M).group(1)
 
 project = "terminator-iOS"
-copyright = "2026 Jordan Zucker"
+copyright = "2026 Jordan Zucker (MIT License)"
 html_title = f"terminator-iOS {release}"
 html_baseurl = SITE
 

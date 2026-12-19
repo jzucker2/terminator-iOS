@@ -11,7 +11,7 @@ Building the app, running it in the simulator or on your phone, and the server i
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
 - A terminator server, **0.73.0 or later**: [run one locally](#run-the-backend-locally), or use
-  one you've deployed. The app supports the server's current version; older servers aren't
+  one you've deployed ([the server's docs](https://jzucker2.github.io/terminator/) say how). The app supports the server's current version; older servers aren't
   supported, and with one older than a release needs it can't sync ("Unexpected answer from
   the server"): update the server first.
 

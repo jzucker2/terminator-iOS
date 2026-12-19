@@ -35,3 +35,14 @@ architecture
 testing
 roadmap
 ```
+
+```{toctree}
+:caption: The server
+
+The server's docs <https://jzucker2.github.io/terminator/>
+The API <https://jzucker2.github.io/terminator/api/>
+Apple Health <https://jzucker2.github.io/terminator/apple-health/>
+Push notifications <https://jzucker2.github.io/terminator/push-notifications/>
+```
+
+The app is MIT licensed ([LICENSE](https://github.com/jzucker2/terminator-iOS/blob/master/LICENSE)).

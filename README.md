@@ -7,9 +7,10 @@
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](https://github.com/jzucker2/terminator-iOS/blob/master/project.yml)
 [![Xcode 27](https://img.shields.io/badge/Xcode-27-147EFB?logo=xcode&logoColor=white)](https://jzucker2.github.io/terminator-iOS/getting-started.html#requirements)
 [![Server 0.73.0+](https://img.shields.io/badge/terminator_server-0.73.0%2B-6f42c1)](https://jzucker2.github.io/terminator-iOS/getting-started.html#which-server-each-release-needs)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 The iPhone and iPad app for [terminator](https://github.com/jzucker2/terminator), the server
-that syncs your Strava activities and Apple Health data. It shows your activities and health
+that syncs your Strava activities and Apple Health data ([its docs](https://jzucker2.github.io/terminator/)). It shows your activities and health
 data, works offline, sends Apple Health data to your server in the background, has a Home and
 Lock Screen widget, and gets the server's push notifications for new activities.
 
@@ -60,3 +61,7 @@ Work on a branch and open a pull request; every pull request bumps the version
 (`make bump part=patch`), and every merge to `master` is a release.
 [AGENTS.md](AGENTS.md) has the conventions, for people and coding agents alike, and
 [Development](https://jzucker2.github.io/terminator-iOS/development.html) the commands, tests and CI.
+
+## License
+
+MIT: see [LICENSE](LICENSE).
