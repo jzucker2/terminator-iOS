@@ -101,6 +101,15 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"Failed to get matching snapshots: Timed out while evaluating UI query" while scrolling
+  Settings** (`LoginUITests.testLogInSeeActivitiesAndLogOut`, 5 minutes, on 2026-12-19 in #59;
+  it passed on the re-run). Cause: the test scrolled to Log out with its own loop, asking
+  `isHittable` of a row the form hadn't made yet; that query retries, reading the whole Settings
+  form each time, and on a slow runner one read timed out. `UITestCase.scrollTo` checks `exists`
+  first for this reason, and every other test used it. Fixed in 0.32.0: the test uses
+  `scrollTo`. AGENTS.md now asks for every flaky failure to be investigated like this, even
+  once a re-run has passed.
+
 - **A test hangs after tapping a text field, then fails with "Timed out while evaluating UI
   query"** (`LoginUITests.testLogInWithATypedCode`, 11 minutes, on 2026-12-16). Cause found:
   CI tested on the **iOS 27.0** simulator while building with Xcode 27.2, and on that runner

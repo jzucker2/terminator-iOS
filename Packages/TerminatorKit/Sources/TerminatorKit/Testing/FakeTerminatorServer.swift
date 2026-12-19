@@ -9,6 +9,14 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var password = "password"
         /// Pairing codes shown on the server's Settings › Logins, normalized. Each works once.
         public var pairingCodes: Set<String> = [FakeTerminatorServer.samplePairingCode]
+        /// Who may sign up (`GET /auth/signups`); nil answers `404`, as a server older than 0.76.0.
+        public var signups: SignupPolicy? = .open
+        /// Accounts signed up here, by email: each logs in with its own password.
+        public var accounts: [String: String] = [:]
+        /// Invite codes from Admin › Invites. Each works once.
+        public var inviteCodes: Set<String> = [FakeTerminatorServer.sampleInviteCode]
+        /// Too many sign-ups from this address: `POST /auth/register` answers `429`.
+        public var signupsLimited = false
         public var user: UserDTO
         public var activities: [ActivityDTO]
         public var measurements: [MeasurementDTO]
@@ -174,7 +182,7 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (200, try encoder.encode(ServerVersion(version: state.serverVersion)))
         case ("POST", "auth/device-login"):
             let login = try decoder.decode(LoginBody.self, from: body ?? Data())
-            guard login.password == state.password else {
+            guard login.password == (state.accounts[login.email.lowercased()] ?? state.password) else {
                 return (401, try encoder.encode(["detail": "Incorrect email or password"]))
             }
             let tokens = issueTokens(&state)
@@ -182,6 +190,11 @@ public final class FakeTerminatorServer: HTTPTransport {
             return (201, try encoder.encode(DeviceTokens(
                 accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device
             )))
+        case ("GET", "auth/signups"):
+            guard let signups = state.signups else { return (404, try encoder.encode(["detail": "Not Found"])) }
+            return (200, try encoder.encode(SignupsDTO(signups: signups)))
+        case ("POST", "auth/register"):
+            return try routeRegister(body: body, state: &state)
         case ("POST", "auth/device-pair"):
             let pair = try decoder.decode(DevicePairRequest.self, from: body ?? Data())
             guard let code = PairingLink.normalizedCode(pair.code), state.pairingCodes.remove(code) != nil else {
@@ -402,19 +415,6 @@ public final class FakeTerminatorServer: HTTPTransport {
         return device.id
     }
 
-    func issueTokens(_ state: inout State) -> (access: String, refresh: String) {
-        state.tokenCounter += 1
-        let tokens = (access: "access-\(state.tokenCounter)", refresh: "refresh-\(state.tokenCounter)")
-        state.validAccessToken = tokens.access
-        state.validRefreshToken = tokens.refresh
-        return tokens
-    }
-
-    private struct LoginBody: Decodable {
-        var email: String
-        var password: String
-        var device: DeviceInfo
-    }
 }
 
 // MARK: - Sample data

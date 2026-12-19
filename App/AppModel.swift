@@ -59,6 +59,9 @@ final class AppModel {
     /// ``noticeTitle``.
     var notice: String?
     var noticeTitle = "Logging in with a QR code"
+    /// Sign-up to show on the login screen: opened from there, or by an invite link (with its
+    /// server and code filled in).
+    var signupStart: SignupStart?
     /// A login is under way (a password, a scanned or typed code, or a link from the Camera
     /// app). The login screen waits while it is, and a second one is refused: two at once would
     /// leave whichever finished last, and an extra device on the server. It covers only the
@@ -248,7 +251,7 @@ final class AppModel {
 
     /// Runs one login's request, if no other is running and nobody is logged in, then starts
     /// the session.
-    private func logIn(to url: URL, request: () async throws -> Void) async throws {
+    func logIn(to url: URL, request: () async throws -> Void) async throws {
         try beginLogIn()
         do {
             try await request()
@@ -285,6 +288,7 @@ final class AppModel {
         // The login screen's server field, so it shows this server after a QR code's login too.
         UserDefaults.standard.set(url.absoluteString, forKey: LoginView.serverKey)
         loginMessage = nil
+        signupStart = nil  // a sign-up's sheet, which logged in, or one an invite left open
         phase = .loggedIn
         isLoggingIn = false  // in the same step as the phase, so no second login slips between
         await refresh()
@@ -421,7 +425,7 @@ final class AppModel {
         Log.app.info("Logged out")
     }
 
-    private func deviceInfo() -> DeviceInfo {
+    func deviceInfo() -> DeviceInfo {
         DeviceInfo(
             name: UIDevice.current.name, appVersion: Self.appVersion,
             pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox,

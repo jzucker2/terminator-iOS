@@ -399,6 +399,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | --- | --- |
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
+| `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
@@ -442,6 +443,23 @@ code typed in beside the server's address. The app sends the code with its devic
 `POST /auth/device-pair` and gets the same device tokens as a password login. A code works once,
 for 5 minutes. Opened while logged in, a link changes nothing: the app says to log out first.
 The phone never holds an API key: the server keeps those for machines.
+
+Or it **signs up** first (0.32.0), following the server's
+[Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)
+(its 0.76.0). The login screen asks `GET /auth/signups` (no login) for the server typed, once
+the address stops changing: `closed` hides "Create an account" and says to ask the admin,
+`invite` asks for an invite code, `open` asks for none. A supported server older than 0.76.0
+answers `404`, read as "can't tell": sign-up is offered with an optional code, and its
+`POST /auth/register` (older than the endpoint that asks) says what it allows. The sign-up
+sends `POST /auth/register` (`APIClient.signUp`), which answers the user and no tokens, then
+logs in with the same email and password as a password login does. Its refusals show the
+server's words (a closed server, a missing or used code, too many sign-ups); the email already
+taken is told apart from a lost answer as the table above says. An invite from the server's
+Admin, `terminator://signup?v=1&server=…&code=…` (`SignupLink`), opens sign-up with its server
+and code filled in, from the Camera app or the login screen's scanner; opened while logged in,
+it changes nothing and says to log out first. The password field is marked as a new password,
+so iOS offers a strong one and saves it, except under `-ui-testing`, where that offer would come
+up over the field while a UI test types.
 
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old

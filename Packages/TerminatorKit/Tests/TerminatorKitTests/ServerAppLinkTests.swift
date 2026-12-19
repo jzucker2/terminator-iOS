@@ -3,8 +3,9 @@ import Testing
 @testable import TerminatorKit
 
 /// The web app's "Open in the app" links, case by case: the server's `tests/app_link_cases.json`
-/// (its 0.75.0), copied into `Resources/` as it is. The server checks the links it makes against
-/// it; this checks that ``AppLink`` opens each on its screen, and refuses the rest. When the server
+/// (its 0.75.0), copied into `Resources/` as it is, and its invite links (`terminator://signup`,
+/// its 0.76.0). The server checks the links it makes against it; this checks that ``AppLink``
+/// opens each on its screen and ``SignupLink`` fills in each invite, and refuses the rest. When the server
 /// changes the format it adds cases there and opens an issue here to copy the file again. Never
 /// add a case only here: send it to the server's file instead.
 @Suite("Open in the app links, as the server makes them")
@@ -28,8 +29,24 @@ struct ServerAppLinkTests {
             var testDescription: String { because }
         }
 
+        struct Invite: Decodable, CustomTestStringConvertible {
+            var note: String
+            var server: String
+            var code: String
+            var link: String
+
+            var testDescription: String { note }
+        }
+
         var links: [Link]
         var refused: [Refused]
+        var signup: [Invite]
+        var signupRefused: [Refused]
+
+        private enum CodingKeys: String, CodingKey {
+            case links, refused, signup
+            case signupRefused = "signup_refused"
+        }
     }
 
     static let cases: Cases? = {
@@ -42,6 +59,8 @@ struct ServerAppLinkTests {
     @Test func theServersCasesAreThere() {
         #expect((Self.cases?.links.count ?? 0) >= 6)
         #expect((Self.cases?.refused.count ?? 0) >= 5)
+        #expect((Self.cases?.signup.count ?? 0) >= 3)
+        #expect((Self.cases?.signupRefused.count ?? 0) >= 4)
     }
 
     /// The screen and id a page opens, in the file's words.
@@ -70,6 +89,18 @@ struct ServerAppLinkTests {
     @Test("Each refused link opens nothing", arguments: cases?.refused ?? [])
     func refused(_ example: Cases.Refused) throws {
         #expect(throws: AppLinkError.self) { try AppLink(url: #require(URL(string: example.link))) }
+    }
+
+    @Test("Each invite fills in its server and code", arguments: cases?.signup ?? [])
+    func invite(_ example: Cases.Invite) throws {
+        let invite = try SignupLink(url: #require(URL(string: example.link)))
+        #expect(invite.server == ServerPreset.normalizedURL(example.server))
+        #expect(invite.code == example.code)
+    }
+
+    @Test("Each refused invite opens nothing", arguments: cases?.signupRefused ?? [])
+    func refusedInvite(_ example: Cases.Refused) throws {
+        #expect(throws: SignupLinkError.self) { try SignupLink(url: #require(URL(string: example.link))) }
     }
 }
 

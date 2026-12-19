@@ -9,11 +9,11 @@ final class LoginUITests: UITestCase {
         waitForHome()
 
         openSettings()
-        // Log out is at the end of a long form, which loads rows as they scroll into view.
+        // Log out is at the end of a long form, which makes rows as they scroll into view.
+        // `scrollTo` looks for the row before asking whether it can be tapped: asking first, of a
+        // row not made yet, retries over the whole form and once timed out on CI (0.32.0).
         let logOut = app.buttons["settings.logout"]
-        for _ in 0..<8 where !logOut.isHittable {
-            app.swipeUp()
-        }
+        scrollTo(logOut)
         XCTAssertTrue(logOut.waitForExistence(timeout: 5))
         logOut.tap()
         let alert = app.alerts["Log out?"]
@@ -38,6 +38,24 @@ final class LoginUITests: UITestCase {
         let code = app.textFields["pair.code"]
         type("k7q2 m9xd 4tpa", into: code)  // as typed: case and spaces don't matter
         app.buttons["pair.submit"].tap()
+
+        waitForHome()
+    }
+
+    func testSignUpLogsIn() throws {
+        XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 10))
+        let signUp = app.buttons["login.signUp"]
+        scrollTo(signUp)  // below the password form
+        signUp.tap()
+
+        // The fake server takes anyone (`open`), so no invite code is asked for.
+        let email = app.textFields["signup.email"]
+        type("grace@example.com", into: email)
+        type("a long password", into: app.secureTextFields["signup.password"])
+        let submit = app.buttons["signup.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
 
         waitForHome()
     }

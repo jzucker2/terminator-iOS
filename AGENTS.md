@@ -343,6 +343,20 @@ through the screens. In a UI test:
 - Never use sleeps or fixed waits. When one fails on CI only, fix the cause, and run it a few
   times before pushing (`-test-iterations 5 -run-tests-until-failure`); don't just run CI
   again.
+- **Investigate every flaky failure, even once CI ends green.** A test that failed and then
+  passed with nothing changed (on a re-run, a retry, or the next commit) has a cause; find it
+  in the change that saw it, before calling the pull request ready. Read the test's steps in the
+  log up to the failure (where the time went, which query it waited on), then ask whether the
+  test could be rewritten to be both more stable and faster, not only made to pass:
+  - the shared helpers in `UITestCase` (`scrollTo`, `type`, `waitForHome`) instead of a loop or
+    wait of its own: they hold what each earlier flake taught;
+  - no query that searches a whole long form, or asks `isHittable` of a row the form hasn't
+    made yet (it retries over the form, and once took 5 minutes on CI);
+  - a shorter path to what it checks, or a unit test in its place.
+
+  Record what you found in `docs/testing.md`'s "Known flakes" (the test, the message, the cause,
+  the fix). When a helper is made to avoid a fragile pattern, move every test still using the
+  pattern onto it in the same change, so the next flake isn't one already fixed elsewhere.
 - **The one exception: the simulator not launching the app.** Sometimes the iOS simulator on
   CI's runners fails a test before the test runs: "Timed out while launching application", the
   app launches but XCTest never gets its process ("does not have a process ID"), or the app left

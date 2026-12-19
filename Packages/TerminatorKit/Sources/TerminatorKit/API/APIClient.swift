@@ -67,6 +67,43 @@ public actor APIClient {
         return login
     }
 
+    /// Who may sign up on `server` (`GET /auth/signups`, the server's 0.76.0), or nil when it
+    /// doesn't say: a supported server older than 0.76.0 answers `404`.
+    public func signupPolicy(server: URL) async throws -> SignupPolicy? {
+        do {
+            return try await perform(API.signups(), server: server, token: nil).value.signups
+        } catch APIError.http(status: 404, _) {
+            return nil
+        }
+    }
+
+    /// Makes an account on `server` (`POST /auth/register`, the server's 0.76.0), then logs in to
+    /// it as this phone with the same email and password, as the server's "Signing up in the
+    /// app" says.
+    ///
+    /// Sent again safely: the email is the sign-up's key. An answer lost on the way back is sent
+    /// once more; a `409` then means the first one made the account, and the login finishes it.
+    /// A `409` whose login is refused means the email had an account already, someone else's
+    /// or with another password (``SignupError/emailTaken``).
+    @discardableResult
+    public func signUp(server: URL, _ request: SignupDetails, device: DeviceInfo) async throws -> Credentials {
+        var taken = false
+        do {
+            do {
+                _ = try await perform(API.register(request), server: server, token: nil)
+            } catch let error as APIError where error.isOffline {
+                _ = try await perform(API.register(request), server: server, token: nil)
+            }
+        } catch APIError.http(status: 409, _) {
+            taken = true
+        }
+        do {
+            return try await logIn(server: server, email: request.email, password: request.password, device: device)
+        } catch APIError.unauthorized where taken {
+            throw SignupError.emailTaken
+        }
+    }
+
     /// Logs this phone out: tells the server (so its tokens stop working and it gets no more
     /// notifications), then forgets the login. Works offline too: the login is forgotten either
     /// way, and the tokens expire on their own.
