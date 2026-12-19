@@ -20,7 +20,9 @@ Run `make help` for the list.
 | A third of the app's tests, as CI's three runners split them | `make test-shard SHARD=1` (or `2`, `3`) |
 | Each CI shard's phases and test classes' times, for balancing them | `scripts/shard-times.sh [run id]` |
 | What's behind: a newer Xcode, CI's Xcode, the pinned tools | `scripts/check-current.sh` |
-| Everything CI runs | `make check` |
+| Build the docs site (needs uv; warnings fail, as in CI) | `make docs`; `make docs-open` opens it |
+| Check the docs' links to other sites | `make docs-linkcheck` |
+| Lint and every test, as CI runs them (the docs aside) | `make check` |
 | Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 
 The simulator is picked by `scripts/simulator-destination.sh`, an iPhone on the newest iOS runtime
@@ -32,7 +34,10 @@ package tests, and the app's build with its unit and UI tests on every push and 
 and checks a pull request's version (see [Releases](#releases)). A pull request skips the app's
 build and tests (the longest job, about 15 minutes) when everything since its last passing
 commit is docs: Markdown files and `docs/` (`scripts/ci-changes.sh`). Lint and the project use
-the pinned tools (`scripts/install-tools.sh`).
+the pinned tools (`scripts/install-tools.sh`). Its Docs job builds this site every time, docs-only
+changes included, and
+[`docs.yml`](https://github.com/jzucker2/terminator-iOS/blob/master/.github/workflows/docs.yml)
+publishes it on each merge to `master`.
 
 ## Releases
 
@@ -88,7 +93,7 @@ Packages/TerminatorKit/ Everything that doesn't need UIKit or HealthKit, tested 
   Testing/              FakeTerminatorServer
 AppTests/, AppUITests/  App unit tests and UI tests
 Config/                 xcconfig files (team, bundle id, servers); Local.xcconfig is yours
-docs/                   Architecture, testing, running on a phone, sample push payload
+docs/                   This site's pages (Sphinx: conf.py, uv.lock), samples/ for push notifications
 project.yml             The Xcode project, for XcodeGen
 ```
 

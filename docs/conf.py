@@ -26,6 +26,8 @@ html_baseurl = SITE
 
 extensions = ["myst_parser"]
 source_suffix = {".md": "markdown"}
+# The roadmap's `- [ ]` and `- [x]` items as checkboxes, as GitHub shows them.
+myst_enable_extensions = ["tasklist"]
 # samples/ and design/ are files for the simulator and the icon, not pages.
 exclude_patterns = ["_build", ".venv", "samples", "design"]
 # GitHub-style anchors for headings, so links like page.md#a-heading work here and on GitHub.
