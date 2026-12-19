@@ -4,12 +4,6 @@ import TerminatorKit
 import Testing
 @testable import Terminator
 
-/// A model no schema version has, to make saved data none of them matches.
-@Model final class ShapeNoVersionHas {
-    var value = 0
-    init() {}
-}
-
 /// Saved data the app can't open: one that matches no schema version (it offers to start over)
 /// and one that's locked until the phone's first unlock (it waits).
 extension AppModelTests {
@@ -35,11 +29,7 @@ extension AppModelTests {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = folder.appending(path: "Terminator.store")
-        do {
-            let context = ModelContext(try ModelContainer(for: ShapeNoVersionHas.self, configurations: ModelConfiguration(url: store)))
-            context.insert(ShapeNoVersionHas())
-            try context.save()
-        }
+        try TerminatorStore.plantStoreNoVersionMatches(at: store)
 
         let model = AppModel(configuration: configuration(store: store))
         #expect(model.storeProblem == .matchesNoVersion)
@@ -112,11 +102,7 @@ extension AppModelTests {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = folder.appending(path: "Terminator.store")
-        do {
-            let context = ModelContext(try ModelContainer(for: ShapeNoVersionHas.self, configurations: ModelConfiguration(url: store)))
-            context.insert(ShapeNoVersionHas())
-            try context.save()
-        }
+        try TerminatorStore.plantStoreNoVersionMatches(at: store)
         let model = AppModel(configuration: configuration(store: store))
         await model.start()
 

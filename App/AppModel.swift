@@ -167,7 +167,7 @@ final class AppModel {
         protectedData = configuration.protectedData
         changesCursors = configuration.changesCursors
         widgetSnapshotURL = configuration.widgetSnapshotURL
-        let opened = TerminatorStore.makeAppContainer(inMemory: configuration.inMemoryStore, at: configuration.storeURL)
+        let opened = configuration.openStore()
         container = opened.container
         storeProblem = opened.problem
         storeCouldNotOpen = opened.problem == .matchesNoVersion
