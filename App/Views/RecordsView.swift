@@ -29,9 +29,16 @@ struct RecordsView: View {
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
     private var shown: CachedRecords? { kept.first { $0.period == period.key } }
 
-    /// All time, then each year back to the oldest the phone knows of a run in: its oldest cached
-    /// activity, or the oldest effort in all time's records (older than the cache keeps).
+    /// All time, then the server's years with best efforts (each answer has them, whatever its
+    /// period), and the one picked even if it's gone from them. From a 0.77.0 server, which sends
+    /// none, each year back to the oldest the phone knows of a run in: its oldest cached activity,
+    /// or the oldest effort in all time's records (older than the cache keeps).
     private var periods: [RecordsPeriod] {
+        let answered = kept.first { $0.period == RecordsPeriod.allTime.key }?.records ?? shown?.records
+        if let years = answered?.years {
+            let offered = RecordsPeriod.offered(years: years)
+            return offered.contains(period) ? offered : offered + [period]
+        }
         let calendar = Calendar.current
         let thisYear = calendar.component(.year, from: .now)
         let allTime = kept.first { $0.period == RecordsPeriod.allTime.key }?.records

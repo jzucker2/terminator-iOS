@@ -3,7 +3,7 @@ import SwiftData
 import Testing
 @testable import TerminatorKit
 
-/// The server's answer as its docs' "Records" example has it (api.md, 0.77.0), with a real id in
+/// The server's answer as its docs' "Records" example has it (api.md, 0.78.0), with a real id in
 /// place of its `"<uuid>"`.
 @Suite("GET /activities/records") struct RecordsDecodingTests {
     static let answer = """
@@ -14,7 +14,8 @@ import Testing
                                      "start_date": "2026-11-02T14:05:00Z", "sport_type": "Run",
                                      "attribution": "Garmin Forerunner 265"}]}],
          "runs_without_details": 12,
-         "garmin_devices": ["Garmin Forerunner 265"]}
+         "garmin_devices": ["Garmin Forerunner 265"],
+         "years": [2026, 2025, 2023]}
         """
 
     @Test func theServersExampleReads() throws {
@@ -29,6 +30,15 @@ import Testing
         #expect(effort.attribution == "Garmin Forerunner 265")
         #expect(records.runsWithoutDetails == 12)
         #expect(records.garminDevices == ["Garmin Forerunner 265"])
+        #expect(records.years == [2026, 2025, 2023])
+    }
+
+    /// A 0.77.0 server sends no `years`: Records then works its years out itself.
+    @Test func anAnswerWithoutYearsReads() throws {
+        // Under a key the app doesn't read, so the answer has no `years`.
+        let text = Self.answer.replacingOccurrences(of: "\"years\"", with: "\"not_read\"")
+        #expect(!text.contains("\"years\""))
+        #expect(try JSONCoding.makeDecoder().decode(ActivityRecordsDTO.self, from: Data(text.utf8)).years == nil)
     }
 
     /// Nullable fields may come as null.
@@ -66,6 +76,8 @@ import Testing
         #expect(RecordsPeriod.offered(newest: 2026, oldest: 2024) == [.allTime, .year(2026), .year(2025), .year(2024)])
         #expect(RecordsPeriod.offered(newest: 2026, oldest: 2030) == [.allTime, .year(2026)])
         #expect(RecordsPeriod.year(2026).key == "2026" && RecordsPeriod.allTime.key == "all")
+        // The server's years, gaps and all.
+        #expect(RecordsPeriod.offered(years: [2026, 2023]) == [.allTime, .year(2026), .year(2023)])
     }
 }
 
@@ -122,6 +134,7 @@ import Testing
         }
         let records = try await api.send(API.activityRecords(.year(2026)))
         #expect(Set(records.distances.flatMap(\.efforts).compactMap(\.activityName)) == ["This year"])
+        #expect(records.years == [2026, 2025])  // whatever the period: runs with best efforts only
         #expect(records.runsWithoutDetails == 1)
         // The year's list matches the year's count; all time's has both.
         let year = try await api.send(API.runsWithoutDetails(.year(2026)))

@@ -171,16 +171,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Records' years from the server** (0.33.0): Records offers each year back to the oldest
-  run the phone knows of (its oldest cached activity, or the oldest effort in all time's
-  records), so a year whose runs are older than both isn't offered. The server's web app works
-  its years out (`breakdowns.record_years`) but its API doesn't send them: asked for on the
-  server in terminator#108. Once it does, offer its years.
-- [ ] **What the server could add for Records** (0.33.0, asked in terminator#108, open): the years
-  that have best efforts in `GET /activities/records`' answer; an "Open in the app" link on its
-  web app's Records page, with its case in `tests/app_link_cases.json` (the app already opens
-  `page=records`, `ServerPage.records`); and `GET /activities/records` and `details=false` in
-  its contract test (`tests/test_mobile_app.py`), which the app now calls.
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
@@ -245,15 +235,19 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Records** (0.33.0, #60; the server's 0.77.0): your fastest three efforts at each
-  distance, all time or in a year (`GET /activities/records`), from Activities' toolbar beside
+- [x] **Records** (0.33.0, #60; the server's 0.77.0 and 0.78.0): your fastest three efforts at
+  each distance, all time or in a year (`GET /activities/records`; the years the server's
+  `years` lists, from 0.78.0, or back to the oldest run the phone knows of from 0.77.0, which
+  doesn't send them), from Activities' toolbar beside
   Totals, from Profile, and from "Your records" under a run's best efforts. Each effort shows its
   place, time, pace, run, date and Garmin's attribution, and opens its run behind Records (read
   from the server first when it's older than the cache). It counts the runs without full details
   (`runs_without_details`) and lists them (`GET /activities?details=false`), each opening its run,
   whose page can fetch them. Each period's last answer is kept (`CachedRecords`, SchemaV13), so
   Records shows offline what the server said last, and when; a server older than 0.77.0 gets a
-  message that it needs a newer one.
+  message that it needs a newer one. The server's web app links its Records page to it ("Open in
+  the app", `page=records`, its 0.78.0), and its contract test covers what the app calls
+  (terminator#108).
 - [x] **An activity's breakdowns as the web app shows them** (0.33.0; the server's 0.77.0): best
   efforts first, then splits, then laps. Best efforts by elapsed time, as Records ranks them,
   with a pace and Strava's "PR", "2nd best" or "3rd best"; splits and laps each with distance,

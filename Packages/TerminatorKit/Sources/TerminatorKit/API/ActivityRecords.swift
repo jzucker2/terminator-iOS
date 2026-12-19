@@ -12,15 +12,20 @@ public struct ActivityRecordsDTO: Codable, Sendable, Equatable {
     public var runsWithoutDetails: Int
     /// The Garmin devices that recorded any effort listed, which Garmin asks to be named.
     public var garminDevices: [String]
+    /// The years with best efforts, newest first, in the account's time zone, whatever the period
+    /// asked for: the periods to offer, as the web app's Records page does. Nil from a 0.77.0
+    /// server, which doesn't send them (the field is its 0.78.0's) and which the app still supports.
+    public var years: [Int]?
 
-    public init(distances: [Distance], runsWithoutDetails: Int = 0, garminDevices: [String] = []) {
+    public init(distances: [Distance], runsWithoutDetails: Int = 0, garminDevices: [String] = [], years: [Int]? = nil) {
         self.distances = distances
         self.runsWithoutDetails = runsWithoutDetails
         self.garminDevices = garminDevices
+        self.years = years
     }
 
     private enum CodingKeys: String, CodingKey {
-        case distances
+        case distances, years
         case runsWithoutDetails = "runs_without_details"
         case garminDevices = "garmin_devices"
     }
@@ -114,7 +119,13 @@ public enum RecordsPeriod: Hashable, Sendable {
         ]
     }
 
-    /// All time, then each year from `newest` back to `oldest`.
+    /// All time, then the server's years (``ActivityRecordsDTO/years``), as it sent them.
+    public static func offered(years: [Int]) -> [RecordsPeriod] {
+        [.allTime] + years.map { .year($0) }
+    }
+
+    /// All time, then each year from `newest` back to `oldest`: for a 0.77.0 server, which sends no
+    /// years.
     public static func offered(newest: Int, oldest: Int) -> [RecordsPeriod] {
         [.allTime] + stride(from: newest, through: min(oldest, newest), by: -1).map { .year($0) }
     }

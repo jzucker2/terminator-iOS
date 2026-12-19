@@ -1,6 +1,6 @@
 import Foundation
 
-// `GET /activities/records`, as the server's 0.77.0 builds it (its services/breakdowns.py
+// `GET /activities/records`, as the server's 0.78.0 builds it (its services/breakdowns.py
 // `records`): the fastest `top` best efforts per distance, among the runs the filters match
 // that have a start time, ranked by elapsed time, then the earlier run. Its best efforts are the
 // ones the state's activities keep in their `details`, only for those with full details
@@ -50,7 +50,14 @@ extension FakeTerminatorServer {
         }.sorted { ($0.distanceMeters, $0.name) < ($1.distanceMeters, $1.name) }
         let garmin = Set(distances.flatMap(\.efforts).compactMap(\.attribution)).sorted()
         let missing = runs.filter { $0.detailsFetchedAt == nil }.count
-        return (200, try encoder.encode(ActivityRecordsDTO(distances: distances, runsWithoutDetails: missing, garminDevices: garmin)))
+        // Whatever the filters: every run's with best efforts, newest first (0.78.0).
+        let years = Set(state.activities.compactMap { activity -> Int? in
+            guard runTypes.contains(activity.sportType ?? ""), activity.detailsFetchedAt != nil,
+                  !(activity.details?.bestEfforts ?? []).isEmpty, let start = activity.startDate else { return nil }
+            return Calendar.current.component(.year, from: start)
+        }).sorted(by: >)
+        let records = ActivityRecordsDTO(distances: distances, runsWithoutDetails: missing, garminDevices: garmin, years: years)
+        return (200, try encoder.encode(records))
     }
 
     /// For the app's tests: every run's full details fetched, as each run's page would, so they
