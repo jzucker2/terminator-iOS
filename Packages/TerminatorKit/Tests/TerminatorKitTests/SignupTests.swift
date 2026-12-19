@@ -96,6 +96,16 @@ struct SignupTests {
         #expect(server.withState { $0.accounts.count } == 1)
     }
 
+    @Test func anInviteUsedByALostAnswerStillFinishes() async throws {
+        server.withState { $0.signups = .invite }
+        let code = FakeTerminatorServer.sampleInviteCode
+        _ = try await signUp(APIClient(transport: server, credentials: InMemoryCredentialStore()), code: code)
+        // The code is used up now, but the email is checked first: a 409, then the login.
+        let login = try await signUp(code: code)
+        #expect(login.email == "grace@example.com")
+        #expect(server.withState { $0.accounts.count } == 1)
+    }
+
     @Test func anAnswerLostOnTheWayIsSentAgainAtOnce() async throws {
         let losing = LosingTransport(server: server)
         let login = try await APIClient(transport: losing, credentials: credentials).signUp(

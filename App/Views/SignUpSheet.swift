@@ -77,7 +77,10 @@ struct SignUpSheet: View {
                 signups = nil
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
-                signups = await model.signupPolicy(for: server)
+                let answer = await model.signupPolicy(for: server)
+                // An answer for an address since changed is the old server's: the new task asks.
+                guard !Task.isCancelled else { return }
+                signups = answer
             }
             .interactiveDismissDisabled(busy)
         }

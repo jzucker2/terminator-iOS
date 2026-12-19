@@ -32,25 +32,23 @@ extension FakeTerminatorServer {
                 ? "String should have at least 8 characters" : "String should have at most 128 characters"
             return (422, try encoder.encode(["detail": [["msg": message]]]))
         }
-        switch state.signups ?? .open {
-        case .closed:
+        let mode = state.signups ?? .open
+        if mode == .closed {
             return (403, try encoder.encode(["detail": "Sign-ups are closed. Ask an admin for an account."]))
-        case .invite:
-            guard let code = sent.inviteCode, !code.isEmpty else {
-                return (403, try encoder.encode(["detail": "Sign-ups need an invite code. Ask an admin for one."]))
-            }
-            guard state.inviteCodes.contains(code) else {
-                return (403, try encoder.encode(["detail": "That invite code isn't valid, or was already used."]))
-            }
-        case .open:
-            break
         }
+        if mode == .invite, sent.inviteCode?.trimmingCharacters(in: .whitespaces).isEmpty ?? true {
+            return (403, try encoder.encode(["detail": "Sign-ups need an invite code. Ask an admin for one."]))
+        }
+        // The email before the code, as the server's `create_user` checks them: a retry whose
+        // first try used the code up is a 409, and its login finishes it.
         let email = sent.email.lowercased()
         guard email != state.user.email.lowercased(), state.accounts[email] == nil else {
             return (409, try encoder.encode(["detail": "That email is already registered."]))
         }
-        if state.signups == .invite, let code = sent.inviteCode {
-            state.inviteCodes.remove(code)
+        if mode == .invite {
+            guard let code = sent.inviteCode, state.inviteCodes.remove(code) != nil else {
+                return (403, try encoder.encode(["detail": "That invite code isn't valid, or was already used."]))
+            }
         }
         state.accounts[email] = sent.password
         return (201, try encoder.encode(RegisteredUser(id: UUID(), email: sent.email)))
