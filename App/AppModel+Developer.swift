@@ -2,6 +2,9 @@ import Foundation
 import TerminatorKit
 
 extension AppModel {
+    /// Where the store is kept, when a test gives it; nil for the app's own place.
+    var storeURL: URL? { configuration.storeURL }
+
     /// Why "Break saved data" refused, or nil once it's asked for.
     enum BreakRefusal: Error, Equatable {
         /// Changes wait to be sent: a broken store would lose them.

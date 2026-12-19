@@ -126,9 +126,10 @@ Settings › Developer has **Break saved data**: after asking, it records a flag
 there nothing is faked: the open fails, the store is found to match no version, and the real
 alert shows. It's refused while changes wait to be sent, since starting over would lose them,
 and asked again at the launch, since one can be queued after asking (offline): then the store
-is left as it is and the request forgotten. The cache it replaces comes back from the server. If the files can't be written (the phone still
-locked), the flag stays and the next launch tries again. It can't test the wait for the unlock,
-which needs iOS's own file protection.
+is left as it is and the request forgotten. The cache it replaces comes back from the server.
+If the files can't be written (the phone still locked), the flag stays, and the store's open
+after the unlock (`AppModel.start`, through the same `openStore`) makes it, in that launch. It
+can't test the wait for the unlock itself, which needs iOS's own file protection.
 
 The screens read the model's current container (`RootView`), and are made again when it's
 replaced (`containerGeneration`). The alerts stay outside what's made again: an `.id` on the

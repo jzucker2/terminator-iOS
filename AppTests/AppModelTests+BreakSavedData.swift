@@ -54,4 +54,32 @@ extension AppModelTests {
         }
         #expect(!TerminatorStore.breakIsAsked(defaults: defaults))
     }
+
+    /// A launch that can't make the break (the phone still locked: here, a folder it can't write
+    /// in) makes it when the store is opened again after the unlock, in the same launch.
+    @Test func aBreakTheLockStoppedIsMadeWhenTheStoreOpensAfterTheUnlock() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let store = folder.appending(path: "Terminator.store")
+        try Data("locked".utf8).write(to: store)
+        let defaults = try #require(UserDefaults(suiteName: "break-\(UUID().uuidString)"))
+        TerminatorStore.askToBreak(defaults: defaults)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path(percentEncoded: false))
+
+        var configuration = onDisk(store, defaults: defaults)
+        configuration.protectedData = ProtectedData(becameAvailable: {})
+        let model = AppModel(configuration: configuration)
+        #expect(model.storeProblem == .unreadable)
+        #expect(TerminatorStore.breakIsAsked(defaults: defaults))  // not made yet
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path(percentEncoded: false))
+        await model.start()
+        #expect(model.storeProblem == .matchesNoVersion)
+        #expect(model.storeCouldNotOpen)  // the alert offering to start over
+        #expect(!TerminatorStore.breakIsAsked(defaults: defaults))
+    }
 }
