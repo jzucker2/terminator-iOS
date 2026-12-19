@@ -223,7 +223,8 @@ public actor HealthSync {
             // Nothing in Health at all: done before it starts.
             first = try await source.earliestDay(of: kinds) ?? today.adding(days: 1)
         }
-        let progress = HealthBackfillProgress(range: range, first: max(first, HealthBackfillRange.oldestDay), last: today)
+        var progress = HealthBackfillProgress(range: range, first: max(first, HealthBackfillRange.oldestDay), last: today)
+        if progress.isDone { progress.finishedAt = .now }  // nothing to send: said so, not left blank
         progress.save(in: defaults)
         return progress
     }

@@ -69,7 +69,10 @@ struct HealthBackfillRows: View {
                 }
             }
             .accessibilityIdentifier("settings.health.backfill")
-            if let progress = model.healthBackfill, progress.isDone, let finished = progress.finishedAt {
+            if let progress = model.healthBackfill, progress.isDone, progress.totalDays == 0 {
+                Text("Apple Health has no daily totals to send.")
+                    .foregroundStyle(.secondary)
+            } else if let progress = model.healthBackfill, progress.isDone, let finished = progress.finishedAt {
                 let since = progress.first.date().map { $0.formatted(date: .abbreviated, time: .omitted) } ?? progress.first.rawValue
                 Text("Sent \(progress.sent) daily totals back to \(since), \(finished.formatted(.relative(presentation: .named))).")
                     .foregroundStyle(.secondary)

@@ -281,7 +281,7 @@ import Testing
         // Nothing in Health: done at once, nothing sent.
         source.withState { $0.daily = [] }
         let empty = try await health.startBackfill(.everything, today: Self.today)
-        #expect(empty.isDone)
+        #expect(empty.isDone && empty.totalDays == 0 && empty.finishedAt != nil)
         _ = try await health.backfill(pause: .zero)
         #expect(uploads.isEmpty)
     }
