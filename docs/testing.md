@@ -22,6 +22,14 @@ tests need the fake server set up otherwise adds its own arguments (`extraLaunch
 away, to see what Home says on an empty day. Arguments apply to a whole class, since the app
 launches in `setUp`.
 
+To send the running app a link (`terminator://open?...`) in a UI test, use
+`XCUIDevice.shared.system.open(url)`, which opens it as the system would. `app.open(url)`
+delivered nothing in 0.33.0's tries. `xcrun simctl openurl` does deliver it, but behind an "Open
+in Terminator?" prompt that stays on the simulator until something taps it, and a later test
+can tap it and open the wrong link. (0.33.0 used this to check that a link opening Records while
+Totals is open, or the other way round, works: SwiftUI closes the first sheet before opening the
+second, so the app needs nothing for it.)
+
 ## How CI runs them
 
 - **SwiftLint, the package tests and the secrets scan** each run in their own job. A run uses
