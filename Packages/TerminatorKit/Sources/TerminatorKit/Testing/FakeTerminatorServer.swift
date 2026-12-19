@@ -18,6 +18,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var clientFeatures = ClientFeatures(
             healthSync: true, backgroundRefresh: true, notificationActions: true, verboseLogging: false
         )
+        /// `GET /client-config`'s `web_app`: whether the server has its web app.
+        public var webApp = true
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.
@@ -234,7 +236,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
         case ("GET", "client-config"):
-            return (200, try encoder.encode(ClientConfig(features: state.clientFeatures)))
+            return (200, try encoder.encode(ClientConfig(features: state.clientFeatures, webApp: state.webApp)))
         case ("PATCH", "devices/current"):
             guard var device = state.devices.last else { return (409, nil) }
             let update = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]

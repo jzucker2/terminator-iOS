@@ -30,8 +30,9 @@ sport labels (`app/services/labels.py`, `static/icons.svg`) means copying its
 tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its
-`tests/measurement_change_cases.json` likewise (never add a case to either only on the app's
-side: send it to the server's file). If the server's docs and code
+`tests/measurement_change_cases.json` likewise, and a change to its web app's "Open in the app"
+links its `tests/app_link_cases.json` (never add a case to any of them only on the app's side:
+send it to the server's file). If the server's docs and code
 disagree, or the app needs something the server doesn't have, say so rather than guessing: the
 fix may belong in the server.
 

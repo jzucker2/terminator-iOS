@@ -73,22 +73,29 @@ struct InjuryCourseView: View {
             .accessibilityElement(children: .combine)
         }
         ForEach(day.activities) { activity in
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(activity.name ?? "Untitled activity")
-                    Text([SportType.displayName(activity.sportType), activity.startDate?.formatted(date: .omitted, time: .shortened)]
-                        .compactMap(\.self).joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if let attribution = activity.attribution {
-                        Text(attribution).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } icon: {
-                ServerIconImage(ServerIcon.forActivity(sport: activity.sportType, presetName: nil, name: activity.name), size: 20)
-            }
-            .accessibilityElement(children: .combine)
+            // Opens it on Activities: one older than the cache is read from the server first.
+            Button { Task { await model.openActivity(activity.id) } } label: { activityLabel(activity) }
+                .tint(.primary)
+                .accessibilityIdentifier("course.activity")
         }
+    }
+
+    private func activityLabel(_ activity: CourseActivityDTO) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(activity.name ?? "Untitled activity")
+                Text([SportType.displayName(activity.sportType), activity.startDate?.formatted(date: .omitted, time: .shortened)]
+                    .compactMap(\.self).joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let attribution = activity.attribution {
+                    Text(attribution).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } icon: {
+            ServerIconImage(ServerIcon.forActivity(sport: activity.sportType, presetName: nil, name: activity.name), size: 20)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Sports it has shown, and the name presets, each a switch; and a way back to everything.

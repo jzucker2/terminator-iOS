@@ -55,8 +55,10 @@ final class AppModel {
     @ObservationIgnored var keepLimitsLoaded = false
     /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
-    /// Something to tell the user wherever they are (a QR code opened while logged in).
+    /// Something to tell the user wherever they are (a QR code opened while logged in), under
+    /// ``noticeTitle``.
     var notice: String?
+    var noticeTitle = "Logging in with a QR code"
     /// A login is under way (a password, a scanned or typed code, or a link from the Camera
     /// app). The login screen waits while it is, and a second one is refused: two at once would
     /// leave whichever finished last, and an extra device on the server. It covers only the
@@ -68,6 +70,18 @@ final class AppModel {
     /// An injury's page open on the Profile tab, by its server id: set by a check-in reminder's
     /// tap (``openFromNotification(_:)``).
     var openedInjuryID: UUID?
+    /// A piece of gear's page open on the Profile tab, by Strava's id for it: set by an "Open in
+    /// the app" link (``openAppLink(_:)``).
+    var openedGearID: String?
+    /// Totals is open, over Activities.
+    var showsTotals = false
+    /// An activity an "Open in the app" link or an injury's course asked for that isn't cached
+    /// yet, while it's read from the server.
+    var openingActivityID: UUID?
+    /// Whether the server has its web app (`web_app` in `GET /client-config`, its 0.75.0): "Open
+    /// on the server" shows only when it has. Remembered from its last answer; a server that
+    /// hasn't said (one older than 0.75.0, or not read yet) shows the links.
+    var serverHasWebApp = UserDefaults.standard.object(forKey: AppModel.webAppKey) as? Bool ?? true
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false
     /// When Home's banner of refused changes was last dismissed: it shows those refused since.
@@ -194,8 +208,10 @@ final class AppModel {
             Self.logStore(opened.problem, waitingForUnlock: false)
         }
         // Read at init too, but before the first unlock UserDefaults can't be read, and init
-        // would have taken Health as not connected and its switch as the default.
+        // would have taken Health as not connected and its switch as the default, and the
+        // server as having its web app.
         readHealthState()
+        serverHasWebApp = UserDefaults.standard.object(forKey: Self.webAppKey) as? Bool ?? true
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store, cursors: changesCursors)
         network.start { [weak self] in
@@ -263,36 +279,6 @@ final class AppModel {
         }
     }
 
-    /// A `terminator://` link: the server's QR code, opened by the Camera app.
-    func open(_ url: URL) async {
-        await start()  // the link may be what launched the app
-        let pairing: PairingLink
-        do {
-            pairing = try PairingLink(url: url)
-        } catch {
-            say(error.localizedDescription)
-            return
-        }
-        guard phase == .loggedOut else {
-            notice = "You're already logged in. To use this QR code, log out first, then scan it again."
-            return
-        }
-        do {
-            try await logIn(pairing: pairing)
-        } catch {
-            say(error.localizedDescription)
-        }
-    }
-
-    /// On the login screen when it's showing; otherwise as a notice, wherever the user is.
-    private func say(_ message: String) {
-        if phase == .loggedOut {
-            loginMessage = message
-        } else {
-            notice = message
-        }
-    }
-
     private func didLogIn(to url: URL) async {
         Log.app.info("Logged in to \(url.host() ?? "?", privacy: .public)")
         serverURL = url
@@ -339,6 +325,7 @@ final class AppModel {
         lastReport = nil
         selectedActivityID = nil
         openedInjuryID = nil
+        openedGearID = nil
         forgetHistoryReads()
         Log.sync.notice("Local data reset")
         await refresh()
@@ -370,6 +357,7 @@ final class AppModel {
         storeCouldNotOpen = false
         selectedActivityID = nil
         openedInjuryID = nil
+        openedGearID = nil
         forgetHistoryReads()
         if engine != nil {
             engine = SyncEngine(api: api, store: await SyncStore.make(container: container), cursors: changesCursors)
@@ -389,6 +377,9 @@ final class AppModel {
 
     private func endSession(message: String?) async {
         guard phase != .loggedOut else { return }
+        // First, so an answer that arrives while this runs (after the wipe below, say) is
+        // already stale, and isn't stored into the cache the log out has just emptied.
+        sessionNumber += 1
         // Stop any sync first: a pull under way would write the old account's data back.
         await engine?.cancelSyncs()
         try? await engine?.store.wipe()
@@ -399,11 +390,17 @@ final class AppModel {
         lastHealthUpload = nil
         selectedActivityID = nil
         openedInjuryID = nil
+        openedGearID = nil
+        openingActivityID = nil
+        showsTotals = false
         selectedTab = .home
         showsSettings = false
         loginMessage = message
+        notice = nil  // the old login's, about a link or an activity
         serverURL = nil
         FeatureFlag.forgetServer()  // the next server may set its switches differently
+        UserDefaults.standard.removeObject(forKey: Self.webAppKey)  // and may have its web app or not
+        serverHasWebApp = true
         namePresets = nil
         MeasurementKeepLimits.forget()  // the next server may say otherwise
         keepLimits = MeasurementKeepLimits()
@@ -420,7 +417,6 @@ final class AppModel {
         detailsAskedAgain = []
         lastSettingsSave = nil
         applyFeatureSwitches()
-        sessionNumber += 1
         phase = .loggedOut
         Log.app.info("Logged out")
     }

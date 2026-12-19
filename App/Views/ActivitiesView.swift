@@ -16,7 +16,6 @@ struct ActivitiesView: View {
     @State private var quickMessage: String?
     /// What the list is narrowed to (sports, gear, dates), and what the totals add up.
     @State private var filter = ActivityFilter()
-    @State private var showingTotals = false
 
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
 
@@ -78,7 +77,7 @@ struct ActivitiesView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Totals", systemImage: "chart.bar") { showingTotals = true }
+                    Button("Totals", systemImage: "chart.bar") { model.showsTotals = true }
                         .accessibilityIdentifier("activities.totals")
                     ActivityFilterMenu(filter: $filter, activities: activities, gear: gear)
                 }
@@ -92,6 +91,10 @@ struct ActivitiesView: View {
                 ActivityDetailView(
                     activity: activity, units: units, onRename: { renaming = activity }, onEdit: { editing = activity }
                 )
+            } else if model.openingActivityID != nil, model.openingActivityID == model.selectedActivityID {
+                // One older than the cache, being read from the server (an "Open in the app" link).
+                ProgressView("Opening the activity…")
+                    .accessibilityIdentifier("activities.opening")
             } else {
                 ContentUnavailableView("Pick an activity", systemImage: "figure.run")
             }
@@ -102,7 +105,7 @@ struct ActivitiesView: View {
         .sheet(item: $editing) { activity in
             EditActivitySheet(activity: activity)
         }
-        .sheet(isPresented: $showingTotals) {
+        .sheet(isPresented: $model.showsTotals) {
             ActivityTotalsView(filter: filter, units: units)
         }
         .alert(

@@ -90,7 +90,7 @@ id.
 | `NSHealthShareUsageDescription` | Shown when asking to read Health |
 | `NSLocalNetworkUsageDescription` | Shown when connecting to a server on your network |
 | `NSCameraUsageDescription` | Shown before scanning the server's QR code for logging in |
-| `CFBundleURLTypes`: `terminator` | The server's QR code link (`terminator://pair?...`), opened by the Camera app |
+| `CFBundleURLTypes`: `terminator` | The server's QR code link (`terminator://pair?...`), opened by the Camera app; and its web app's "Open in the app" links (`terminator://open?...`, 0.31.0) |
 | `UIBackgroundModes`: `fetch`, `remote-notification` | Background refresh; notifications that wake the app |
 | `BGTaskSchedulerPermittedIdentifiers` | The background refresh task, `<bundle id>.refresh`; and `<bundle id>.healthBackfill.*`, iOS's continued task for each backfill of older Health data (0.30.0) |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | `http` to local servers only |

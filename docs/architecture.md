@@ -15,6 +15,7 @@ How the app is put together, and how offline mode works. For the server's side s
   - [When the server refuses a change](#when-the-server-refuses-a-change)
   - [Sending again safely](#sending-again-safely)
 - [Logging in](#logging-in)
+- [Links from the web app](#links-from-the-web-app)
 - [Apple Health](#apple-health)
 - [Push notifications](#push-notifications)
 - [Feature switches](#feature-switches)
@@ -446,7 +447,49 @@ Log out calls `DELETE /devices/current` (so the phone stops getting notification
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
 account's data back), wipes the cache, and forgets the Health anchors (after stopping an upload
 under way, which would save its own). It works offline too: the login is forgotten either way.
+The first thing it does is end the session (`AppModel.sessionNumber`, 0.31.0): a read still on
+its way checks it before storing what it got, so one that answers while the log out is under way
+(after the wipe, say) is dropped rather than stored into the emptied cache, and an error from it
+isn't shown on the login screen.
 Settings › Developer › Reset local data does the same, but stays logged in and pulls again.
+
+## Links from the web app
+
+Since the server's 0.75.0 its web app's pages link to the same thing in the app: **Open in the
+app**, `terminator://open?v=1&server=…&page=…`, following the server's
+[Open in the app](https://jzucker2.github.io/terminator/ios-app/#open-in-the-app) (0.31.0).
+`page` is the web app page's own path, the one `ServerPage` builds for "Open on the server", so
+`AppLink` reads it back with `ServerPage(path:)`, and `AppModel.show` opens the screen:
+
+| Page | Opens |
+| --- | --- |
+| `activities/<id>` | The activity on Activities |
+| `injuries/<id>` | The injury's page on Profile |
+| `gear/<Strava id>` | The gear's page on Profile |
+| `measurements` | Health |
+| `rotation` | Home, where the rotation shows |
+| `totals` | Totals, over Activities |
+
+- A link opens only for the server the app is logged in to (`AppLink.isFor`: the same scheme,
+  host, port and path, whatever the host's case or a trailing `/`). The address is the one the
+  browser used, so another address of the same server (its public domain, its address at home)
+  can't be told from another server: the app says which it's logged in to, and opens nothing.
+- A link version it doesn't know asks for an update, and a page without a screen (or an id
+  that isn't one) says so; logged out, it says to log in first. A link holds ids and the
+  server's address only, never a token.
+- An activity older than the cache is read with `GET /activities/{id}` and stored, then opens
+  as a cached one does (`AppModel.openActivity`, which a notification's Open and an injury's
+  course use too). Its page shows "Opening the activity…" meanwhile; one the server no longer
+  has says so. Logged out, it does nothing: a notification left from before opens nothing.
+  Stored like that, it stays in the cache: a pull drops only what's within its
+  window, and the next older page brings it again in its place.
+- The server's `tests/app_link_cases.json` writes the format down case by case, and
+  `ServerAppLinkTests` checks `AppLink` against a copy of it, as it is.
+
+**Without the web app.** `GET /client-config` says whether the server has its web app
+(`web_app`, its 0.75.0; `WEB_ENABLED`). Without one every page is a 404, so "Open on the server"
+is hidden. The answer is remembered on the phone, and forgotten at log out; a server older than
+0.75.0 doesn't say, and the links show, as before.
 
 ## Apple Health
 

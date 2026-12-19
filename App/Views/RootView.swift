@@ -26,7 +26,7 @@ struct RootView: View {
         .id(model.containerGeneration)
         .animation(.default, value: model.phase)
         .alert(
-            "Logging in with a QR code",
+            model.noticeTitle,
             isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })
         ) {
             Button("OK", role: .cancel) {}

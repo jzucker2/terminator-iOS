@@ -384,12 +384,19 @@ struct AppModelTests {
     @Test func tappingANotificationOpensTheActivity() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        let id = UUID()
+        // A new activity on the server that no pull has brought yet: it's read, then opens.
+        let id = server.withState { state in
+            var new = state.activities[0]
+            new.id = UUID()
+            state.activities.append(new)
+            return new.id
+        }
         let payload = try #require(PushPayload.from(userInfo: ["terminator": ["v": 2, "activity_id": id.uuidString]]))
         model.selectedTab = .profile
         await model.handleNotification(payload, action: "com.apple.UNNotificationDefaultActionIdentifier", text: nil)
         #expect(model.selectedTab == .activities)
         #expect(model.selectedActivityID == id)
+        #expect(server.requests.contains("GET activities/\(id.uuidString.lowercased())"))
     }
 
     // MARK: Review fixes
