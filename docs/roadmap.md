@@ -227,7 +227,8 @@ logs directly from the Collector.
 - [x] **A Developer setting to break the saved data, for testing Start Over on a phone**
   (0.35.0; 0.9.0's recovery): Settings › Developer › Break saved data asks, then the next launch
   replaces the store with one no version matches, before opening it, once; the real alert shows.
-  Refused while changes wait to be sent, so it can't lose one. It can't test the wait for the
+  Refused while changes wait to be sent, when asked and again at the launch (one queued after
+  asking stops it), so it can't lose one. It can't test the wait for the
   unlock, which needs iOS's own file protection.
 - [x] **A widget** (0.34.0): today's steps toward the goal and this week's activities, on the
   Home Screen (small: the steps and the week's count; medium: each sport's too) and the Lock

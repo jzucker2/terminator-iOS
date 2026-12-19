@@ -26,20 +26,44 @@ extension TerminatorStore {
         defaults.bool(forKey: breakKey)
     }
 
+    /// What ``breakIfAsked(defaults:at:)`` did.
+    public enum BreakOutcome: Sendable, Equatable {
+        /// None was asked for, or it couldn't be made yet (the phone still locked): the next
+        /// launch tries again.
+        case notBroken
+        case broke
+        /// Changes were queued after it was asked for: breaking the store would lose them, so it
+        /// wasn't, and the request is forgotten (ask again once they're sent).
+        case refusedChangesWaiting
+    }
+
     /// At launch, before the store is opened: if a break was asked for, replaces the store at
-    /// `url` with one no version matches. True if it did. The request is forgotten once it's
-    /// done, so it happens once; if it couldn't be (the phone still locked, so the files can't be
-    /// written), the next launch tries again.
+    /// `url` with one no version matches. The request is forgotten once it's done, so it happens
+    /// once; if it couldn't be (the phone still locked, so the files can't be written), the next
+    /// launch tries again. Settings refuses the request while changes wait, but one can be queued
+    /// after it (offline, before the next launch), so the store is asked again here.
     @discardableResult
-    public static func breakIfAsked(defaults: UserDefaults = .standard, at url: URL) -> Bool {
-        guard breakIsAsked(defaults: defaults) else { return false }
+    public static func breakIfAsked(defaults: UserDefaults = .standard, at url: URL) -> BreakOutcome {
+        guard breakIsAsked(defaults: defaults) else { return .notBroken }
+        if hasQueuedChanges(at: url) {
+            defaults.removeObject(forKey: breakKey)
+            return .refusedChangesWaiting
+        }
         do {
             try plantStoreNoVersionMatches(at: url)
             defaults.removeObject(forKey: breakKey)
-            return true
+            return .broke
         } catch {
-            return false
+            return .notBroken
         }
+    }
+
+    /// Whether the store at `url` holds changes waiting to be sent. False when there's none, or it
+    /// can't be opened: then nothing could send what it holds anyway.
+    static func hasQueuedChanges(at url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)),
+              let container = try? makeContainer(url: url) else { return false }
+        return ((try? ModelContext(container).fetchCount(FetchDescriptor<PendingOperation>())) ?? 0) > 0
     }
 
     /// Replaces the store at `url` with one saved in a shape no schema version has (also for the

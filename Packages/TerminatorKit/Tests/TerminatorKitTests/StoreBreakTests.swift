@@ -24,7 +24,7 @@ extension StoreSuites {
         @Test func notAskedItLeavesTheStoreAlone() throws {
             defer { try? FileManager.default.removeItem(at: folder) }
             try savedStore()
-            #expect(!TerminatorStore.breakIfAsked(defaults: defaults, at: store))
+            #expect(TerminatorStore.breakIfAsked(defaults: defaults, at: store) == .notBroken)
             #expect(TerminatorStore.makeAppContainer(inMemory: false, at: store).problem == nil)
         }
 
@@ -34,7 +34,7 @@ extension StoreSuites {
             TerminatorStore.askToBreak(defaults: defaults)
             #expect(TerminatorStore.breakIsAsked(defaults: defaults))
 
-            #expect(TerminatorStore.breakIfAsked(defaults: defaults, at: store))
+            #expect(TerminatorStore.breakIfAsked(defaults: defaults, at: store) == .broke)
             #expect(!TerminatorStore.breakIsAsked(defaults: defaults))  // once only
             #expect(TerminatorStore.makeAppContainer(inMemory: false, at: store).problem == .matchesNoVersion)
 
@@ -43,10 +43,27 @@ extension StoreSuites {
             #expect(TerminatorStore.makeAppContainer(inMemory: false, at: store).problem == nil)
         }
 
+        @Test func aChangeQueuedAfterTheAskStopsTheBreak() throws {
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try savedStore()
+            TerminatorStore.askToBreak(defaults: defaults)
+            do {
+                // Queued after the ask: offline, before the next launch.
+                let context = ModelContext(try TerminatorStore.makeContainer(url: store))
+                context.insert(try PendingOperation(operation: .deleteDay(day: DayKey(rawValue: "2026-12-18")!)))
+                try context.save()
+            }
+            #expect(TerminatorStore.breakIfAsked(defaults: defaults, at: store) == .refusedChangesWaiting)
+            #expect(!TerminatorStore.breakIsAsked(defaults: defaults))  // forgotten: ask again once sent
+            let opened = TerminatorStore.makeAppContainer(inMemory: false, at: store)
+            #expect(opened.problem == nil)
+            #expect(try ModelContext(opened.container).fetchCount(FetchDescriptor<PendingOperation>()) == 1)
+        }
+
         @Test func aStoreNotThereYetIsBrokenToo() throws {
             defer { try? FileManager.default.removeItem(at: folder) }
             TerminatorStore.askToBreak(defaults: defaults)
-            #expect(TerminatorStore.breakIfAsked(defaults: defaults, at: store))
+            #expect(TerminatorStore.breakIfAsked(defaults: defaults, at: store) == .broke)
             #expect(TerminatorStore.makeAppContainer(inMemory: false, at: store).problem == .matchesNoVersion)
         }
     }

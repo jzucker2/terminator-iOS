@@ -59,8 +59,12 @@ struct AppConfiguration {
     /// The app's container. First, if Developer's "Break saved data" asked for it, the store on
     /// disk is replaced with one no version matches, so this open finds it as it would a real one.
     func openStore() -> (container: ModelContainer, problem: TerminatorStore.StoreProblem?) {
-        if !inMemoryStore, TerminatorStore.breakIfAsked(defaults: developerDefaults, at: storeURL ?? TerminatorStore.storeURL) {
-            Log.app.notice("Broke the saved data, as asked in Settings › Developer")
+        if !inMemoryStore {
+            switch TerminatorStore.breakIfAsked(defaults: developerDefaults, at: storeURL ?? TerminatorStore.storeURL) {
+            case .broke: Log.app.notice("Broke the saved data, as asked in Settings › Developer")
+            case .refusedChangesWaiting: Log.app.notice("Didn't break the saved data: changes were waiting to be sent")
+            case .notBroken: break
+            }
         }
         return TerminatorStore.makeAppContainer(inMemory: inMemoryStore, at: storeURL)
     }
