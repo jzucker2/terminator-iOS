@@ -41,13 +41,8 @@ final class ActivityUITests: UITestCase {
             XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 30), .completed,
             "the edit sheet didn't grow to full height"
         )
-        // The switch itself, not the row: tapping a row's middle doesn't always flip it. On a busy
-        // machine a tap can still be lost, so check that it flipped, and try once more if not.
-        toggle.tap()
-        if !waitForValue("1", of: toggle) {
-            toggle.tap()
-        }
-        XCTAssertTrue(waitForValue("1", of: toggle))
+        // The switch itself, not the row: tapping a row's middle doesn't always flip it.
+        turnOn(toggle)
         let save = app.buttons["edit.save"]
         XCTAssertTrue(save.isEnabled)  // only once something changed
         save.tap()

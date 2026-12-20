@@ -109,6 +109,14 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **XCTAssertTrue failed on the Commute switch's value** (`ActivityUITests.testEditAnActivity`,
+  63 seconds, on 2026-12-20 in #66, CI only, shard 3; the same test passed on the commit before).
+  The log shows the first tap worked: the test's second look found the switch already on. But on
+  that slow runner each look at the switch took about 4 seconds, so the 5-second wait for it to
+  read on ran out first, and the test's "try once more" tapped it again, turning it back off.
+  Fixed in 0.38.0 with `UITestCase.turnOn`: it waits 15 seconds, and taps again only if the
+  switch still reads off when looked at once more.
+
 - **A slow test, with "App event loop idle notification not received"**
   (`PreferencesUITests.testANamePresetIsAdded`, 318 seconds, on 2026-12-19 in #62; it passed).
   Its runs before took 37 to 50 seconds. After the tap that opens Settings, the app didn't go
