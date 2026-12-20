@@ -860,7 +860,9 @@ streams of Sendable values; the older `MXMetricManager` and its subscriber are d
   (`AppModel.sendCrashReports`, `AutomaticCrashReport`). It needs a login and the network, as a bug report the user sends
   does, so not the outbox: each sync ends by sending what's waiting (so logging in, returning to
   the app and pulling to refresh do), once it knows whether the server answers, and a report
-  that comes while others are being sent goes once they're done. Without logs, which would be
+  that comes while others are being sent goes once they're done, unless that send failed (then
+  the next sync tries). Turning the switch off is saved at once, and stops a send under way
+  before its next report. Without logs, which would be
   of a later launch; only reports of the last 7 days; and a `429` or `409` stops it until the
   next try. A `422` (too big) marks it as never to send.
 - **What the server does with them.** From its 0.85.0, `source` marks them as crash reports on

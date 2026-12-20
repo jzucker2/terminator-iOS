@@ -2,9 +2,9 @@ import Foundation
 import TerminatorKit
 
 /// MetricKit's reports (``MetricKitReceiver``): kept on the phone for bug reports, and with
-/// Settings' "Send crash reports" on, each new crash or hang sent to the server's admins as a
-/// bug report (`POST /bug-reports`, as a report the user sends: the server has nothing of its
-/// own for them yet).
+/// Settings' "Send crash reports" on, each new crash or hang sent to the server's admins
+/// (`POST /bug-reports` with `source: "crash_report"`, which the server's 0.85.0 counts apart from
+/// a person's reports; an older one takes them as the person's).
 extension AppModel {
     var diagnostics: DiagnosticsStore { configuration.diagnostics }
 
@@ -42,7 +42,8 @@ extension AppModel {
     func sendCrashReports() async {
         await start()  // a report comes at launch, before the saved login is read: wait for it
         while phase == .loggedIn, !isOffline, await diagnostics.sendsAutomatically {
-            // Nil: another call is sending, and claims again for this one when it's done.
+            // Nil: another call is sending, and claims again for this one when it's done (unless
+            // its send failed: then the next sync tries).
             guard let due = await diagnostics.claimToSend() else { return }
             let sentAll = due.isEmpty ? true : await send(due)
             let askedAgain = await diagnostics.finishSending()
