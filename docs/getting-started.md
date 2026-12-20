@@ -119,8 +119,9 @@ email or AirDrop; or the person can scan the QR code on your screen. The person 
   server too).
 
 An invite works once, and expires: after 7 days by default, which is what an invite made in the
-app gets. The app shows an invite's code only when it's made; listing invites and withdrawing
-one are on the server's Admin › Invites. The code also works on the server's web sign-up page.
+app gets. The server shows an invite's code only when it's made: the app keeps the last one on
+screen until you make another or log out, and listing invites and withdrawing one are on the
+server's Admin › Invites. The code also works on the server's web sign-up page.
 An invite opened while you're logged in changes nothing: the app says to log out first. The server's
 [Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)
 has the details (the link's parts, and what the server refuses), and its

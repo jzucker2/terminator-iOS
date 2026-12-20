@@ -4,8 +4,9 @@ import TerminatorKit
 
 /// Settings › Invite someone, for the server's admins: makes an invite to sign up
 /// (`POST /admin/invites`, lasting the server's default 7 days) and shows it as the server's
-/// Admin › Invites does: a QR code to scan, the link to share, and the code. Only this once:
-/// the server keeps just a hash of the code. Listing and withdrawing invites stay on the server.
+/// Admin › Invites does: a QR code to scan, the link to share, and the code. The server shows a
+/// code only once (it keeps just a hash), so the app keeps the last invite (``AppModel/invite``)
+/// until the next one is made or the admin logs out. Listing and withdrawing invites stay on the server.
 struct InviteView: View {
     @Environment(AppModel.self) private var model
     /// The invite's QR code, drawn once for each invite rather than at each redraw.
@@ -43,7 +44,8 @@ struct InviteView: View {
                         + "the iPhone's camera or the app, or tapped, the link opens sign-up with this server and the code "
                         + "filled in. It works once, until "
                         + "\(invite.expiresAt.formatted(date: .abbreviated, time: .shortened)). "
-                        + "It's shown only now: the server's Admin › Invites lists invites and can withdraw one.")
+                        + "The server won't show this code again; it stays here until you make another or log out. "
+                        + "The server's Admin › Invites lists invites and can withdraw one.")
                 }
             }
             Section {
