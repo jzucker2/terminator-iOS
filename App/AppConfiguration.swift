@@ -24,6 +24,9 @@ struct AppConfiguration {
     var widgetSnapshotURL: URL?
     /// Where Developer's "Break saved data" is asked for (``TerminatorStore/askToBreak(defaults:)``).
     var developerDefaults = UserDefaults.standard
+    /// MetricKit's reports and "Send crash reports": the phone's own, or a new one in a folder
+    /// of its own for the fake server, so a test never sees the phone's.
+    var diagnostics = DiagnosticsStore.shared
 
     static let uiTestingArgument = "-ui-testing"
     /// With `-ui-testing`: log in at launch, for UI tests that aren't about logging in.
@@ -74,7 +77,8 @@ struct AppConfiguration {
     ) -> AppConfiguration {
         AppConfiguration(
             transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
-            healthSource: nil, usesPush: false, changesCursors: .inMemory()
+            healthSource: nil, usesPush: false, changesCursors: .inMemory(),
+            diagnostics: DiagnosticsStore(folder: .temporaryDirectory.appending(path: "diagnostics-\(UUID().uuidString)"))
         )
     }
 }
@@ -93,4 +97,9 @@ struct ProtectedData {
             for await _ in unlocks { return }
         }
     )
+}
+
+extension DiagnosticsStore {
+    /// The phone's, kept with the app's other files (not the cache: logging out keeps it).
+    static let shared = DiagnosticsStore(folder: .applicationSupportDirectory.appending(path: "Diagnostics"))
 }

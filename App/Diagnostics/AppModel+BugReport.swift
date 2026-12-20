@@ -40,7 +40,8 @@ extension AppModel {
     }
 
     /// Everything a bug report carries but what the user writes. Nothing here is a secret or
-    /// health data: versions, the server's address, counts, states, and the app's logs.
+    /// health data: versions, the server's address, counts, states, what iOS reported about
+    /// crashes and performance (MetricKit), and the app's logs.
     ///
     /// From the login screen, `login` is what it shows: the server typed in (asked for its
     /// version) and the last error.
@@ -53,6 +54,8 @@ extension AppModel {
         let issues = (try? await store?.issueMessages()) ?? []
         let logs = await LogArchive.shared.currentLines()
         let earlier = await LogArchive.shared.earlierLaunch()
+        let reported = await diagnostics.diagnostics
+        let days = await diagnostics.metrics
         let serverVersion = await askedVersion
 
         var sync = [
@@ -83,8 +86,10 @@ extension AppModel {
                 BugReport.Section("Notifications", await notificationRows()),
                 BugReport.Section("Feature switches", FeatureFlag.allCases.map {
                     BugReport.Row($0.title, ($0.isEnabled() ? "on" : "off") + featureSourceNote($0.source()))
-                })
+                }),
+                MetricKitReport.section(diagnostics: reported, metrics: days)
             ],
+            appendix: MetricKitReport.appendix(diagnostics: reported),
             logs: logs,
             earlierLogs: earlier
         )

@@ -4,6 +4,12 @@ import Foundation
 public struct FakeBugReport: Sendable, Equatable {
     public var receipt: BugReportReceipt
     public var upload: BugReportUpload
+
+    /// For a test to store one before the app sends it (an answer lost on the way).
+    public init(receipt: BugReportReceipt, upload: BugReportUpload) {
+        self.receipt = receipt
+        self.upload = upload
+    }
 }
 
 // `POST /bug-reports`, as the server answers it (its routes/bug_reports.py and

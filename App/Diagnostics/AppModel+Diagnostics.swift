@@ -1,0 +1,65 @@
+import Foundation
+import TerminatorKit
+
+/// MetricKit's reports (``MetricKitReceiver``): kept on the phone for bug reports, and with
+/// Settings' "Send crash reports" on, each new crash or hang sent to the server's admins as a
+/// bug report (`POST /bug-reports`, as a report the user sends: the server has nothing of its
+/// own for them yet).
+extension AppModel {
+    var diagnostics: DiagnosticsStore { configuration.diagnostics }
+
+    func received(_ diagnostic: AppDiagnostic) async {
+        let added = await diagnostics.add([diagnostic])
+        guard !added.isEmpty else { return }
+        Log.app.notice("iOS reported a \(diagnostic.kind.rawValue, privacy: .public) in \(diagnostic.appVersion, privacy: .public)")
+        await sendCrashReports()
+    }
+
+    func received(_ day: DailyMetrics) async {
+        await diagnostics.add(day)
+        if Log.isVerbose {
+            Log.app.notice("iOS reported a day's figures: \(day.summaryLine, privacy: .public)")
+        }
+    }
+
+    /// Settings' switch: on, it sends what's waiting at once.
+    func setSendsCrashReports(_ on: Bool) async {
+        await diagnostics.setSendsAutomatically(on)
+        if on { await sendCrashReports() }
+    }
+
+    /// Sends the crashes and hangs not sent yet (at most a few a day), when the switch is on,
+    /// logged in and online. Online only, like a bug report the user sends, so not through the
+    /// outbox: what isn't sent now is tried at the next launch or return to the app. Each sends
+    /// the diagnostic's own `client_id`, so one whose answer was lost is stored once when it's
+    /// sent again.
+    func sendCrashReports() async {
+        await start()  // a report comes at launch, before the saved login is read: wait for it
+        guard phase == .loggedIn, !isOffline, await diagnostics.sendsAutomatically else { return }
+        guard let due = await diagnostics.claimToSend() else { return }  // already sending
+        if !due.isEmpty { await send(due) }
+        await diagnostics.finishSending()
+    }
+
+    private func send(_ due: [AppDiagnostic]) async {
+        // The facts once for all of them (the server's version, the sync's state), without logs:
+        // they'd be of this launch, not the one that crashed.
+        var facts = await collectBugReport()
+        facts.logs = []
+        facts.earlierLogs = nil
+        for diagnostic in due {
+            let upload = AutomaticCrashReport.upload(for: diagnostic, facts: facts)
+            do {
+                _ = try await api.send(API.sendBugReport(upload))
+                await diagnostics.markSent(diagnostic.id)
+                Log.app.notice("Sent iOS's \(diagnostic.kind.rawValue, privacy: .public) report to the server")
+            } catch APIError.http(status: 422, _) {
+                await diagnostics.markRefused(diagnostic.id)  // it won't fit however often it's sent
+            } catch {
+                // Offline, a limit reached (429, 409), a login ended: try again later.
+                Log.app.error("Couldn't send iOS's report: \(error.localizedDescription, privacy: .public)")
+                break
+            }
+        }
+    }
+}

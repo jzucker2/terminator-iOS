@@ -106,3 +106,8 @@ What the app does, by screen and by what runs behind it.
   the versions, sync state, settings and recent logs, shown in full and shared as a text file
   through the share sheet. Logged in, it can also be sent to the server, for its admins to read
   on Admin › Bug reports.
+- **Crash and performance reports** (0.39.0): what iOS reports about the app (MetricKit), its
+  crashes and hangs with where in the app they happened, and each day's launch time, hangs,
+  memory and crashes, goes in every bug report. With **Send crash reports** on (Settings, off
+  until you turn it on), each new crash or hang is also sent to the server's admins as a bug
+  report, at most 3 a day, with no logs or health data.

@@ -19,6 +19,7 @@ How the app is put together, and how offline mode works. For the server's side s
 - [Apple Health](#apple-health)
 - [Push notifications](#push-notifications)
 - [The widget](#the-widget)
+- [Crash and performance reports (MetricKit)](#crash-and-performance-reports-metrickit)
 - [Feature switches](#feature-switches)
 - [Testing without a server](#testing-without-a-server)
 
@@ -429,6 +430,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `PATCH /users/me/preferences` | Safe: it sets values, one setting per queued change, so a second try sets the same (queued since 0.22.0) |
 | `PUT /users/me/name-presets/{sport_type}`, `DELETE /users/me/name-presets[/{sport_type}]` | Safe: a sport's names are replaced whole, and a removal or a reset of what's already gone changes nothing (0.19.0) |
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
+| `POST /bug-reports` from "Send crash reports" | Safe: each crash or hang's `client_id` is `metrickit-` and a digest of iOS's report, the same on every try, and it's marked sent only once the server has answered (a `200` for one stored before counts), so one whose answer was lost is stored once (0.39.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
 | `POST /strava/sync?full=true` | Safe: while one sync is queued or running the server answers with it again (`already_queued`), so a second try follows the same job (online, on a tap in Settings; built in 0.26.0, shown to admins once the server says who they are) |
 | `POST /devices/current/test-push` | Sends another notification (rate-limited, online, on a tap): nothing stored |
@@ -826,6 +828,40 @@ then have two writers) or use its login, so the app hands it a snapshot instead:
   protected until the first unlock after a restart (as the store is), so the Lock Screen's
   widget can read it on a locked phone. UI tests' fake server writes no snapshot, so a test run
   never replaces the phone's widget.
+
+## Crash and performance reports (MetricKit)
+
+iOS reports on the app itself through MetricKit (0.39.0): a crash, a hang, too much CPU or disk
+writing, a slow launch, as soon as it has them (usually at the next launch), and each day's
+figures (launch time, hangs, peak memory, crashes and terminations, time in the foreground).
+The app uses iOS 27's `MetricManager`, whose `diagnosticReports` and `metricReports` are async
+streams of Sendable values; the older `MXMetricManager` and its subscriber are deprecated.
+
+- `MetricKitReceiver` (`App/Diagnostics/`) listens from launch (not under `-ui-testing`) and
+  turns each report into the package's records, `AppDiagnostic` and `DailyMetrics`
+  (`Support/AppDiagnostic.swift`), so everything after it is tested on the Mac, where MetricKit's
+  types can't be made. A diagnostic keeps its facts and each thread's frames (binary, offset
+  into it, address), the thread it's about first and cut to a few hundred frames. An
+  Objective-C exception's message is left out: code can put anything in it.
+- `DiagnosticsStore` (an actor) keeps them in one JSON file in Application Support, apart from
+  the cache: they're about the app, not the account, so logging out keeps them. The newest 20
+  diagnostics and 14 days of figures; which have been sent; and Settings' switch. Each
+  diagnostic's id is a digest of what's in it, so one iOS hands over twice is kept once.
+  `AppConfiguration.diagnostics` is the phone's, or a new one in a folder of its own for the
+  fake server, so a test never sees the phone's.
+- **Every bug report** gets a section, "Crashes and performance (from iOS)", and the latest
+  crash's whole report (or else the latest hang's) after the facts, before the logs
+  (`MetricKitReport`, `BugReport.appendix`).
+- **"Send crash reports"** (Settings, off until turned on): each new crash or hang is sent as a
+  bug report, through the same `POST /bug-reports` (`AppModel.sendCrashReports`,
+  `AutomaticCrashReport`). It needs a login and the network, as a bug report the user sends
+  does, so not the outbox: what isn't sent is tried again at the next launch or return to the
+  app. Without logs, which would be of a later launch; at most 3 a day, so the server's 10 a
+  day are left for what people write; only reports of the last 7 days; and a `429` or `409`
+  stops it until the next try. A `422` (too big) marks it as never to send.
+- The server has nothing of its own for these yet: telling them apart from a person's reports,
+  limits of their own, and somewhere for the daily figures are asked for in
+  [terminator#120](https://github.com/jzucker2/terminator/issues/120).
 
 ## Feature switches
 

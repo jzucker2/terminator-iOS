@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         Task { await LogArchive.shared.startLaunch() }
         let arguments = ProcessInfo.processInfo.arguments
+        if !arguments.contains(AppConfiguration.uiTestingArgument) {
+            MetricKitReceiver.start(model: model)  // iOS's crash and performance reports
+        }
         if arguments.contains(AppConfiguration.uiTestingArgument) {
             // UI tests wait for animations after every tap: without them each step is quicker,
             // and there's nothing half-drawn to look at.
