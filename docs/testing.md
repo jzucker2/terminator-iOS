@@ -109,6 +109,17 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"Failed to tap "Delete" Button: Timed out while evaluating UI query"**
+  (`ActivityUITests.testDeleteAMeasurement`, 328 seconds, on 2026-12-20 in #68, CI only, shard 3;
+  master's run just before passed it, and #68 changes only an Info.plist key nothing reads at
+  run time). The swipe on the weight row went through and the app went idle, but each look for
+  the Delete button (`app.buttons["Delete"]`, a query of the whole app) timed out after about 31
+  seconds, three times, and the test failed after 5.5 minutes. Cause not found yet: the result
+  bundle wasn't looked at. Re-run once, as for a failure the change doesn't touch. If it
+  happens again, look in the result bundle for what the app's main thread was doing (a hang
+  report, `DiagnosticReports`), and try asking only the swiped row for its Delete button rather
+  than the whole app.
+
 - **XCTAssertTrue failed on the Commute switch's value** (`ActivityUITests.testEditAnActivity`,
   63 seconds, on 2026-12-20 in #66, CI only, shard 3; the same test passed on the commit before).
   The log shows the first tap worked: the test's second look found the switch already on. But on
