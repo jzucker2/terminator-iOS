@@ -166,7 +166,8 @@ period changes, not on each pull, since nothing else shows it. An activity's wea
 quality (0.40.0, the server's 0.84.0) are kept the same way, on the activity
 (`CachedActivity.conditionsData`, SchemaV14): `GET /changes` doesn't send them, and the server
 looks them up after the activity syncs, so its page reads `GET /activities/{id}/conditions` each
-time it opens (an indoor one has none), and the answer replaces what's kept, which the page shows
+time it opens (indoor ones too, so one marked indoor since shows what the server kept), and the
+answer replaces what's kept, which the page shows
 offline. Going with the activity, they go when it does. The three switches that look them up are
 preferences like the others, queued offline. The list of runs without full
 details (`details=false`) isn't kept: it's a list to act on, read when it opens. The rest of that answer (its totals, lists and what

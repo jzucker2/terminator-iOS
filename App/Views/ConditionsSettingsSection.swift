@@ -12,6 +12,8 @@ struct ConditionsSettingsSection: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
     @AppStorage(AppModel.conditionsKey) private var offeredData: Data?
+    @Query(filter: #Predicate<PendingOperation> { $0.entityKey.starts(with: "preferences:") })
+    private var queuedPreferences: [PendingOperation]
     @Binding var message: String?
     @State private var lookingUp = false
     @State private var lookupMessage: String?
@@ -53,7 +55,9 @@ struct ConditionsSettingsSection: View {
                             lookingUp = false
                         }
                     }
-                    .disabled(lookingUp || model.isOffline)
+                    // The server looks up with the switches it has: a change still queued
+                    // here would be left out, so it waits until that's sent.
+                    .disabled(lookingUp || model.isOffline || switchesWait)
                     .accessibilityIdentifier("settings.conditions.lookUpMissing")
                     if let lookupMessage {
                         Text(lookupMessage)
@@ -71,6 +75,11 @@ struct ConditionsSettingsSection: View {
         } footer: {
             Text(footer)
         }
+    }
+
+    /// A change to one of the switches is still queued.
+    private var switchesWait: Bool {
+        PreferenceGroup.conditions.waits(amongKeys: queuedPreferences.map(\.entityKey))
     }
 
     private static func title(_ choice: ConditionsChoice) -> String {

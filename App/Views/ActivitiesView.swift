@@ -308,10 +308,11 @@ struct ActivityDetailView: View {
         .task(id: activity.detailsFetchedAt) {
             if activity.needsDetails { await model.loadDetails(activity.remoteID) }
         }
-        // Not in a pull, and looked up after the activity syncs: read each time it opens. An
-        // indoor activity has none to read.
+        // Not in a pull, and looked up after the activity syncs: read each time it opens, indoor
+        // ones too, so the page shows what the server has (none for one that was always indoor,
+        // and what it kept for one marked indoor since, as the web app shows it).
         .task(id: activity.remoteID) {
-            if activity.trainer != true { await model.loadConditions(activity.remoteID) }
+            await model.loadConditions(activity.remoteID)
         }
         .toolbar {
             Button("Rename", systemImage: "pencil", action: onRename)
