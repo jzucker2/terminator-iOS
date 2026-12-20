@@ -93,12 +93,13 @@ What the app does, by screen and by what runs behind it.
   pull every activity from Strava again, follows it while the app is open, then pulls what it
   brought. When an ordinary update was already under way, it says so, follows that, and asks
   for everything once it's done.
-- **Developer settings:** feature switches (the server's defaults, which the phone can override), refreshing the
-  login tokens, resetting local data, and breaking the saved data on purpose to test Start Over
-  on a phone.
+- **Developer settings:** feature switches (the server's defaults, which the phone can
+  override), refreshing the login tokens, resetting local data, breaking the saved data on
+  purpose to test Start Over on a phone, and links to this app's docs and the server's.
 - **About and Report a bug:** Settings › About has the app's version, build and commit, the
   server's version, and both time zones, the one the server uses for you and the phone's (with what follows
-  which when they differ). Report a bug (in Settings, and on the login screen) is what you write, plus
+  which when they differ), and links to what's new in this version, the roadmap (on the docs site)
+  and the source code. Report a bug (in Settings, and on the login screen) is what you write, plus
   the versions, sync state, settings and recent logs, shown in full and shared as a text file
   through the share sheet. Logged in, it can also be sent to the server, for its admins to read
   on Admin › Bug reports.

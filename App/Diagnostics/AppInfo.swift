@@ -6,6 +6,10 @@ import UIKit
 enum AppInfo {
     // The public repo: About links to it.
     static let repository = URL(string: "https://github.com/jzucker2/terminator-iOS")!  // swiftlint:disable:this force_unwrapping
+    /// The app's docs site, built from docs/ and published on each merge to master (docs.yml).
+    static let docsSite = URL(string: "https://jzucker2.github.io/terminator-iOS/")!  // swiftlint:disable:this force_unwrapping
+    /// The server's docs site: what the app talks to, and how to run one.
+    static let serverDocs = URL(string: "https://jzucker2.github.io/terminator/")!  // swiftlint:disable:this force_unwrapping
 
     static var version: String { info("CFBundleShortVersionString") ?? "?" }
     static var build: String { info("CFBundleVersion") ?? "?" }
@@ -35,7 +39,8 @@ enum AppInfo {
     }
 
     static var releaseNotes: URL { repository.appending(path: "releases/tag/v\(version)") }
-    static var roadmap: URL { repository.appending(path: "blob/master/docs/roadmap.md") }
+    /// The roadmap's page on the docs site, which shows it as GitHub does, checkboxes and all.
+    static var roadmap: URL { docsSite.appending(path: "roadmap.html") }
 
     private static func info(_ key: String) -> String? {
         Bundle.main.object(forInfoDictionaryKey: key) as? String

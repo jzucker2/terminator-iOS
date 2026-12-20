@@ -165,12 +165,6 @@ logs directly from the Collector.
   account's); and maybe `TerminatorKit`'s API reference with DocC, beside the Sphinx pages. Once
   the site is live, the server's docs are to link it (its `ios-app.md` and README; asked in
   jzucker2/terminator#111, open).
-- [ ] **Link the docs site from the app** (once it's published, after 0.36.0 merges: until then
-  its address doesn't answer). Settings › Developer gets a "Docs" link to the site (and maybe
-  the server's docs beside it), opened in Safari as About's links are. The address goes in
-  `AppInfo` beside `repository`, so one place has it. About's "Roadmap" could then open the
-  site's roadmap page instead of the Markdown file on GitHub; to decide then. The app's
-  screens' words are its own (AGENTS.md), so nothing is needed from the server.
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
@@ -223,6 +217,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The docs from the app** (0.37.0): Settings › Developer has a Docs section linking this
+  app's docs site and the server's, opened in Safari; About's "Roadmap" opens the site's roadmap
+  page rather than the Markdown file on GitHub. The addresses are in `AppInfo` with the repo's,
+  and `AppInfoTests` holds them.
 - [x] **A docs site, a shorter README and more badges** (0.36.0): `docs/` is now a site,
   <https://jzucker2.github.io/terminator-iOS/>, built with Sphinx, MyST and Furo as the server's
   is, so the two read alike, and published on each merge to master (`docs.yml`); CI's Docs job
