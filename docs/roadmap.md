@@ -217,6 +217,9 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **No export question for each upload** (0.38.1): the app's Info.plist says it uses only
+  exempt encryption (HTTPS and Apple's own, `ITSAppUsesNonExemptEncryption`), so App Store
+  Connect no longer asks about it for each TestFlight build.
 - [x] **Invite someone from the app, and the docs on signing up** (0.38.0): the server's admins
   get Settings › Invite someone, which makes an invite (`POST /admin/invites`, the server's
   defaults) and shows its QR code, its code and a Share button that sends the link and code.

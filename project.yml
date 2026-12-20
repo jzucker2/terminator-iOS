@@ -109,6 +109,9 @@ targets:
           Terminator sends your weight, body measurements and daily step totals to your own
           terminator server, to show beside your activities.
         NSHealthUpdateUsageDescription: Terminator doesn't write to Apple Health.
+        # Only HTTPS and Apple's own encryption, which export rules exempt: saying so here spares
+        # App Store Connect's question for each TestFlight or App Store build.
+        ITSAppUsesNonExemptEncryption: false
         # terminator://pair?...: the server's QR code for logging in, opened by the Camera app.
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).pair
