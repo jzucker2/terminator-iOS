@@ -89,10 +89,14 @@ server's preferences and a sync state; `SchemaV9.CachedProfile` and `SchemaV9.Ca
 before 0.23.0's SchemaV10 added the server's 0.68.0's two notifications' preferences and an
 activity's `detailsFetchedAt`; `SchemaV10.CachedProfile` and `SchemaV10.CachedActivity`, before
 0.24.0's SchemaV11 added the account's time zone and an activity's calories, temperature,
-perceived exertion and full details); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+perceived exertion and full details; `SchemaV11.CachedProfile`, before 0.27.0's SchemaV12 added
+measurement goals and whether the user is an admin; `SchemaV13.CachedActivity` and
+`SchemaV13.CachedProfile`, before 0.40.0's SchemaV14 added an activity's weather and air quality
+and the three switches that look them up); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
 0.33.0's `CachedRecords`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
-`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests` and `RecordsStoreTests` migrate
+`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests` and
+`ConditionsStoreTests` migrate
 stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
