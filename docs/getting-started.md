@@ -1,6 +1,7 @@
 # Getting started
 
-Building the app, running it in the simulator or on your phone, and the server it needs.
+Building the app, running it in the simulator or on your phone, the server it needs, and
+getting an account on it.
 
 ## Requirements
 
@@ -70,8 +71,9 @@ make env    # then add your Strava app's id and secret to .env
 make up     # http://localhost:8847
 ```
 
-Make an account on <http://localhost:8847/>, then log in to the app with the server
-`http://localhost:8847` (the default).
+Log in to the app with the server `http://localhost:8847` (the default), after making an
+account: on <http://localhost:8847/>, or in the app (a development server takes sign-ups from
+anyone; see [Get an account](#get-an-account-signing-up-and-invites)).
 
 ## Run on your phone
 
@@ -86,3 +88,39 @@ has the details, including push notifications from your server.
 > `make build`, `make test` and `make check`, which generate it first. `Local.xcconfig` is
 > git-ignored, every target reads it (the notification and widget extensions too), and it stays
 > put.
+
+## Get an account: signing up and invites
+
+The app makes an account itself on a server that takes sign-ups. Who may sign up is the
+server's choice, made by its admin (a superuser) on its Admin › Sign-ups page
+([Turning sign-ups on or off](https://jzucker2.github.io/terminator/accounts/#turning-sign-ups-on-or-off)):
+
+| The server's sign-ups | What the login screen shows |
+| --- | --- |
+| Open (a development server, `make up`) | "Create an account": an email, a password and, if you like, a name |
+| By invite (a server set up from the server's deploy guide) | "Create an account", asking for an invite code |
+| Closed | No sign-up: ask the admin for an account (`make create-user` on the server) |
+
+The app asks the server which it is once you've typed its address, so pick the server first.
+Once the account is made, the app logs in with it at once.
+
+**Inviting someone.** On the server, a superuser opens **Admin › Invites** and makes an invite.
+It shows a code, the code as a link for the app (`terminator://signup?v=1&server=…&code=…`),
+and that link as a QR code. Send the person the link or the QR code (or just the code). They
+can:
+
+- scan the QR code with the iPhone's Camera app, or tap the link: the app opens sign-up with the
+  server and the code filled in;
+- tap "Scan the QR code" on the app's login screen (under "Or log in with a QR code"): the
+  scanner reads invites as well as logins;
+- or pick the server, tap "Create an account" and type the code (the sheet lets you change the
+  server too).
+
+An invite works once, and expires (after 7 days, by default). The code
+also works on the server's web sign-up page. An invite opened while you're logged in changes
+nothing: the app says to log out first. The server's
+[Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)
+has the details (the link's parts, and what the server refuses), and its
+[Accounts and sign-ups](https://jzucker2.github.io/terminator/accounts/#accounts-and-sign-ups)
+has the rest (the three modes, `POST /admin/invites`, limits). How the app does it is in
+[Architecture](architecture.md#logging-in).

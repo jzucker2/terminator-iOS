@@ -41,6 +41,7 @@ roadmap
 
 The server's docs <https://jzucker2.github.io/terminator/>
 The API <https://jzucker2.github.io/terminator/api/>
+Accounts and invites <https://jzucker2.github.io/terminator/accounts/>
 Apple Health <https://jzucker2.github.io/terminator/apple-health/>
 Push notifications <https://jzucker2.github.io/terminator/push-notifications/>
 ```

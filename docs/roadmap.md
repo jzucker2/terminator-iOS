@@ -217,6 +217,11 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **How signing up and invites work, in the docs** (0.38.0): Getting started's "Get an
+  account" says what the login screen offers for each of the server's sign-up modes, how an
+  admin invites someone from Admin › Invites, and the three ways to open an invite (the Camera
+  app or the link, the app's scanner, or the code typed in), linking the server's pages on
+  accounts and invites; the docs' server links add its Accounts page.
 - [x] **The docs from the app** (0.37.0): Settings › Developer has a Docs section linking this
   app's docs site and the server's, opened in Safari; About's "Roadmap" opens the site's roadmap
   page rather than the Markdown file on GitHub. The addresses are in `AppInfo` with the repo's,
