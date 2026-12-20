@@ -115,6 +115,10 @@ where it fails, how, since when, and what it covered. None at the moment.
     server is 0.85.0 or later. Before that, an older server counts them against a person's 10.
     Raising the oldest takes out Records' fallbacks for 0.77.0 servers (the 404, and working
     out `years`, which a cached answer may lack: check the cache still reads).
+  - **The signature, once the server's 0.86.0 ships**
+    ([terminator#123](https://github.com/jzucker2/terminator/pull/123), open): the app sends
+    one already (#71), which servers before it ignore. When it merges, check its rules for one
+    (`SIGNATURE_PATTERN`, at most 100) still match the fake server's (`isValidSignature`).
   - **The daily figures** only go in bug reports until the server has somewhere for them (the
     telemetry item below).
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
