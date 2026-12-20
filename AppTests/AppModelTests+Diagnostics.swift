@@ -86,6 +86,15 @@ extension AppModelTests {
         #expect(sentReports.count == 1)
     }
 
+    @Test func oneKeptWhileLoggedOutIsSentOnceLoggedIn() async throws {
+        await model.start()
+        await model.setSendsCrashReports(true)
+        await model.received(crash())
+        #expect(sentReports.isEmpty)
+        try await loggedIn()  // the login's sync sends it
+        #expect(sentReports.count == 1)
+    }
+
     @Test func loggedOutNothingIsSent() async throws {
         await model.start()
         await model.setSendsCrashReports(true)

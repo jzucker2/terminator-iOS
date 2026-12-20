@@ -30,15 +30,17 @@ extension AppModel {
 
     /// Sends the crashes and hangs not sent yet (at most a few a day), when the switch is on,
     /// logged in and online. Online only, like a bug report the user sends, so not through the
-    /// outbox: what isn't sent now is tried at the next launch or return to the app. Each sends
-    /// the diagnostic's own `client_id`, so one whose answer was lost is stored once when it's
-    /// sent again.
+    /// outbox: what isn't sent now is tried after the next sync (each sync ends by calling this,
+    /// so a login, a return to the app and a pull to refresh all do). Each sends the diagnostic's
+    /// own `client_id`, so one whose answer was lost is stored once when it's sent again.
     func sendCrashReports() async {
         await start()  // a report comes at launch, before the saved login is read: wait for it
-        guard phase == .loggedIn, !isOffline, await diagnostics.sendsAutomatically else { return }
-        guard let due = await diagnostics.claimToSend() else { return }  // already sending
-        if !due.isEmpty { await send(due) }
-        await diagnostics.finishSending()
+        while phase == .loggedIn, !isOffline, await diagnostics.sendsAutomatically {
+            // Nil: another call is sending, and claims again for this one when it's done.
+            guard let due = await diagnostics.claimToSend() else { return }
+            if !due.isEmpty { await send(due) }
+            guard await diagnostics.finishSending() else { return }
+        }
     }
 
     private func send(_ due: [AppDiagnostic]) async {

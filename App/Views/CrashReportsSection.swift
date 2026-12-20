@@ -8,6 +8,8 @@ struct CrashReportsSection: View {
     @Environment(AppModel.self) private var model
     /// Nil until read: the setting is kept with the reports, not in UserDefaults.
     @State private var isOn: Bool?
+    /// The last change's save: each waits for the one before, so quick taps are saved in order.
+    @State private var saving: Task<Void, Never>?
 
     var body: some View {
         Section {
@@ -15,7 +17,11 @@ struct CrashReportsSection: View {
                 get: { isOn ?? false },
                 set: { on in
                     isOn = on
-                    Task { await model.setSendsCrashReports(on) }
+                    let before = saving
+                    saving = Task {
+                        await before?.value
+                        await model.setSendsCrashReports(on)
+                    }
                 }
             ))
             .disabled(isOn == nil)

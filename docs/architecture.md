@@ -846,7 +846,10 @@ streams of Sendable values; the older `MXMetricManager` and its subscriber are d
 - `DiagnosticsStore` (an actor) keeps them in one JSON file in Application Support, apart from
   the cache: they're about the app, not the account, so logging out keeps them. The newest 20
   diagnostics and 14 days of figures; which have been sent; and Settings' switch. Each
-  diagnostic's id is a digest of what's in it, so one iOS hands over twice is kept once.
+  diagnostic's id is a digest of what's in it, so one iOS hands over twice is kept once. The file
+  is protected until the first unlock after a restart, and iOS can launch the app in the
+  background before that: then nothing is written over the file it couldn't read, and what came
+  meanwhile is merged into it once it can be read.
   `AppConfiguration.diagnostics` is the phone's, or a new one in a folder of its own for the
   fake server, so a test never sees the phone's.
 - **Every bug report** gets a section, "Crashes and performance (from iOS)", and the latest
@@ -855,8 +858,9 @@ streams of Sendable values; the older `MXMetricManager` and its subscriber are d
 - **"Send crash reports"** (Settings, off until turned on): each new crash or hang is sent as a
   bug report, through the same `POST /bug-reports` (`AppModel.sendCrashReports`,
   `AutomaticCrashReport`). It needs a login and the network, as a bug report the user sends
-  does, so not the outbox: what isn't sent is tried again at the next launch or return to the
-  app. Without logs, which would be of a later launch; at most 3 a day, so the server's 10 a
+  does, so not the outbox: each sync ends by sending what's waiting (so logging in, returning to
+  the app and pulling to refresh do), once it knows whether the server answers, and a report
+  that comes while others are being sent goes once they're done. Without logs, which would be of a later launch; at most 3 a day, so the server's 10 a
   day are left for what people write; only reports of the last 7 days; and a `429` or `409`
   stops it until the next try. A `422` (too big) marks it as never to send.
 - The server has nothing of its own for these yet: telling them apart from a person's reports,

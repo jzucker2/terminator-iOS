@@ -105,6 +105,44 @@ struct AppDiagnosticTests {
         #expect(await store.diagnostics.isEmpty)
     }
 
+    @Test func aFileThatCantBeReadYetIsntWrittenOverAndIsMergedOnceItCanBe() async throws {
+        let folder = folder()
+        let first = DiagnosticsStore(folder: folder)
+        await first.add([crash(endingDaysAgo: 2)])
+        await first.setSendsAutomatically(true)
+
+        // Before the first unlock: the file is there but can't be read (a folder in its place here).
+        let file = folder.appending(path: "metrickit.json")
+        let aside = folder.appending(path: "aside.json")
+        try FileManager.default.moveItem(at: file, to: aside)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let early = DiagnosticsStore(folder: folder)
+        await early.add([crash()])
+        await early.add(DailyMetrics(start: now, end: now, appVersion: "1"))
+        #expect(await early.diagnostics.map(\.id) == [crash().id])
+        #expect(await early.sendsAutomatically == false)  // not known yet
+
+        // Unlocked: the file reads again, and what came meanwhile joins it.
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: aside, to: file)
+        #expect(await early.diagnostics.map(\.id) == [crash().id, crash(endingDaysAgo: 2).id])
+        #expect(await early.sendsAutomatically)
+        #expect(await early.metrics.count == 1)
+        let again = DiagnosticsStore(folder: folder)
+        #expect(await again.diagnostics.count == 2)
+        #expect(await again.sendsAutomatically)
+    }
+
+    @Test func aSendAskedForWhileOneRunsIsntLost() async throws {
+        let store = DiagnosticsStore(folder: folder())
+        _ = try #require(await store.claimToSend(now: now))
+        #expect(await store.finishSending() == false)  // nobody else asked
+        _ = try #require(await store.claimToSend(now: now))
+        #expect(await store.claimToSend(now: now) == nil)  // a crash came meanwhile
+        #expect(await store.finishSending())  // so the first claims again
+        #expect(await store.finishSending() == false)
+    }
+
     @Test func aDaysFiguresReplaceThatDaysAndOnlyTwoWeeksAreKept() async {
         let store = DiagnosticsStore(folder: folder())
         for days in 0..<20 {
