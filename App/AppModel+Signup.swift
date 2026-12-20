@@ -15,7 +15,7 @@ extension AppModel {
     static let inviteTitle = "Opening an invite"
 
     /// Who may sign up on `server` (the login screen's text): nil when it can't be told, from an
-    /// address that doesn't read, a server that can't be reached, or one older than 0.76.0.
+    /// address that doesn't read or a server that can't be reached.
     func signupPolicy(for server: String) async -> SignupPolicy? {
         guard let url = ServerPreset.normalizedURL(server) else { return nil }
         return try? await api.signupPolicy(server: url)

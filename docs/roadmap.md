@@ -217,6 +217,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Invite someone from the app, and the docs on signing up** (0.38.0): the server's admins
+  get Settings › Invite someone, which makes an invite (`POST /admin/invites`, the server's
+  defaults) and shows its QR code, its code and a Share button that sends the link and code.
+  Listing and withdrawing invites stay on the server's Admin. Each invite sends the app's own id
+  (`client_id`, the server's 0.82.0, asked for in jzucker2/terminator#114), so an answer lost
+  on the way is sent again and gets the same invite. The oldest supported server goes
+  up to 0.76.0, so the app reads invites' `link`; with it go the fallbacks for older servers
+  (`GET /auth/signups`' 404, a `GET /client-config` without `web_app`). Getting started's "Get
+  an account" says what the login screen offers for each of the server's sign-up modes, how to
+  invite someone, and the three ways to open an invite, linking the server's pages on accounts
+  and invites.
 - [x] **The docs from the app** (0.37.0): Settings › Developer has a Docs section linking this
   app's docs site and the server's, opened in Safari; About's "Roadmap" opens the site's roadmap
   page rather than the Markdown file on GitHub. The addresses are in `AppInfo` with the repo's,

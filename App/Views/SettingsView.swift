@@ -28,6 +28,10 @@ struct SettingsView: View {
             MeasurementGoalsSection(message: $message)
             Section {
                 NavigationLink("Devices") { DevicesView() }
+                if InviteView.isShown(for: profile) {
+                    NavigationLink("Invite someone") { InviteView() }
+                        .accessibilityIdentifier("settings.invite")
+                }
                 NavigationLink("About") { AboutView() }
                     .accessibilityIdentifier("settings.about")
                 Button("Report a bug…") { reportingBug = true }

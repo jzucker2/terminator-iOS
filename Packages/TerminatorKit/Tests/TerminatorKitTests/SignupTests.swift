@@ -32,11 +32,6 @@ struct SignupTests {
         #expect(try await client.signupPolicy(server: serverURL) == .closed)
     }
 
-    @Test func aServerOlderThanSignUpsDoesntSay() async throws {
-        server.withState { $0.signups = nil }
-        #expect(try await client.signupPolicy(server: serverURL) == nil)
-    }
-
     @Test func signsUpThenLogsIn() async throws {
         let login = try await signUp()
         #expect(login.email == "grace@example.com")
@@ -107,7 +102,7 @@ struct SignupTests {
     }
 
     @Test func anAnswerLostOnTheWayIsSentAgainAtOnce() async throws {
-        let losing = LosingTransport(server: server)
+        let losing = LosingTransport(server: server, path: "auth/register")
         let login = try await APIClient(transport: losing, credentials: credentials).signUp(
             server: serverURL, SignupDetails(email: "grace@example.com", password: "a long password"), device: device
         )
@@ -124,18 +119,21 @@ struct SignupTests {
     }
 }
 
-/// Lets the first sign-up reach the server, then loses its answer, as a dropped connection does.
-private final class LosingTransport: HTTPTransport {
+/// Lets the first request to `path` reach the server, then loses its answer, as a dropped
+/// connection does.
+final class LosingTransport: HTTPTransport {
     let server: FakeTerminatorServer
+    let path: String
     private let lost = Mutex(false)
 
-    init(server: FakeTerminatorServer) {
+    init(server: FakeTerminatorServer, path: String) {
         self.server = server
+        self.path = path
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let answer = try await server.send(request)
-        let losesIt = request.url?.path().hasSuffix("auth/register") == true
+        let losesIt = request.url?.path().hasSuffix(path) == true
             && lost.withLock { lost in defer { lost = true }; return !lost }
         if losesIt { throw APIError.offline("The network connection was lost.") }
         return answer

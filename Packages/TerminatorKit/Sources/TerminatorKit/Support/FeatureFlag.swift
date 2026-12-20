@@ -102,12 +102,11 @@ public enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
 /// features may be added; the app ignores what it doesn't know.
 public struct ClientConfig: Codable, Sendable, Equatable {
     public var features: ClientFeatures
-    /// Whether the server has its web app (its `WEB_ENABLED`, sent since its 0.75.0): without
-    /// it, every web app page is a 404, so "Open on the server" is hidden. `nil` from a server
-    /// older than 0.75.0, which doesn't say: the links show then, as before.
-    public var webApp: Bool?
+    /// Whether the server has its web app (its `WEB_ENABLED`, the server's 0.75.0): without
+    /// it, every web app page is a 404, so "Open on the server" is hidden.
+    public var webApp: Bool
 
-    public init(features: ClientFeatures, webApp: Bool? = nil) {
+    public init(features: ClientFeatures, webApp: Bool) {
         self.features = features
         self.webApp = webApp
     }
@@ -120,7 +119,7 @@ public struct ClientConfig: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         features = try container.decodeIfPresent(ClientFeatures.self, forKey: .features) ?? ClientFeatures()
-        webApp = try container.decodeIfPresent(Bool.self, forKey: .webApp)
+        webApp = try container.decode(Bool.self, forKey: .webApp)
     }
 }
 

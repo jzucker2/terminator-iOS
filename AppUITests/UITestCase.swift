@@ -115,6 +115,18 @@ class UITestCase: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
     }
 
+    /// Turns a switch on, and checks it did. A tap can be lost on a busy machine, so it taps again,
+    /// but only if the switch still reads off when looked at once more: a wait that ran out
+    /// doesn't mean the tap was lost. (Tapping again whenever the wait ran out once turned it back
+    /// off: on a slow runner the first tap had worked, but each look took 4 seconds.)
+    func turnOn(_ toggle: XCUIElement) {
+        toggle.tap()
+        if !waitForValue("1", of: toggle, timeout: 15), toggle.value as? String == "0" {
+            toggle.tap()
+        }
+        XCTAssertTrue(waitForValue("1", of: toggle, timeout: 15), "the switch didn't turn on")
+    }
+
     /// Whether the element's value becomes `value` (a switch's "0" or "1") within the timeout.
     func waitForValue(_ value: String, of element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
         let predicate = NSPredicate(format: "value == %@", value)

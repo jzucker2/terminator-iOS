@@ -102,6 +102,7 @@ extension AppModelTests {
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let profile = try ModelContext(model.container).fetch(FetchDescriptor<CachedProfile>()).first
         #expect(!AppModel.mayStartFullStravaSync(profile))
+        #expect(!InviteView.isShown(for: profile))  // nor Settings' Invite someone
         await model.startFullStravaSync()
         #expect(model.stravaSync?.text == "Only the server's admins can get everything from Strava again.")
         #expect(server.withState { $0.stravaSyncs }.isEmpty)
@@ -109,6 +110,7 @@ extension AppModelTests {
         await model.refresh(everything: true)
         let pulled = try ModelContext(model.container).fetch(FetchDescriptor<CachedProfile>()).first
         #expect(AppModel.mayStartFullStravaSync(pulled))
+        #expect(InviteView.isShown(for: pulled))
     }
 
     @Test func aFailedSyncOrNoStravaSaysSo() async throws {

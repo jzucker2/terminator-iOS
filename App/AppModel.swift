@@ -55,13 +55,13 @@ final class AppModel {
     @ObservationIgnored var keepLimitsLoaded = false
     /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
-    /// Something to tell the user wherever they are (a QR code opened while logged in), under
-    /// ``noticeTitle``.
+    /// Something to tell the user wherever they are (a QR code opened while logged in), under ``noticeTitle``.
     var notice: String?
     var noticeTitle = "Logging in with a QR code"
     /// Sign-up to show on the login screen: opened from there, or by an invite link (with its
     /// server and code filled in).
     var signupStart: SignupStart?
+    var invites = InviteState()  // Settings › Invite someone's (``invite``), for one login
     /// A login is under way (a password, a scanned or typed code, or a link from the Camera
     /// app). The login screen waits while it is, and a second one is refused: two at once would
     /// leave whichever finished last, and an extra device on the server. It covers only the
@@ -84,8 +84,8 @@ final class AppModel {
     /// yet, while it's read from the server.
     var openingActivityID: UUID?
     /// Whether the server has its web app (`web_app` in `GET /client-config`, its 0.75.0): "Open
-    /// on the server" shows only when it has. Remembered from its last answer; a server that
-    /// hasn't said (one older than 0.75.0, or not read yet) shows the links.
+    /// on the server" shows only when it has. Remembered from its last answer; until the first,
+    /// the links show.
     var serverHasWebApp = UserDefaults.standard.object(forKey: AppModel.webAppKey) as? Bool ?? true
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false

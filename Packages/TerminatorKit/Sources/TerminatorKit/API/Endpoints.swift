@@ -61,8 +61,7 @@ public enum API {
         Endpoint(.post, "auth/device-pair", json: DevicePairRequest(code: code, device: device), requiresAuth: false)
     }
 
-    /// Who may sign up (the server's 0.76.0), asked before showing sign-up. No login needed. A
-    /// supported server older than 0.76.0 answers `404`.
+    /// Who may sign up (the server's 0.76.0), asked before showing sign-up. No login needed.
     static func signups() -> Endpoint<SignupsDTO> {
         Endpoint(.get, "auth/signups", requiresAuth: false, timeout: 10)
     }
@@ -70,6 +69,13 @@ public enum API {
     /// Makes an account (the server's 0.76.0). Answers the user and no tokens: log in next.
     static func register(_ request: SignupDetails) -> Endpoint<RegisteredUser> {
         Endpoint(.post, "auth/register", json: request, requiresAuth: false)
+    }
+
+    /// A new invite to sign up, with the server's defaults (its superusers only; `403` for anyone
+    /// else). `clientID` is the app's own id for it: sent again, the server answers the same
+    /// invite (`200`) within 10 minutes, and `409` after.
+    static func createInvite(clientID: String) -> Endpoint<CreatedInvite> {
+        Endpoint(.post, "admin/invites", json: NewInvite(clientID: clientID))
     }
 
     static func refresh(_ refreshToken: String) -> Endpoint<TokenPair> {

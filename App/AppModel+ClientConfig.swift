@@ -13,8 +13,7 @@ extension AppModel {
               // An answer for a session that has ended (logged out, or out and in again) is
               // stale: applied now, it would bring back switches the log out forgot.
               phase == .loggedIn, sessionNumber == session else { return }
-        // A server older than 0.75.0 doesn't say whether it has its web app: the links show.
-        serverHasWebApp = answer.webApp ?? true
+        serverHasWebApp = answer.webApp
         UserDefaults.standard.set(serverHasWebApp, forKey: Self.webAppKey)
         FeatureFlag.applyServer(answer.features)
         applyFeatureSwitches()

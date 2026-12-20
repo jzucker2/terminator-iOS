@@ -139,11 +139,10 @@ struct ServerAppLinkTests {
         #expect(throws: AppLinkError.notALink) { try AppLink(url: URL(string: "terminator://pair?v=1&server=x&code=y")!) }
     }
 
-    /// `web_app` in `GET /client-config` (the server's 0.75.0); a server before it doesn't say.
+    /// `web_app` in `GET /client-config` (the server's 0.75.0).
     @Test func whetherTheServerHasItsWebApp() throws {
         let decoder = JSONDecoder()
         #expect(try decoder.decode(ClientConfig.self, from: Data(#"{"features":{},"web_app":false}"#.utf8)).webApp == false)
         #expect(try decoder.decode(ClientConfig.self, from: Data(#"{"features":{},"web_app":true}"#.utf8)).webApp == true)
-        #expect(try decoder.decode(ClientConfig.self, from: Data(#"{"features":{}}"#.utf8)).webApp == nil)
     }
 }

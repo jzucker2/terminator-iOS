@@ -67,14 +67,9 @@ public actor APIClient {
         return login
     }
 
-    /// Who may sign up on `server` (`GET /auth/signups`, the server's 0.76.0), or nil when it
-    /// doesn't say: a supported server older than 0.76.0 answers `404`.
-    public func signupPolicy(server: URL) async throws -> SignupPolicy? {
-        do {
-            return try await perform(API.signups(), server: server, token: nil).value.signups
-        } catch APIError.http(status: 404, _) {
-            return nil
-        }
+    /// Who may sign up on `server` (`GET /auth/signups`, the server's 0.76.0).
+    public func signupPolicy(server: URL) async throws -> SignupPolicy {
+        try await perform(API.signups(), server: server, token: nil).value.signups
     }
 
     /// Makes an account on `server` (`POST /auth/register`, the server's 0.76.0), then logs in to
@@ -101,6 +96,19 @@ public actor APIClient {
             return try await logIn(server: server, email: request.email, password: request.password, device: device)
         } catch APIError.unauthorized where taken {
             throw SignupError.emailTaken
+        }
+    }
+
+    /// Makes an invite to sign up (`POST /admin/invites`). An answer lost on the way is sent once
+    /// more at once with the same `clientID`, and the server answers the invite it made (its
+    /// 0.82.0: a server before it makes a second, left unused). Pass the same `clientID` again for
+    /// the same invite, a new one for another.
+    public func createInvite(clientID: UUID) async throws -> CreatedInvite {
+        let endpoint = API.createInvite(clientID: clientID.uuidString)
+        do {
+            return try await send(endpoint)
+        } catch let error as APIError where error.isOffline {
+            return try await send(endpoint)
         }
     }
 
