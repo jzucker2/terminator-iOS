@@ -87,7 +87,8 @@ extension AppDiagnostic {
         return details
     }
 
-    /// Each thread's frames, outermost first, each with its depth in MetricKit's tree.
+    /// Each thread's frames in MetricKit's tree's order (its roots where the thread was, then their
+    /// callers), each with its depth in the tree.
     nonisolated private static func threads(_ tree: CallStackTree) -> [StackThread] {
         tree.callStackThreads.map { thread in
             let limit = thread.threadAttributed == true ? framesKept : otherFramesKept
