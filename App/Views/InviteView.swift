@@ -9,6 +9,8 @@ import TerminatorKit
 struct InviteView: View {
     @Environment(AppModel.self) private var model
     @State private var invite: CreatedInvite?
+    /// The invite's QR code, drawn once when it comes rather than at each redraw.
+    @State private var qrCode: UIImage?
     @State private var making = false
     @State private var error: String?
     /// The id of the invite being made: kept until it's made, so trying again after an error
@@ -25,7 +27,7 @@ struct InviteView: View {
         Form {
             if let invite {
                 Section {
-                    if let qrCode = Self.qrCode(for: invite.link) {
+                    if let qrCode {
                         Image(uiImage: qrCode)
                             .interpolation(.none)
                             .resizable()
@@ -69,7 +71,9 @@ struct InviteView: View {
         making = true
         defer { making = false }
         do {
-            invite = try await model.api.createInvite(clientID: clientID)
+            let made = try await model.api.createInvite(clientID: clientID)
+            invite = made
+            qrCode = Self.qrCode(for: made.link)
             clientID = UUID()
             error = nil
         } catch APIError.http(status: 409, let detail) {
@@ -89,7 +93,7 @@ struct InviteView: View {
         let server = (try? SignupLink(url: invite.link))?.server
         let until = invite.expiresAt.formatted(date: .abbreviated, time: .omitted)
         var lines = ["You're invited to Terminator\(server?.host().map { " on \($0)" } ?? "")."]
-        lines.append("With the Terminator app on your iPhone, open this link to sign up: \(invite.link.absoluteString)")
+        lines.append("With the Terminator app on your iPhone or iPad, open this link to sign up: \(invite.link.absoluteString)")
         if webApp, let server {
             lines.append("Or sign up at \(server.appending(path: "register").absoluteString) with the invite code \(invite.code).")
         } else {
