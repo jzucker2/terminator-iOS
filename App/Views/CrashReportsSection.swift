@@ -8,7 +8,8 @@ struct CrashReportsSection: View {
     @Environment(AppModel.self) private var model
     /// Nil until read: the setting is kept with the reports, not in UserDefaults.
     @State private var isOn: Bool?
-    /// The last change's save: each waits for the one before, so quick taps are saved in order.
+    /// The last change's save: each waits for the one before (only its save, never a send), so
+    /// quick taps are saved in order and turning it off is saved at once.
     @State private var saving: Task<Void, Never>?
 
     var body: some View {
@@ -18,9 +19,16 @@ struct CrashReportsSection: View {
                 set: { on in
                     isOn = on
                     let before = saving
-                    saving = Task {
+                    let save = Task {
                         await before?.value
-                        await model.setSendsCrashReports(on)
+                        await model.saveSendsCrashReports(on)
+                    }
+                    saving = save
+                    if on {
+                        Task {
+                            await save.value
+                            await model.sendCrashReports()  // what's waiting, beside the next change
+                        }
                     }
                 }
             ))

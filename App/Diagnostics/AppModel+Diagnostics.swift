@@ -22,10 +22,16 @@ extension AppModel {
         }
     }
 
-    /// Settings' switch: on, it sends what's waiting at once.
+    /// Settings' switch: on, it sends what's waiting at once. Settings saves the switch and sends
+    /// apart (``saveSendsCrashReports(_:)``, then ``sendCrashReports()``), so turning it off isn't
+    /// left waiting behind a send.
     func setSendsCrashReports(_ on: Bool) async {
-        await diagnostics.setSendsAutomatically(on)
+        await saveSendsCrashReports(on)
         if on { await sendCrashReports() }
+    }
+
+    func saveSendsCrashReports(_ on: Bool) async {
+        await diagnostics.setSendsAutomatically(on)
     }
 
     /// Sends the crashes and hangs not sent yet (at most a few a day), when the switch is on,
@@ -38,18 +44,22 @@ extension AppModel {
         while phase == .loggedIn, !isOffline, await diagnostics.sendsAutomatically {
             // Nil: another call is sending, and claims again for this one when it's done.
             guard let due = await diagnostics.claimToSend() else { return }
-            if !due.isEmpty { await send(due) }
-            guard await diagnostics.finishSending() else { return }
+            let sentAll = due.isEmpty ? true : await send(due)
+            let askedAgain = await diagnostics.finishSending()
+            // After a failure (offline, a limit reached), the next sync tries, not this one again.
+            guard askedAgain, sentAll else { return }
         }
     }
 
-    private func send(_ due: [AppDiagnostic]) async {
+    /// False when it stopped before the end: a failure, or the switch turned off meanwhile.
+    private func send(_ due: [AppDiagnostic]) async -> Bool {
         // The facts once for all of them (the server's version, the sync's state), without logs:
         // they'd be of this launch, not the one that crashed.
         var facts = await collectBugReport()
         facts.logs = []
         facts.earlierLogs = nil
         for diagnostic in due {
+            guard await diagnostics.sendsAutomatically else { return false }  // turned off meanwhile
             let upload = AutomaticCrashReport.upload(for: diagnostic, facts: facts)
             do {
                 _ = try await api.send(API.sendBugReport(upload))
@@ -60,8 +70,9 @@ extension AppModel {
             } catch {
                 // Offline, a limit reached (429, 409), a login ended: try again later.
                 Log.app.error("Couldn't send iOS's report: \(error.localizedDescription, privacy: .public)")
-                break
+                return false
             }
         }
+        return true
     }
 }

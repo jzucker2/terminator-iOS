@@ -103,6 +103,19 @@ extension AppModelTests {
         #expect(sentReports.map(\.upload.source) == [.crashReport])
     }
 
+    @Test func turnedOffDuringASendTheRestWait() async throws {
+        try await loggedIn()
+        await model.received(crash())
+        await model.received(crash(signal: 6))
+        server.gate.hold("POST bug-reports")
+        async let sending: Void = model.setSendsCrashReports(true)
+        await server.gate.arrival(of: "POST bug-reports")
+        await model.saveSendsCrashReports(false)  // saved at once, while the first is on its way
+        server.gate.release("POST bug-reports")
+        await sending
+        #expect(sentReports.count == 1)  // the one already sent; not the second
+    }
+
     @Test func loggedOutNothingIsSent() async throws {
         await model.start()
         await model.setSendsCrashReports(true)
