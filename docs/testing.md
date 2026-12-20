@@ -109,6 +109,25 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"Failed to tap "Delete" Button: Timed out while evaluating UI query"**
+  (`ActivityUITests.testDeleteAMeasurement`, 328 seconds, on 2026-12-20 in #68, CI only, shard 3;
+  master's run just before passed it, and #68 changes only an Info.plist key nothing reads at
+  run time). The swipe on the weight row went through and the app went idle, but each look for
+  the Delete button (`app.buttons["Delete"]`, a query of the whole app) timed out after about 31
+  seconds, three times, and the test failed after 5.5 minutes. The spindump XCTest took during
+  the stall (in the result bundle's attachments) shows where the time went: the app's main
+  thread was running XCTest's own query code, not the app's, and in 232 of its 271 samples
+  that code was blocked in the kernel, writing its own log line (`_XCTASLog`, from
+  `-[XCElementSnapshot elementType]`) to the app's console, a character device, while its
+  reader didn't keep up. The app's CPU time was 0.19 seconds in 5. So the query was slow
+  because each element it looked at waited on a log write, not because the app was busy; who
+  stopped reading the console isn't known (shard 3's log shows only about 320 lines from the
+  app, so it wasn't the app's own logging filling it). Nothing fixed: it passed on the next run,
+  in 29 seconds. If it happens again, check the spindump for the same blocked write; a fix to
+  try is launching the app with `OS_ACTIVITY_DT_MODE` off in `UITestCase`, so its log isn't
+  copied to the console, and asking only the swiped row for its Delete button, so the query
+  looks at fewer elements.
+
 - **XCTAssertTrue failed on the Commute switch's value** (`ActivityUITests.testEditAnActivity`,
   63 seconds, on 2026-12-20 in #66, CI only, shard 3; the same test passed on the commit before).
   The log shows the first tap worked: the test's second look found the switch already on. But on
