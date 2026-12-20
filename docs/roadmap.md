@@ -108,10 +108,15 @@ where it fails, how, since when, and what it covered. None at the moment.
   which workouts (by the injury's body part) or lists them all.
 ### Metrics and logs
 
-- [ ] **MetricKit**: Apple's daily reports of crashes, hangs, launch time, battery and disk
-  use, from real phones, at no cost to the app. Collect them and send them with the rest, and
-  put the latest crash in bug reports (today a crash is covered only by the logs saved when the
-  app last went to the background).
+- [ ] **MetricKit, what's left** ([terminator#120](https://github.com/jzucker2/terminator/issues/120)):
+  the app sends crashes and hangs with `source: "crash_report"` (0.39.0), which the server's
+  0.85.0 counts apart with limits of its own. Left:
+  - **The app's 3 a day:** raise it to the server's 10, or drop it, once the oldest supported
+    server is 0.85.0 or later. Before that, an older server counts them against a person's 10.
+    Raising the oldest takes out Records' fallbacks for 0.77.0 servers (the 404, and working
+    out `years`, which a cached answer may lack: check the cache still reads).
+  - **The daily figures** only go in bug reports until the server has somewhere for them (the
+    telemetry item below).
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
   (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
   sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
@@ -217,6 +222,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Crash and performance reports from iOS (MetricKit)** (0.39.0): the app listens to iOS
+  27's `MetricManager` for crashes, hangs, CPU and disk exceptions and slow launches, and each
+  day's figures, and keeps them on the phone (`DiagnosticsStore`). Every bug report gets a
+  "Crashes and performance (from iOS)" section and the latest crash's whole report (its
+  exception, signal and each thread's frames). Settings' new **Send crash reports** (off until
+  turned on) sends each new crash or hang through `POST /bug-reports` with `source:
+  "crash_report"` (the server's 0.85.0, #70: Admin marks them, and they have limits of their
+  own), a `signature` saying which crash it is (the server's 0.86.0, #71,
+  [terminator#123](https://github.com/jzucker2/terminator/pull/123): Admin shows repeats as one,
+  and the fake server checks one by its rules), a `client_id` from the report so a retry stores
+  it once, no logs, and at most 3 a day. What's left is under "Metrics and logs".
 - [x] **No export question for each upload** (0.38.1): the app's Info.plist says it uses only
   exempt encryption (HTTPS and Apple's own, `ITSAppUsesNonExemptEncryption`), so App Store
   Connect no longer asks about it for each TestFlight build.

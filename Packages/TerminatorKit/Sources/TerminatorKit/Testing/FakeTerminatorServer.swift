@@ -66,9 +66,9 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// The workout rotation's rules (`/rotation/rules`). Each `PUT` stored is counted.
         public var rotationRules = FakeTerminatorServer.sampleRotationRules
         public var rotationPuts = 0
-        /// Bug reports stored, and how many were today (for the server's 10 a day).
+        /// Bug reports stored, and how many today: a person's, and the app's crash reports apart.
         public var bugReports: [FakeBugReport] = []
-        public var bugReportsSentToday = 0
+        public var bugReportsSentToday = 0, crashReportsSentToday = 0
         public var unknownTimeZones: Set<String> = []
         /// Gear `POST /gear/{id}/refresh` was asked for.
         public var gearRefreshes: [String] = []

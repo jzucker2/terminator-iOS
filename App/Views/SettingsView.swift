@@ -38,6 +38,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.reportBug")
                 NavigationLink("Developer") { DeveloperSettingsView() }
             }
+            CrashReportsSection()
             if let message {
                 Section { Text(message).foregroundStyle(.secondary) }
             }

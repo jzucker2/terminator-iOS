@@ -21,7 +21,7 @@ struct TerminatorApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                Task { await appDelegate.model.refresh() }
+                Task { await appDelegate.model.refresh() }  // which then sends any crash reports waiting
                 // Asked for here too, so there's one waiting even if the app is suspended before
                 // the request below is taken.
                 Task { await scheduleRefresh() }

@@ -32,6 +32,9 @@ public struct BugReport: Sendable {
     /// What the user wrote: what happened, and what they expected.
     public var summary: String
     public var sections: [Section]
+    /// Text after the facts and before the logs, with its own heading: the latest crash's call
+    /// stack, from MetricKit (``MetricKitReport/appendix(diagnostics:)``). Redacted like the facts.
+    public var appendix: String?
     /// This launch's logs, oldest first.
     public var logs: [LogLine]
     /// The launch before's logs, as saved when it last went to the background.
@@ -39,11 +42,12 @@ public struct BugReport: Sendable {
     public var createdAt: Date
 
     public init(
-        summary: String = "", sections: [Section], logs: [LogLine] = [], earlierLogs: String? = nil,
+        summary: String = "", sections: [Section], appendix: String? = nil, logs: [LogLine] = [], earlierLogs: String? = nil,
         createdAt: Date = .now
     ) {
         self.summary = summary
         self.sections = sections
+        self.appendix = appendix
         self.logs = logs
         self.earlierLogs = earlierLogs
         self.createdAt = createdAt
@@ -91,6 +95,9 @@ public struct BugReport: Sendable {
             for row in section.rows {
                 out += "- \(row.label): \(Redaction.redact(row.value))\n"
             }
+        }
+        if let appendix {
+            out += Redaction.redact(appendix)
         }
         return out
     }

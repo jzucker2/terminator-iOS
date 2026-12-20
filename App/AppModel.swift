@@ -466,10 +466,10 @@ final class AppModel {
         await presets
         await kinds
         lastReport = .newest(lastReport, report)
-        // A `reset` pull starts the list's older pages again from its own end (a full Strava sync
-        // may have brought older ones): a list that had reached the end goes on again.
+        // A `reset` pull starts older pages again (a full Strava sync may have brought older ones).
         await recheckOlderActivities()
         await updateWidget()
+        await sendCrashReports()  // now it's known whether the server answers; nothing waiting, it returns at once
         if Log.isVerbose {
             Log.sync.notice("Sync \(String(describing: report.outcome), privacy: .public): sent \(report.sent), \(report.pending) waiting")
         }

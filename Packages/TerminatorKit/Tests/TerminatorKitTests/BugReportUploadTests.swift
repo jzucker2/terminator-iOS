@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TerminatorKit
 
-/// Sending a bug report to the server (`POST /bug-reports`, its 0.54.0), against the fake server.
+/// Sending a bug report to the server (`POST /bug-reports`, its 0.54.0; `source`, its 0.85.0), against the fake server.
 @Suite("Bug reports sent to the server")
 struct BugReportUploadTests {
     let server = FakeTerminatorServer()
@@ -50,6 +50,42 @@ struct BugReportUploadTests {
         let body = try #require(String(bytes: try JSONCoding.makeEncoder().encode(upload()), encoding: .utf8))
         #expect(body.contains(#""app_version":"0.12.0 (20)""#))
         #expect(body.contains(#""client_id":"8C1D3F2B-4F0B-6E4A-9A7C-2D5E8F1A3B6C""#))
+        #expect(!body.contains("source"))  // a person's: the server's default
+    }
+
+    @Test func crashReportsSayWhatTheyAreAndHaveLimitsOfTheirOwn() async throws {
+        let client = try await loggedIn()
+        var crash = upload("metrickit-1")
+        crash.source = .crashReport
+        let body = try #require(String(bytes: try JSONCoding.makeEncoder().encode(crash), encoding: .utf8))
+        #expect(body.contains(#""source":"crash_report""#))
+
+        server.withState { $0.bugReportsSentToday = FakeTerminatorServer.bugReportsPerDay }
+        _ = try await client.send(API.sendBugReport(crash))  // a person's 10 used up: a crash report still goes
+        server.withState { $0.crashReportsSentToday = FakeTerminatorServer.crashReportsPerDay }
+        crash.clientID = "metrickit-2"
+        await #expect(throws: APIError.http(status: 429, detail: "Too many crash reports today; try again in 1 hour(s).")) {
+            try await client.send(API.sendBugReport(crash))
+        }
+        server.withState { $0.bugReportsSentToday = 0 }
+        _ = try await client.send(API.sendBugReport(upload()))  // and the crash reports' don't stop a person's
+        #expect(server.withState { $0.bugReports.map(\.upload.source) } == [.crashReport, nil])
+    }
+
+    @Test func aSignatureIsSentAndOneTheServerWouldRefuseIsA422() async throws {
+        let client = try await loggedIn()
+        var crash = upload("metrickit-1")
+        crash.source = .crashReport
+        crash.signature = "v1:4f2a9c0e1b7d3a85"
+        let body = try #require(String(bytes: try JSONCoding.makeEncoder().encode(crash), encoding: .utf8))
+        #expect(body.contains(#""signature":"v1:4f2a9c0e1b7d3a85""#))
+        _ = try await client.send(API.sendBugReport(crash))
+
+        crash.clientID = "metrickit-2"
+        crash.signature = "v1/not safe in a URL"
+        await #expect(throws: APIError.http(status: 422, detail: "A signature is letters, digits and ._:- only.")) {
+            try await client.send(API.sendBugReport(crash))
+        }
     }
 
     @Test func sentAgainAfterALostAnswerIsStoredOnce() async throws {
