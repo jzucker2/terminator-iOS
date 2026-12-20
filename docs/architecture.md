@@ -489,8 +489,11 @@ shown when `GET /users/me`'s `is_superuser` says so (`InviteView`). It sends
 server's defaults (7 days, no note), and shows the answer as Admin › Invites does: the link (`link`, the server's 0.76.0) as a QR code (Core
 Image's generator), a Share button, and the code. Share sends a message with the link and the
 code, and the server's web sign-up page when it has its web app, since a `terminator://` link
-isn't tappable in every app. Nothing is kept: the server shows a code only once, and listing
-and withdrawing invites stay on its Admin. It needs the network, as Devices does.
+isn't tappable in every app. The invite is kept on `AppModel` (`makeInvite`), not the screen,
+so one whose answer comes after the admin has left still shows when they come back, and a second
+tap while one is being made does nothing; it's that login's only, and never saved. The server
+shows a code only once, and listing and withdrawing invites stay on its Admin. It needs the
+network, as Devices does.
 
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old

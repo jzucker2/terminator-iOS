@@ -55,13 +55,13 @@ final class AppModel {
     @ObservationIgnored var keepLimitsLoaded = false
     /// Set when the server ended the login, or a QR code's login failed, for the login screen to explain.
     var loginMessage: String?
-    /// Something to tell the user wherever they are (a QR code opened while logged in), under
-    /// ``noticeTitle``.
+    /// Something to tell the user wherever they are (a QR code opened while logged in), under ``noticeTitle``.
     var notice: String?
     var noticeTitle = "Logging in with a QR code"
     /// Sign-up to show on the login screen: opened from there, or by an invite link (with its
     /// server and code filled in).
     var signupStart: SignupStart?
+    var invites = InviteState()  // Settings › Invite someone's (``invite``), for one login
     /// A login is under way (a password, a scanned or typed code, or a link from the Camera
     /// app). The login screen waits while it is, and a second one is refused: two at once would
     /// leave whichever finished last, and an extra device on the server. It covers only the

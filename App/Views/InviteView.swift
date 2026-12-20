@@ -8,14 +8,10 @@ import TerminatorKit
 /// the server keeps just a hash of the code. Listing and withdrawing invites stay on the server.
 struct InviteView: View {
     @Environment(AppModel.self) private var model
-    @State private var invite: CreatedInvite?
-    /// The invite's QR code, drawn once when it comes rather than at each redraw.
+    /// The invite's QR code, drawn once for each invite rather than at each redraw.
     @State private var qrCode: UIImage?
-    @State private var making = false
-    @State private var error: String?
-    /// The id of the invite being made: kept until it's made, so trying again after an error
-    /// gets that invite if the server made it, and new for the next.
-    @State private var clientID = UUID()
+
+    private var invite: CreatedInvite? { model.invite.made }
 
     /// To the server's admins only (`GET /users/me`'s `is_superuser`): the server refuses anyone
     /// else an invite.
@@ -51,8 +47,8 @@ struct InviteView: View {
                 }
             }
             Section {
-                Button(invite == nil ? "Make an invite" : "Make another") { Task { await make() } }
-                    .disabled(making || model.isOffline)
+                Button(invite == nil ? "Make an invite" : "Make another") { Task { await model.makeInvite() } }
+                    .disabled(model.invite.making || model.isOffline)
                     .accessibilityIdentifier("invite.make")
             } footer: {
                 if invite == nil {
@@ -60,29 +56,13 @@ struct InviteView: View {
                         + "are by invite only.")
                 }
             }
-            if let error {
+            if let error = model.invite.error {
                 Section { Text(error).foregroundStyle(.red) }
             }
         }
         .navigationTitle("Invite someone")
-    }
-
-    private func make() async {
-        making = true
-        defer { making = false }
-        do {
-            let made = try await model.api.createInvite(clientID: clientID)
-            invite = made
-            qrCode = Self.qrCode(for: made.link)
-            clientID = UUID()
-            error = nil
-        } catch APIError.http(status: 409, let detail) {
-            // Tried again too late (after 10 minutes) for the server to show that invite's code:
-            // the next try makes a new one.
-            clientID = UUID()
-            self.error = detail ?? "That invite was made, but its code can't be shown again. Make another."
-        } catch {
-            self.error = error.localizedDescription
+        .task(id: invite?.code) {
+            qrCode = invite.flatMap { Self.qrCode(for: $0.link) }
         }
     }
 
