@@ -60,6 +60,27 @@ struct AppDiagnosticTests {
         #expect(diagnostic.threads[1].frames.count == AppDiagnostic.otherFramesKept)
     }
 
+    @Test func theSameCrashHasTheSameSignatureOnAnyDayAndPhoneAndAnotherDoesnt() throws {
+        let today = try #require(crash().signature(appBinary: "Terminator"))
+        #expect(today.hasPrefix("v1:"))
+        #expect(today.count == 19)
+        #expect(FakeTerminatorServer.isValidSignature(today))
+        #expect(crash(endingDaysAgo: 5).signature(appBinary: "Terminator") == today)  // another day: another id, same crash
+        #expect(crash(endingDaysAgo: 5).id != crash().id)
+
+        // Another phone and iOS: other load addresses and system offsets, the same place in the app.
+        var elsewhere = crash()
+        elsewhere.system = "iOS 27.2 (25C51)"
+        elsewhere.device = "iPhone17,3"
+        elsewhere.threads[0].frames[0].address = 0x1_9999_0000
+        elsewhere.threads[0].frames[1].offset = 0x4242  // UIKitCore's, not the app's
+        #expect(elsewhere.signature(appBinary: "Terminator") == today)
+
+        #expect(crash(offset: 0x2b3c).signature(appBinary: "Terminator") != today)  // elsewhere in the app
+        #expect(crash(signal: 6).signature(appBinary: "Terminator") != today)  // SIGABRT, not SIGSEGV
+        #expect(hang().signature(appBinary: "Terminator") == nil)  // no frames to tell it by
+    }
+
     @Test func crashNamesAreSpelledAsACrashLogDoes() {
         #expect(CrashNames.signal(11) == "11 (SIGSEGV)")
         #expect(CrashNames.signal(99) == "99")
@@ -213,11 +234,12 @@ struct AppDiagnosticTests {
             sections: [BugReport.Section("App", [BugReport.Row("Version", "0.39.0 (47)")])],
             logs: [LogLine(date: now, category: "app", level: "notice", message: "a line")]
         )
-        let upload = AutomaticCrashReport.upload(for: crash(), facts: facts, now: now)
+        let upload = AutomaticCrashReport.upload(for: crash(), facts: facts, appBinary: "Terminator", now: now)
         let day1 = AppDiagnostic.day(now - Self.day)
         #expect(upload.summary == "Sent by the app: the app crashed (EXC_BAD_ACCESS, SIGSEGV) on \(day1), in 0.38.1 (46).")
         #expect(upload.clientID == "metrickit-\(crash().id)")
         #expect(upload.source == .crashReport)
+        #expect(upload.signature == crash().signature(appBinary: "Terminator"))
         #expect(upload.appVersion == "0.38.1 (46)")  // the version it happened in
         #expect(upload.report.contains("- Version: 0.39.0 (47)"))
         #expect(upload.report.contains("## What iOS reported"))

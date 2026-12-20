@@ -871,6 +871,13 @@ streams of Sendable values; the older `MXMetricManager` and its subscriber are d
   stores them as a person's, counted against the person's 10 a day: so the app sends at most 3
   a day, until the oldest supported server is 0.85.0 or later. Somewhere for the daily figures
   is still to come ([terminator#120](https://github.com/jzucker2/terminator/issues/120)).
+- **Which crash it is** (`signature`, the server's 0.86.0, which shows repeats as one on Admin):
+  `v1:` and a digest of the kind, the exception and signal, the binary it stopped in (by name),
+  and the first 5 frames in the app's own binary (by offset), the same on any day and phone
+  (`AppDiagnostic.signature(appBinary:)`). Not the `client_id`, which is the report's and differs
+  each time. Load addresses and system offsets are left out (they change each launch and each
+  iOS version); a new build moves the app's offsets, so it starts a new group. Older servers
+  ignore it.
 
 ## Feature switches
 

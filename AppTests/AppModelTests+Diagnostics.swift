@@ -46,6 +46,8 @@ extension AppModelTests {
         #expect(sent.clientID == AutomaticCrashReport.clientID(for: crash()))
         #expect(sent.summary.hasPrefix("Sent by the app: the app crashed (SIGSEGV)"))
         #expect(sent.appVersion == "0.38.1 (46)")
+        #expect(AppModel.appBinary == "Terminator")  // the name MetricKit gives the app's own frames
+        #expect(sent.signature == crash().signature(appBinary: "Terminator"))
         #expect(sent.report.contains("- Address: http://localhost:8847"))
         #expect(!sent.report.contains("## Logs"))
 
@@ -59,7 +61,7 @@ extension AppModelTests {
     @Test func oneStoredBeforeItsAnswerWasLostIsStoredOnce() async throws {
         try await loggedIn()
         // The server stored it, but the answer never came: it's still waiting on the phone.
-        let upload = AutomaticCrashReport.upload(for: crash(), facts: BugReport(sections: []))
+        let upload = AutomaticCrashReport.upload(for: crash(), facts: BugReport(sections: []), appBinary: AppModel.appBinary)
         let receipt = BugReportReceipt(id: UUID(), createdAt: .now, clientID: upload.clientID)
         server.withState { $0.bugReports.append(FakeBugReport(receipt: receipt, upload: upload)) }
         await model.received(crash())

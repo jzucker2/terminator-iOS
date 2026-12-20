@@ -132,7 +132,10 @@ public enum AutomaticCrashReport {
     }
 
     /// The upload: the report without logs, made to fit the server's limit.
-    public static func upload(for diagnostic: AppDiagnostic, facts: BugReport, now: Date = .now) -> BugReportUpload {
+    /// `appBinary`: the app's executable's name, for its ``AppDiagnostic/signature(appBinary:)``.
+    public static func upload(
+        for diagnostic: AppDiagnostic, facts: BugReport, appBinary: String, now: Date = .now
+    ) -> BugReportUpload {
         let report = report(for: diagnostic, facts: facts, now: now)
         var text = report.text(includingLogs: false)
         if text.utf8.count > BugReportUpload.reportMaxBytes {
@@ -152,7 +155,8 @@ public enum AutomaticCrashReport {
             report: text,
             appVersion: String(diagnostic.appVersion.prefix(BugReportUpload.appVersionMax)),
             clientID: clientID(for: diagnostic),
-            source: .crashReport
+            source: .crashReport,
+            signature: diagnostic.signature(appBinary: appBinary)
         )
     }
 }

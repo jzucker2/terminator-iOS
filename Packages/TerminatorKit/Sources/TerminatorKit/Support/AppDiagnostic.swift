@@ -96,7 +96,7 @@ public struct AppDiagnostic: Codable, Sendable, Equatable, Identifiable {
         return fnv1a(bytes, basis: 0xcbf2_9ce4_8422_2325) + fnv1a(bytes.reversed(), basis: 0x8422_2325_cbf2_9ce4)
     }
 
-    private static func fnv1a(_ bytes: some Sequence<UInt8>, basis: UInt64) -> String {
+    static func fnv1a(_ bytes: some Sequence<UInt8>, basis: UInt64 = 0xcbf2_9ce4_8422_2325) -> String {
         var hash = basis
         for byte in bytes {
             hash ^= UInt64(byte)
@@ -111,7 +111,8 @@ public struct AppDiagnostic: Codable, Sendable, Equatable, Identifiable {
 public struct StackThread: Codable, Sendable, Equatable {
     /// Whether the report is about this thread (the one that crashed or hung).
     public var attributed: Bool
-    /// Outermost first, as MetricKit's tree has them: each frame's `depth` says how deep.
+    /// As MetricKit's tree has them: its roots are where the thread was (the frame it crashed in,
+    /// as a crash log's first), and each frame's callers follow, one `depth` deeper.
     public var frames: [StackFrame]
 
     public init(attributed: Bool, frames: [StackFrame]) {

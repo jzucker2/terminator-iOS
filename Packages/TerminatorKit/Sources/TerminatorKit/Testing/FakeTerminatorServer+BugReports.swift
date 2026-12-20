@@ -31,6 +31,9 @@ extension FakeTerminatorServer {
         if sent.report.isEmpty || sent.report.utf8.count > BugReportUpload.reportMaxBytes {
             return (422, try encoder.encode(["detail": "A report can be at most 400,000 bytes (UTF-8)."]))
         }
+        if let signature = sent.signature, !Self.isValidSignature(signature) {
+            return (422, try encoder.encode(["detail": "A signature is letters, digits and ._:- only."]))
+        }
         if sent.summary.unicodeScalars.count > BugReportUpload.summaryMax {
             return (422, try encoder.encode(["detail": "String should have at most 4000 characters"]))
         }
@@ -48,6 +51,11 @@ extension FakeTerminatorServer {
         state.bugReports.append(FakeBugReport(receipt: receipt, upload: sent))
         state.bugReportsSentToday += 1
         return (201, try encoder.encode(receipt))
+    }
+
+    /// As the server's 0.86.0 checks it (`SIGNATURE_PATTERN`): 1 to 100 of letters, digits and `._:-`.
+    static func isValidSignature(_ signature: String) -> Bool {
+        (1...100).contains(signature.count) && signature.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._:-".contains($0)) }
     }
 
     /// One the app sent by itself, counted apart from a person's, in the server's words.

@@ -16,6 +16,10 @@ public struct BugReportUpload: Codable, Sendable, Equatable {
     /// one "Send crash reports" sends by itself, which the server counts apart, with limits of
     /// their own.
     public var source: Source?
+    /// Which crash it is (``AppDiagnostic/signature(appBinary:)``), on crash reports only, so the
+    /// server's 0.86.0 shows repeats as one. At most 100 of letters, digits and `._:-`; an older
+    /// server ignores it.
+    public var signature: String?
 
     public enum Source: String, Codable, Sendable {
         case user
@@ -32,19 +36,22 @@ public struct BugReportUpload: Codable, Sendable, Equatable {
     public static let reportMaxBytes = 400_000
     public static let appVersionMax = 50
 
-    public init(summary: String, report: String, appVersion: String?, clientID: String?, source: Source? = nil) {
+    public init(
+        summary: String, report: String, appVersion: String?, clientID: String?, source: Source? = nil, signature: String? = nil
+    ) {
         self.summary = summary
         self.report = report
         self.appVersion = appVersion
         self.clientID = clientID
         self.source = source
+        self.signature = signature
     }
 
     private enum CodingKeys: String, CodingKey {
         case summary, report
         case appVersion = "app_version"
         case clientID = "client_id"
-        case source
+        case source, signature
     }
 }
 

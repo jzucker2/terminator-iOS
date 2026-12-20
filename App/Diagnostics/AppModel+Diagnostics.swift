@@ -8,6 +8,11 @@ import TerminatorKit
 extension AppModel {
     var diagnostics: DiagnosticsStore { configuration.diagnostics }
 
+    /// The app's executable, as MetricKit names its frames: a crash's signature is built from them.
+    nonisolated static var appBinary: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleExecutable") as? String ?? "Terminator"
+    }
+
     func received(_ diagnostic: AppDiagnostic) async {
         let added = await diagnostics.add([diagnostic])
         guard !added.isEmpty else { return }
@@ -61,7 +66,7 @@ extension AppModel {
         facts.earlierLogs = nil
         for diagnostic in due {
             guard await diagnostics.sendsAutomatically else { return false }  // turned off meanwhile
-            let upload = AutomaticCrashReport.upload(for: diagnostic, facts: facts)
+            let upload = AutomaticCrashReport.upload(for: diagnostic, facts: facts, appBinary: Self.appBinary)
             do {
                 _ = try await api.send(API.sendBugReport(upload))
                 await diagnostics.markSent(diagnostic.id)

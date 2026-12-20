@@ -39,7 +39,8 @@ above it does.
 Some things work better with a newer server than the oldest. From the app's 0.39.0, crash
 reports that **Send crash reports** sends say what they are (`source`): a server from 0.85.0
 marks them on Admin and counts them apart from the bug reports people write, and an older one
-stores them as the person's.
+stores them as the person's. They also say which crash they are (`signature`), which a server
+from 0.86.0 uses to show repeats of the same crash as one.
 
 ## Build and run in the simulator
 

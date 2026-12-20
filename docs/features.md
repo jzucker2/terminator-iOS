@@ -112,4 +112,5 @@ What the app does, by screen and by what runs behind it.
   until you turn it on), each new crash or hang is also sent to the server's admins as a crash
   report, at most 3 a day, with no logs or health data. A server from 0.85.0 shows them as
   crash reports and counts them apart from the bug reports you write; an older one takes them
-  as yours.
+  as yours. Each says which crash it is, so a server from 0.86.0 shows repeats of the same crash
+  as one, with a count.

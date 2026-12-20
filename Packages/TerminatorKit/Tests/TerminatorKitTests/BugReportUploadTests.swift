@@ -72,6 +72,22 @@ struct BugReportUploadTests {
         #expect(server.withState { $0.bugReports.map(\.upload.source) } == [.crashReport, nil])
     }
 
+    @Test func aSignatureIsSentAndOneTheServerWouldRefuseIsA422() async throws {
+        let client = try await loggedIn()
+        var crash = upload("metrickit-1")
+        crash.source = .crashReport
+        crash.signature = "v1:4f2a9c0e1b7d3a85"
+        let body = try #require(String(bytes: try JSONCoding.makeEncoder().encode(crash), encoding: .utf8))
+        #expect(body.contains(#""signature":"v1:4f2a9c0e1b7d3a85""#))
+        _ = try await client.send(API.sendBugReport(crash))
+
+        crash.clientID = "metrickit-2"
+        crash.signature = "v1/not safe in a URL"
+        await #expect(throws: APIError.http(status: 422, detail: "A signature is letters, digits and ._:- only.")) {
+            try await client.send(API.sendBugReport(crash))
+        }
+    }
+
     @Test func sentAgainAfterALostAnswerIsStoredOnce() async throws {
         let client = try await loggedIn()
         let first = try await client.send(API.sendBugReport(upload()))
