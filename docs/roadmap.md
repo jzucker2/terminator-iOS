@@ -168,7 +168,9 @@ logs directly from the Collector.
 - [ ] **An invite made in the app, sent again safely** (0.38.0): `POST /admin/invites` takes no
   `client_id`, so a lost answer leaves an unused invite behind (the app never sends it twice; the
   admin makes another). Harmless, since its code was never shown and it expires, but against
-  "Sending again safely": ask the server for a `client_id` on it in an issue, then send one.
+  "Sending again safely". Asked of the server in jzucker2/terminator#114 (open): a `client_id`,
+  and how a retry answers when the server keeps only the code's hash. Once it ships, send one
+  and retry once, as injuries do.
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
