@@ -15,6 +15,7 @@ extension AppModel {
               phase == .loggedIn, sessionNumber == session else { return }
         serverHasWebApp = answer.webApp
         UserDefaults.standard.set(serverHasWebApp, forKey: Self.webAppKey)
+        Self.keepConditions(answer.conditions)
         FeatureFlag.applyServer(answer.features)
         applyFeatureSwitches()
         // Observers started while Health sync was off; starting them again is harmless.

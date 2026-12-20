@@ -7,7 +7,6 @@ import Foundation
 // fetched, as the server's table holds them. The fake's "account time zone" is the Mac's.
 extension FakeTerminatorServer {
     func routeActivityRecords(url: URL, state: State) throws -> (Int, Data?) {
-        guard state.hasRecords else { return (404, try encoder.encode(["detail": "Not Found"])) }
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
         let top = value("top").flatMap(Int.init) ?? 3

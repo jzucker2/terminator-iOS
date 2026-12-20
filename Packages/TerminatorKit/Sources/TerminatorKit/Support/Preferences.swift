@@ -27,6 +27,11 @@ public struct Preferences: Codable, Sendable, Equatable {
     /// The server's 0.71.0's (SchemaV12, 0.27.0): each kind's measurement goal, by the server's
     /// names. Nil in a copy stored before 0.27.0.
     public var measurementGoals: [String: String]?
+    /// The server's 0.84.0's (SchemaV14, 0.40.0): the weather and air quality switches. Nil in a
+    /// copy stored before 0.40.0.
+    public var lookUpWeather: Bool?
+    public var lookUpAirQuality: Bool?
+    public var lookUpOpenMeteo: Bool?
 
     public init(_ user: UserDTO) {
         units = user.units
@@ -46,6 +51,9 @@ public struct Preferences: Codable, Sendable, Equatable {
         checkInReminderHour = user.checkInReminderHour
         timeZone = user.timeZone ?? ""
         measurementGoals = user.measurementGoals
+        lookUpWeather = user.lookUpWeather
+        lookUpAirQuality = user.lookUpAirQuality
+        lookUpOpenMeteo = user.lookUpOpenMeteo
     }
 }
 
@@ -76,6 +84,9 @@ public extension PreferencesUpdate {
         if let notifySyncDone { part { $0.notifySyncDone = notifySyncDone } }
         if let checkInReminders { part { $0.checkInReminders = checkInReminders } }
         if let checkInReminderHour { part { $0.checkInReminderHour = checkInReminderHour } }
+        if let lookUpWeather { part { $0.lookUpWeather = lookUpWeather } }
+        if let lookUpAirQuality { part { $0.lookUpAirQuality = lookUpAirQuality } }
+        if let lookUpOpenMeteo { part { $0.lookUpOpenMeteo = lookUpOpenMeteo } }
         // A goal a kind, so changing one kind's again replaces only its own.
         if let measurementGoals {
             for kind in measurementGoals.kinds {
@@ -95,7 +106,10 @@ public extension PreferencesUpdate {
             ("notify_run_rename", notifyRunRename != nil), ("notify_workout", notifyWorkout != nil),
             ("notify_yoga", notifyYoga != nil), ("stretch_reminders", stretchReminders != nil),
             ("stretch_window_h", stretchWindowHours != nil), ("notify_sync_done", notifySyncDone != nil),
-            ("check_in_reminders", checkInReminders != nil), ("check_in_reminder_hour", checkInReminderHour != nil)
+            ("check_in_reminders", checkInReminders != nil), ("check_in_reminder_hour", checkInReminderHour != nil),
+            (ConditionsChoice.weather.rawValue, lookUpWeather != nil),
+            (ConditionsChoice.airQuality.rawValue, lookUpAirQuality != nil),
+            (ConditionsChoice.openMeteo.rawValue, lookUpOpenMeteo != nil)
         ]
         let goals = (measurementGoals?.kinds ?? []).map(PreferenceGroup.goalFieldName)
         return (names.filter(\.1).map(\.0) + goals).joined(separator: ",")
@@ -110,6 +124,8 @@ public enum PreferenceGroup: Sendable, CaseIterable {
     case stretch
     /// Each kind's measurement goal.
     case measurementGoals
+    /// Weather and air quality lookups.
+    case conditions
 
     /// How the outbox's key for a change to preferences starts (``OutboxOperation/updatePreferences(_:)``):
     /// `preferences:` and the settings it changes, as ``PreferencesUpdate/fieldNames`` names them.
@@ -124,6 +140,7 @@ public enum PreferenceGroup: Sendable, CaseIterable {
              "notify_workout", "notify_yoga", "notify_sync_done", "check_in_reminders", "check_in_reminder_hour"]
         case .stretch: ["stretch_reminders", "stretch_window_h"]
         case .measurementGoals: Set(HealthMeasurementKind.allCases.map(Self.goalFieldName))
+        case .conditions: Set(ConditionsChoice.allCases.map(\.rawValue))
         }
     }
 

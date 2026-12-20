@@ -12,7 +12,7 @@ getting an account on it.
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
 - [uv](https://docs.astral.sh/uv/), only to build this site (`make docs`).
-- A terminator server, **0.76.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.86.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed ([the server's docs](https://jzucker2.github.io/terminator/) say how), or
   [try the app without one](#try-it-without-a-server). The app supports the server's current
   version; older servers aren't supported, and with one older than a release needs it can't
@@ -25,6 +25,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.40.0 | 0.86.0 | Weather and air quality from every source (`weather_sources`, `air_quality_sources`, `look_up_open_meteo`) and which sources the server offers (`conditions` in `GET /client-config`); with crash reports counted apart (`source`) and grouped (`signature`), and Records' years (`years`) always sent |
 | 0.38.0 | 0.76.0 | Invites made in the app (`link` in `POST /admin/invites`), with who may sign up (`GET /auth/signups`) and whether the server has its web app (`web_app`) always answered |
 | 0.29.0 | 0.73.0 | Paging past the cache (`next_cursor`, the `Link` header), and whether a Strava sync gets everything (`full`) |
 | 0.27.0 | 0.71.0 | Measurement goals (`measurement_goals`, `keep_within`), and whether you're an admin (`is_superuser`) |
@@ -35,12 +36,6 @@ above it does.
 | 0.14.0 | 0.61.0 | Settings' "For every run" (`notify_run_always`) |
 | 0.13.0 | 0.56.0 | The post-run stretch's settings and reminders |
 | 0.12.0 | 0.54.0 | Sending a bug report to the server |
-
-Some things work better with a newer server than the oldest. From the app's 0.39.0, crash
-reports that **Send crash reports** sends say what they are (`source`): a server from 0.85.0
-marks them on Admin and counts them apart from the bug reports people write, and an older one
-stores them as the person's. They also say which crash they are (`signature`), which a server
-from 0.86.0 uses to show repeats of the same crash as one.
 
 ## Build and run in the simulator
 

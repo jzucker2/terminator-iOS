@@ -11,42 +11,23 @@ struct RecordsView: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var kept: [CachedRecords]
     @Query private var profiles: [CachedProfile]
-    @Query(Self.oldestActivity) private var oldest: [CachedActivity]
     @State private var period = RecordsPeriod.allTime
     /// Why the last read failed, shown under what's kept (or in its place, with nothing kept).
     @State private var error: String?
     /// Counts the reads started: only the latest one's outcome is shown.
     @State private var reads = 0
 
-    private static var oldestActivity: FetchDescriptor<CachedActivity> {
-        var descriptor = FetchDescriptor<CachedActivity>(
-            predicate: #Predicate { $0.startDate != nil }, sortBy: [SortDescriptor(\.startDate)]
-        )
-        descriptor.fetchLimit = 1
-        return descriptor
-    }
-
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
     private var shown: CachedRecords? { kept.first { $0.period == period.key } }
 
     /// All time, then the server's years with best efforts (each answer has them, whatever its
-    /// period), and the one picked even if it's gone from them. From a 0.77.0 server, which sends
-    /// none, each year back to the oldest the phone knows of a run in: its oldest cached activity,
-    /// or the oldest effort in all time's records (older than the cache keeps).
+    /// period), and the one picked even if it's gone from them.
     private var periods: [RecordsPeriod] {
-        // Any kept answer from 0.78.0 on has them: all time's first, then the one shown, then any,
-        // so one kept from a 0.77.0 server (none) doesn't hide a newer answer's.
+        // All time's answer first, then the one shown, then any; one the cache kept from a 0.77.0
+        // server has none, so the first with years wins.
         let answers = ([kept.first { $0.period == RecordsPeriod.allTime.key }, shown] + kept).compactMap { $0?.records }
-        if let years = answers.lazy.compactMap(\.years).first {
-            let offered = RecordsPeriod.offered(years: years)
-            return offered.contains(period) ? offered : offered + [period]
-        }
-        let calendar = Calendar.current
-        let thisYear = calendar.component(.year, from: .now)
-        let allTime = kept.first { $0.period == RecordsPeriod.allTime.key }?.records
-        let dates = (allTime?.distances.flatMap(\.efforts).map(\.startDate) ?? []) + oldest.compactMap(\.startDate)
-        let oldestYear = dates.map { calendar.component(.year, from: $0) }.min() ?? thisYear
-        return RecordsPeriod.offered(newest: thisYear, oldest: oldestYear)
+        let offered = RecordsPeriod.offered(years: answers.first { !$0.years.isEmpty }?.years ?? [])
+        return offered.contains(period) ? offered : offered + [period]
     }
 
     var body: some View {

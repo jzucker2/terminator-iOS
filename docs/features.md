@@ -36,10 +36,18 @@ What the app does, by screen and by what runs behind it.
   A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
   them too. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
   as the server's web app does.
+- **Weather and air quality** (0.40.0): an outdoor activity's page shows the conditions at its
+  start, as the server looked them up from each source you turned on in Settings: the weather
+  from the National Weather Service and the air quality from AirNow (the US only), and both from
+  Open-Meteo's models (anywhere), side by side, in your units, with the AQI in words and its
+  colour, and each source's credit. Kept with the activity, so they show offline. Each source is
+  off until you turn it on, since it sends the start's location to that service; Settings shows
+  only those the server has set up, and **Look up missing** asks the server for activities
+  without them.
 - **Records:** your fastest three efforts at each distance (400m, 1K, 1 mile, 5K and so on), all
   time or in a year, from Activities or Profile; each opens its run. It says how many runs have
   no full details yet, so their best efforts may be missing, and lists them. The last answer is
-  kept, so it shows offline. Needs a server of version 0.77.0 or later.
+  kept, so it shows offline.
 - **Health:** body measurements and daily step totals from Apple Health, each with a chart over
   a month, three months, a year or all of it (steps with your goal): "All" reads the rest of
   the history from the server once, and keeps it. Each measurement
@@ -110,7 +118,6 @@ What the app does, by screen and by what runs behind it.
   crashes and hangs with where in the app they happened, and each day's launch time, hangs,
   memory and crashes, goes in every bug report. With **Send crash reports** on (Settings, off
   until you turn it on), each new crash or hang is also sent to the server's admins as a crash
-  report, at most 3 a day, with no logs or health data. A server from 0.85.0 shows them as
-  crash reports and counts them apart from the bug reports you write; an older one takes them
-  as yours. Each says which crash it is, so a server from 0.86.0 shows repeats of the same crash
-  as one, with a count.
+  report, at most 10 a day (the server's limit for them, 0.40.0; 3 before), with no logs or
+  health data. The server shows them as crash reports, counts them apart from the bug reports
+  you write, and shows repeats of the same crash as one, with a count.

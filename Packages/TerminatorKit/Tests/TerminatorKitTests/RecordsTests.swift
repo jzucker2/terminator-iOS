@@ -33,12 +33,12 @@ import Testing
         #expect(records.years == [2026, 2025, 2023])
     }
 
-    /// A 0.77.0 server sends no `years`: Records then works its years out itself.
-    @Test func anAnswerWithoutYearsReads() throws {
+    /// An answer the cache kept from a 0.77.0 server has no `years`: it still reads, with none.
+    @Test func aKeptAnswerWithoutYearsReads() throws {
         // Under a key the app doesn't read, so the answer has no `years`.
         let text = Self.answer.replacingOccurrences(of: "\"years\"", with: "\"not_read\"")
         #expect(!text.contains("\"years\""))
-        #expect(try JSONCoding.makeDecoder().decode(ActivityRecordsDTO.self, from: Data(text.utf8)).years == nil)
+        #expect(try JSONCoding.makeDecoder().decode(ActivityRecordsDTO.self, from: Data(text.utf8)).years.isEmpty)
     }
 
     /// Nullable fields may come as null.
@@ -72,12 +72,11 @@ import Testing
         #expect(year.contains(URLQueryItem(name: "before", value: "2027-01-01")))
     }
 
-    @Test func thePeriodsOfferedAreAllTimeThenEachYearNewestFirst() {
-        #expect(RecordsPeriod.offered(newest: 2026, oldest: 2024) == [.allTime, .year(2026), .year(2025), .year(2024)])
-        #expect(RecordsPeriod.offered(newest: 2026, oldest: 2030) == [.allTime, .year(2026)])
+    @Test func thePeriodsOfferedAreAllTimeThenTheServersYears() {
         #expect(RecordsPeriod.year(2026).key == "2026" && RecordsPeriod.allTime.key == "all")
         // The server's years, gaps and all.
         #expect(RecordsPeriod.offered(years: [2026, 2023]) == [.allTime, .year(2026), .year(2023)])
+        #expect(RecordsPeriod.offered(years: []) == [.allTime])
     }
 }
 

@@ -142,7 +142,8 @@ struct ServerAppLinkTests {
     /// `web_app` in `GET /client-config` (the server's 0.75.0).
     @Test func whetherTheServerHasItsWebApp() throws {
         let decoder = JSONDecoder()
-        #expect(try decoder.decode(ClientConfig.self, from: Data(#"{"features":{},"web_app":false}"#.utf8)).webApp == false)
-        #expect(try decoder.decode(ClientConfig.self, from: Data(#"{"features":{},"web_app":true}"#.utf8)).webApp == true)
+        let answer = { (webApp: Bool) in Data((#"{"features":{},"web_app":\#(webApp),"# + ClientConfigTests.conditions + "}").utf8) }
+        #expect(try decoder.decode(ClientConfig.self, from: answer(false)).webApp == false)
+        #expect(try decoder.decode(ClientConfig.self, from: answer(true)).webApp == true)
     }
 }

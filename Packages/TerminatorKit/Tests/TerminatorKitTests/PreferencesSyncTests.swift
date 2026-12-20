@@ -431,7 +431,10 @@ struct PreferencesUpdatePartsTests {
         every.checkInReminders = true
         every.checkInReminderHour = 7
         every.timeZone = "Asia/Tokyo"
-        #expect(every.parts.count == 16)
+        every.lookUpWeather = true
+        every.lookUpAirQuality = true
+        every.lookUpOpenMeteo = true
+        #expect(every.parts.count == 19)
         for part in every.parts {
             let key = OutboxOperation.updatePreferences(part).entityKey
             #expect(PreferenceGroup.allCases.filter { $0.waits(amongKeys: [key]) }.count == 1, "\(key)")
