@@ -115,10 +115,6 @@ where it fails, how, since when, and what it covered. None at the moment.
     server is 0.85.0 or later. Before that, an older server counts them against a person's 10.
     Raising the oldest takes out Records' fallbacks for 0.77.0 servers (the 404, and working
     out `years`, which a cached answer may lack: check the cache still reads).
-  - **The signature, once the server's 0.86.0 ships**
-    ([terminator#123](https://github.com/jzucker2/terminator/pull/123), open): the app sends
-    one already (#71), which servers before it ignore. When it merges, check its rules for one
-    (`SIGNATURE_PATTERN`, at most 100) still match the fake server's (`isValidSignature`).
   - **The daily figures** only go in bug reports until the server has somewhere for them (the
     telemetry item below).
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
@@ -233,9 +229,10 @@ logs directly from the Collector.
   exception, signal and each thread's frames). Settings' new **Send crash reports** (off until
   turned on) sends each new crash or hang through `POST /bug-reports` with `source:
   "crash_report"` (the server's 0.85.0, #70: Admin marks them, and they have limits of their
-  own), a `signature` saying which crash it is (the server's 0.86.0, #71: Admin shows repeats as
-  one; terminator#123, open when this was written), a `client_id` from the report so a retry
-  stores it once, no logs, and at most 3 a day. What's left is under "Metrics and logs".
+  own), a `signature` saying which crash it is (the server's 0.86.0, #71,
+  [terminator#123](https://github.com/jzucker2/terminator/pull/123): Admin shows repeats as one,
+  and the fake server checks one by its rules), a `client_id` from the report so a retry stores
+  it once, no logs, and at most 3 a day. What's left is under "Metrics and logs".
 - [x] **No export question for each upload** (0.38.1): the app's Info.plist says it uses only
   exempt encryption (HTTPS and Apple's own, `ITSAppUsesNonExemptEncryption`), so App Store
   Connect no longer asks about it for each TestFlight build.
