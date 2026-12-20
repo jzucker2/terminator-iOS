@@ -109,7 +109,7 @@ Once the account is made, the app logs in with it at once.
 someone** (shown only to admins), or on the server's **Admin › Invites**. Either shows a code,
 the code as a link for the app (`terminator://signup?v=1&server=…&code=…`), and that link as a
 QR code. In the app, **Share the invite** sends a message with the link and the code by text,
-email or AirDrop, or let the person scan the QR code from your screen. The person invited can:
+email or AirDrop; or the person can scan the QR code on your screen. The person invited can:
 
 - scan the QR code with the iPhone's Camera app, or tap the link: the app opens sign-up with the
   server and the code filled in;
@@ -118,11 +118,10 @@ email or AirDrop, or let the person scan the QR code from your screen. The perso
 - or pick the server, tap "Create an account" and type the code (the sheet lets you change the
   server too).
 
-An invite works once, and expires (after 7 days by default, which is what the app's get). The
-app shows an invite's code only when it's made; listing invites and withdrawing one are on the
-server's Admin › Invites. The code
-also works on the server's web sign-up page. An invite opened while you're logged in changes
-nothing: the app says to log out first. The server's
+An invite works once, and expires: after 7 days by default, which is what an invite made in the
+app gets. The app shows an invite's code only when it's made; listing invites and withdrawing
+one are on the server's Admin › Invites. The code also works on the server's web sign-up page.
+An invite opened while you're logged in changes nothing: the app says to log out first. The server's
 [Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)
 has the details (the link's parts, and what the server refuses), and its
 [Accounts and sign-ups](https://jzucker2.github.io/terminator/accounts/#accounts-and-sign-ups)
