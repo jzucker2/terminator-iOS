@@ -56,13 +56,17 @@ extension FakeTerminatorServer {
 
     /// `POST /admin/invites`, as the server answers it (its routes/admin.py `create_invite`): its
     /// superusers only, a code that signs up once, lasting 7 days, and the code as a link for
-    /// the fake server's address. Counted in `invitesMade`.
-    func routeCreateInvite(state: inout State) throws -> (Int, Data?) {
+    /// the fake server's address. The same `client_id` again answers the same invite (`200`, its
+    /// 0.82.0; the fake keeps it for good, not 10 minutes). Each code goes in `inviteCodes`.
+    func routeCreateInvite(body: Data?, state: inout State) throws -> (Int, Data?) {
         guard state.user.isSuperuser else {
             return (403, try encoder.encode(["detail": "Requires a superuser"]))
         }
-        state.invitesMade += 1
-        let code = "inv_ZmFrZS1pbnZpdGUt\(state.invitesMade)"
+        let sent = try decoder.decode(NewInvite.self, from: body ?? Data())
+        if let made = state.invites[sent.clientID] {
+            return (200, try encoder.encode(made))
+        }
+        let code = "inv_ZmFrZS1pbnZpdGUt\(state.invites.count + 1)"
         state.inviteCodes.insert(code)
         var link = URLComponents()
         link.scheme = "terminator"
@@ -72,6 +76,7 @@ extension FakeTerminatorServer {
             URLQueryItem(name: "code", value: code),
         ]
         let invite = CreatedInvite(code: code, link: link.url!, expiresAt: .now + 7 * 86_400)  // swiftlint:disable:this force_unwrapping
+        state.invites[sent.clientID] = invite
         return (201, try encoder.encode(invite))
     }
 }

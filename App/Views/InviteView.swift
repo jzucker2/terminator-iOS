@@ -11,6 +11,9 @@ struct InviteView: View {
     @State private var invite: CreatedInvite?
     @State private var making = false
     @State private var error: String?
+    /// The id of the invite being made: kept until it's made, so trying again after an error
+    /// gets that invite if the server made it, and new for the next.
+    @State private var clientID = UUID()
 
     /// To the server's admins only (`GET /users/me`'s `is_superuser`): the server refuses anyone
     /// else an invite.
@@ -66,8 +69,14 @@ struct InviteView: View {
         making = true
         defer { making = false }
         do {
-            invite = try await model.api.send(API.createInvite())
+            invite = try await model.api.createInvite(clientID: clientID)
+            clientID = UUID()
             error = nil
+        } catch APIError.http(status: 409, let detail) {
+            // Tried again too late (after 10 minutes) for the server to show that invite's code:
+            // the next try makes a new one.
+            clientID = UUID()
+            self.error = detail ?? "That invite was made, but its code can't be shown again. Make another."
         } catch {
             self.error = error.localizedDescription
         }

@@ -72,9 +72,10 @@ public enum API {
     }
 
     /// A new invite to sign up, with the server's defaults (its superusers only; `403` for anyone
-    /// else). Its answer is the only time the code is shown.
-    public static func createInvite() -> Endpoint<CreatedInvite> {
-        Endpoint(.post, "admin/invites", json: NewInvite())
+    /// else). `clientID` is the app's own id for it: sent again, the server answers the same
+    /// invite (`200`) within 10 minutes, and `409` after.
+    static func createInvite(clientID: String) -> Endpoint<CreatedInvite> {
+        Endpoint(.post, "admin/invites", json: NewInvite(clientID: clientID))
     }
 
     static func refresh(_ refreshToken: String) -> Endpoint<TokenPair> {

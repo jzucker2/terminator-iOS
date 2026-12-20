@@ -99,6 +99,19 @@ public actor APIClient {
         }
     }
 
+    /// Makes an invite to sign up (`POST /admin/invites`). An answer lost on the way is sent once
+    /// more at once with the same `clientID`, and the server answers the invite it made (its
+    /// 0.82.0: a server before it makes a second, left unused). Pass the same `clientID` again for
+    /// the same invite, a new one for another.
+    public func createInvite(clientID: UUID) async throws -> CreatedInvite {
+        let endpoint = API.createInvite(clientID: clientID.uuidString)
+        do {
+            return try await send(endpoint)
+        } catch let error as APIError where error.isOffline {
+            return try await send(endpoint)
+        }
+    }
+
     /// Logs this phone out: tells the server (so its tokens stop working and it gets no more
     /// notifications), then forgets the login. Works offline too: the login is forgotten either
     /// way, and the tokens expire on their own.

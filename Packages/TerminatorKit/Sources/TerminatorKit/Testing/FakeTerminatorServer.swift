@@ -15,7 +15,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var accounts: [String: String] = [:]
         /// Invite codes from Admin › Invites. Each works once.
         public var inviteCodes: Set<String> = [FakeTerminatorServer.sampleInviteCode]
-        public var invitesMade = 0  // by `POST /admin/invites`, each code added to `inviteCodes`
+        public var invites: [String: CreatedInvite] = [:]  // `POST /admin/invites`' by `client_id`
         /// Too many sign-ups from this address: `POST /auth/register` answers `429`.
         public var signupsLimited = false
         /// False answers `GET /activities/records` with a `404`, as a server older than 0.77.0.
@@ -374,7 +374,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         case ("GET", _) where parts.count == 2 && parts[0] == "jobs":
             return try routeJob(parts[1], state: &state)
         case ("POST", "admin/invites"):
-            return try routeCreateInvite(state: &state)
+            return try routeCreateInvite(body: body, state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):

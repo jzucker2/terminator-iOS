@@ -422,7 +422,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
-| `POST /admin/invites` (0.38.0) | Not deduplicated: it takes no `client_id`. Sent once, never again by the app; if its answer is lost, the admin sees the error and makes another, and the first is left unused (its code was never shown), to expire or be withdrawn on the server's Admin › Invites. A `client_id` is asked for in jzucker2/terminator#114 |
+| `POST /admin/invites` (0.38.0) | Safe from the server's 0.82.0: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. A server before 0.82.0 ignores the id, so a lost answer there leaves an unused invite, whose code was never shown, to expire |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
@@ -485,8 +485,8 @@ up over the field while a UI test types.
 
 The server's admins can also **make an invite** in the app (0.38.0): Settings › Invite someone,
 shown when `GET /users/me`'s `is_superuser` says so (`InviteView`). It sends
-`POST /admin/invites` with an empty body, for the server's defaults (7 days, no note), and shows
-the answer as Admin › Invites does: the link (`link`, the server's 0.76.0) as a QR code (Core
+`POST /admin/invites` with only its own `client_id` (see "Sending again safely"), for the
+server's defaults (7 days, no note), and shows the answer as Admin › Invites does: the link (`link`, the server's 0.76.0) as a QR code (Core
 Image's generator), a Share button, and the code. Share sends a message with the link and the
 code, and the server's web sign-up page when it has its web app, since a `terminator://` link
 isn't tappable in every app. Nothing is kept: the server shows a code only once, and listing

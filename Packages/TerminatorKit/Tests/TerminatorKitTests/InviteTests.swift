@@ -3,7 +3,7 @@ import Testing
 @testable import TerminatorKit
 
 /// Making an invite from the app (`POST /admin/invites`, the server's superusers only): its code
-/// and link, shown once.
+/// and link, shown once, and the same invite for the same `client_id` (the server's 0.82.0).
 @Suite("Invites made in the app")
 struct InviteTests {
     let server = FakeTerminatorServer()
@@ -21,7 +21,7 @@ struct InviteTests {
 
     @Test func anAdminsInviteSignsSomeoneUpOnce() async throws {
         server.withState { $0.user.isSuperuser = true; $0.signups = .invite }
-        let invite = try await loggedIn().send(API.createInvite())
+        let invite = try await loggedIn().createInvite(clientID: UUID())
 
         // The link opens sign-up on this server with the code that the answer shows.
         let link = try SignupLink(url: invite.link)
@@ -44,9 +44,9 @@ struct InviteTests {
     @Test func onlyAnAdminMayInvite() async throws {
         let client = try await loggedIn()
         await #expect(throws: APIError.http(status: 403, detail: "Requires a superuser")) {
-            try await client.send(API.createInvite())
+            try await client.createInvite(clientID: UUID())
         }
-        #expect(server.withState { $0.invitesMade } == 0)
+        #expect(server.withState { $0.invites.count } == 0)
     }
 
     /// As the server's `InviteCreated` answers it: what the app doesn't read is ignored, and the
@@ -62,6 +62,29 @@ struct InviteTests {
         #expect(invite.code == "inv_bm90LWEtcmVhbC1jb2RlLTI")
         #expect(try SignupLink(url: invite.link).server == URL(string: "https://terminator.example.com"))
         #expect(invite.expiresAt == ServerDate.parse("2026-12-26T10:00:00.123456Z"))
-        #expect(API.createInvite().body == Data("{}".utf8))
+        let body = try JSONSerialization.jsonObject(with: #require(API.createInvite(clientID: "an id").body)) as? [String: String]
+        #expect(body == ["client_id": "an id"])  // and the server's defaults for the rest
+    }
+
+    /// The server's 0.82.0: an answer lost on the way is sent again with the same id, and the
+    /// server answers the invite it made, so there's one, and its code is shown.
+    @Test func anAnswerLostOnTheWayGetsTheSameInvite() async throws {
+        server.withState { $0.user.isSuperuser = true }
+        _ = try await loggedIn()
+        let losing = APIClient(transport: LosingTransport(server: server, path: "admin/invites"), credentials: credentials)
+        let invite = try await losing.createInvite(clientID: UUID())
+        #expect(server.withState { $0.invites.count } == 1)
+        #expect(server.withState { $0.inviteCodes.contains(invite.code) })
+        #expect(server.requests.filter { $0 == "POST admin/invites" }.count == 2)
+    }
+
+    @Test func anotherIDIsAnotherInvite() async throws {
+        server.withState { $0.user.isSuperuser = true }
+        let client = try await loggedIn()
+        let id = UUID()
+        let first = try await client.createInvite(clientID: id)
+        #expect(try await client.createInvite(clientID: id) == first)
+        #expect(try await client.createInvite(clientID: UUID()) != first)
+        #expect(server.withState { $0.invites.count } == 2)
     }
 }
