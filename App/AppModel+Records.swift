@@ -11,7 +11,7 @@ extension AppModel {
         do {
             records = try await api.send(API.activityRecords(period))
         } catch APIError.http(status: 404, _) {
-            // The app still supports servers back to 0.73.0, which don't have records.
+            // The app still supports servers back to 0.76.0, which don't have records.
             throw RecordsError.serverTooOld
         }
         // Logged out meanwhile: the answer is the last user's, so it isn't kept for the next.

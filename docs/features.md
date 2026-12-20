@@ -6,6 +6,8 @@ What the app does, by screen and by what runs behind it.
   one), and log in at once. An invite link or QR code from the server's Admin opens sign-up with
   the server and code filled in ([Signing up and invites](getting-started.md#get-an-account-signing-up-and-invites),
   and the server's [Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)).
+- **Invite someone** (the server's admins): Settings › Invite someone makes an invite, shown as a
+  QR code to scan and the code, with a Share button that texts or emails the link and code.
 - **Log in and out** as a phone "device" on your server, with your password or the QR code on
   the server's Settings › Logins (scanned in the app or with the Camera app, or its code typed
   in). Tokens refresh by themselves and live

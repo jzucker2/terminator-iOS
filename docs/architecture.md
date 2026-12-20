@@ -422,6 +422,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
+| `POST /admin/invites` (0.38.0) | Not deduplicated: it takes no `client_id`. Sent once, never again by the app; if its answer is lost, the admin sees the error and makes another, and the first is left unused (its code was never shown), to expire or be withdrawn on the server's Admin › Invites |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
@@ -470,9 +471,8 @@ Or it **signs up** first (0.32.0), following the server's
 [Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)
 (its 0.76.0). The login screen asks `GET /auth/signups` (no login) for the server typed, once
 the address stops changing: `closed` hides "Create an account" and says to ask the admin,
-`invite` asks for an invite code, `open` asks for none. A supported server older than 0.76.0
-answers `404`, read as "can't tell": sign-up is offered with an optional code, and its
-`POST /auth/register` (older than the endpoint that asks) says what it allows. The sign-up
+`invite` asks for an invite code, `open` asks for none. A server that can't be reached can't
+tell: sign-up is offered with an optional code, and `POST /auth/register` says what it allows. The sign-up
 sends `POST /auth/register` (`APIClient.signUp`), which answers the user and no tokens, then
 logs in with the same email and password as a password login does. Its refusals show the
 server's words (a closed server, a missing or used code, too many sign-ups); the email already
@@ -482,6 +482,15 @@ and code filled in, from the Camera app or the login screen's scanner; opened wh
 it changes nothing and says to log out first. The password field is marked as a new password,
 so iOS offers a strong one and saves it, except under `-ui-testing`, where that offer would come
 up over the field while a UI test types.
+
+The server's admins can also **make an invite** in the app (0.38.0): Settings › Invite someone,
+shown when `GET /users/me`'s `is_superuser` says so (`InviteView`). It sends
+`POST /admin/invites` with an empty body, for the server's defaults (7 days, no note), and shows
+the answer as Admin › Invites does: the link (`link`, the server's 0.76.0) as a QR code (Core
+Image's generator), a Share button, and the code. Share sends a message with the link and the
+code, and the server's web sign-up page when it has its web app, since a `terminator://` link
+isn't tappable in every app. Nothing is kept: the server shows a code only once, and listing
+and withdrawing invites stay on its Admin. It needs the network, as Devices does.
 
 Log out calls `DELETE /devices/current` (so the phone stops getting notifications), clears the
 keychain, stops any sync under way (`SyncEngine.cancelSyncs`, so a pull can't write the old
@@ -531,8 +540,8 @@ The widget's tap opens `terminator://home`: Home, whatever tab was open (0.34.0)
 
 **Without the web app.** `GET /client-config` says whether the server has its web app
 (`web_app`, its 0.75.0; `WEB_ENABLED`). Without one every page is a 404, so "Open on the server"
-is hidden. The answer is remembered on the phone, and forgotten at log out; a server older than
-0.75.0 doesn't say, and the links show, as before.
+is hidden. The answer is remembered on the phone, and forgotten at log out; until the first,
+the links show.
 
 ## Apple Health
 

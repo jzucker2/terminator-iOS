@@ -12,7 +12,7 @@ getting an account on it.
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
 - [uv](https://docs.astral.sh/uv/), only to build this site (`make docs`).
-- A terminator server, **0.73.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.76.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed ([the server's docs](https://jzucker2.github.io/terminator/) say how), or
   [try the app without one](#try-it-without-a-server). The app supports the server's current
   version; older servers aren't supported, and with one older than a release needs it can't
@@ -25,6 +25,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.38.0 | 0.76.0 | Invites made in the app (`link` in `POST /admin/invites`), with who may sign up (`GET /auth/signups`) and whether the server has its web app (`web_app`) always answered |
 | 0.29.0 | 0.73.0 | Paging past the cache (`next_cursor`, the `Link` header), and whether a Strava sync gets everything (`full`) |
 | 0.27.0 | 0.71.0 | Measurement goals (`measurement_goals`, `keep_within`), and whether you're an admin (`is_superuser`) |
 | 0.24.0 | 0.69.0 | Your time zone in Settings (`time_zone`) |
@@ -104,10 +105,11 @@ server's choice, made by its admin (a superuser) on its Admin › Sign-ups page
 The app asks the server which it is once you've typed its address, so pick the server first.
 Once the account is made, the app logs in with it at once.
 
-**Inviting someone.** On the server, a superuser opens **Admin › Invites** and makes an invite.
-It shows a code, the code as a link for the app (`terminator://signup?v=1&server=…&code=…`),
-and that link as a QR code. Send the person the link or the QR code (or just the code). They
-can:
+**Inviting someone.** An admin (a superuser) makes an invite in the app, on **Settings › Invite
+someone** (shown only to admins), or on the server's **Admin › Invites**. Either shows a code,
+the code as a link for the app (`terminator://signup?v=1&server=…&code=…`), and that link as a
+QR code. In the app, **Share the invite** sends a message with the link and the code by text,
+email or AirDrop, or let the person scan the QR code from your screen. The person invited can:
 
 - scan the QR code with the iPhone's Camera app, or tap the link: the app opens sign-up with the
   server and the code filled in;
@@ -116,7 +118,9 @@ can:
 - or pick the server, tap "Create an account" and type the code (the sheet lets you change the
   server too).
 
-An invite works once, and expires (after 7 days, by default). The code
+An invite works once, and expires (after 7 days by default, which is what the app's get). The
+app shows an invite's code only when it's made; listing invites and withdrawing one are on the
+server's Admin › Invites. The code
 also works on the server's web sign-up page. An invite opened while you're logged in changes
 nothing: the app says to log out first. The server's
 [Signing up in the app](https://jzucker2.github.io/terminator/accounts/#signing-up-in-the-app)

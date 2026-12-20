@@ -84,8 +84,8 @@ final class AppModel {
     /// yet, while it's read from the server.
     var openingActivityID: UUID?
     /// Whether the server has its web app (`web_app` in `GET /client-config`, its 0.75.0): "Open
-    /// on the server" shows only when it has. Remembered from its last answer; a server that
-    /// hasn't said (one older than 0.75.0, or not read yet) shows the links.
+    /// on the server" shows only when it has. Remembered from its last answer; until the first,
+    /// the links show.
     var serverHasWebApp = UserDefaults.standard.object(forKey: AppModel.webAppKey) as? Bool ?? true
     /// Settings is open, on top of the Profile tab.
     var showsSettings = false

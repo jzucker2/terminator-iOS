@@ -323,7 +323,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.73.0")
+        #expect(version.version == "0.76.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -335,7 +335,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.73.0")
+        #expect(version.version == "0.76.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }

@@ -32,11 +32,6 @@ struct SignupTests {
         #expect(try await client.signupPolicy(server: serverURL) == .closed)
     }
 
-    @Test func aServerOlderThanSignUpsDoesntSay() async throws {
-        server.withState { $0.signups = nil }
-        #expect(try await client.signupPolicy(server: serverURL) == nil)
-    }
-
     @Test func signsUpThenLogsIn() async throws {
         let login = try await signUp()
         #expect(login.email == "grace@example.com")

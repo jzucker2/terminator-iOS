@@ -67,14 +67,9 @@ public actor APIClient {
         return login
     }
 
-    /// Who may sign up on `server` (`GET /auth/signups`, the server's 0.76.0), or nil when it
-    /// doesn't say: a supported server older than 0.76.0 answers `404`.
-    public func signupPolicy(server: URL) async throws -> SignupPolicy? {
-        do {
-            return try await perform(API.signups(), server: server, token: nil).value.signups
-        } catch APIError.http(status: 404, _) {
-            return nil
-        }
+    /// Who may sign up on `server` (`GET /auth/signups`, the server's 0.76.0).
+    public func signupPolicy(server: URL) async throws -> SignupPolicy {
+        try await perform(API.signups(), server: server, token: nil).value.signups
     }
 
     /// Makes an account on `server` (`POST /auth/register`, the server's 0.76.0), then logs in to

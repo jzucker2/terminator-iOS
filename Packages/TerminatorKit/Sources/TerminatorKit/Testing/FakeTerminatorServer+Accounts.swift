@@ -32,7 +32,7 @@ extension FakeTerminatorServer {
                 ? "String should have at least 8 characters" : "String should have at most 128 characters"
             return (422, try encoder.encode(["detail": [["msg": message]]]))
         }
-        let mode = state.signups ?? .open
+        let mode = state.signups
         if mode == .closed {
             return (403, try encoder.encode(["detail": "Sign-ups are closed. Ask an admin for an account."]))
         }
@@ -52,5 +52,26 @@ extension FakeTerminatorServer {
         }
         state.accounts[email] = sent.password
         return (201, try encoder.encode(RegisteredUser(id: UUID(), email: sent.email)))
+    }
+
+    /// `POST /admin/invites`, as the server answers it (its routes/admin.py `create_invite`): its
+    /// superusers only, a code that signs up once, lasting 7 days, and the code as a link for
+    /// the fake server's address. Counted in `invitesMade`.
+    func routeCreateInvite(state: inout State) throws -> (Int, Data?) {
+        guard state.user.isSuperuser else {
+            return (403, try encoder.encode(["detail": "Requires a superuser"]))
+        }
+        state.invitesMade += 1
+        let code = "inv_ZmFrZS1pbnZpdGUt\(state.invitesMade)"
+        state.inviteCodes.insert(code)
+        var link = URLComponents()
+        link.scheme = "terminator"
+        link.host = "signup"
+        link.queryItems = [
+            URLQueryItem(name: "v", value: "1"), URLQueryItem(name: "server", value: "http://localhost:8847"),
+            URLQueryItem(name: "code", value: code),
+        ]
+        let invite = CreatedInvite(code: code, link: link.url!, expiresAt: .now + 7 * 86_400)  // swiftlint:disable:this force_unwrapping
+        return (201, try encoder.encode(invite))
     }
 }

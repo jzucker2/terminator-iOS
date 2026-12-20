@@ -350,7 +350,8 @@ struct ServerPayloadTests {
 struct ClientConfigTests {
     static let example = """
         {"features": {"health_sync": true, "background_refresh": true,
-                      "notification_actions": true, "verbose_logging": false}}
+                      "notification_actions": true, "verbose_logging": false},
+         "web_app": true}
         """
 
     private func encoded(_ value: some Encodable) throws -> [String: Any] {
@@ -365,13 +366,14 @@ struct ClientConfigTests {
         for flag in FeatureFlag.allCases {
             #expect(config.features.value(for: flag) == flag.defaultValue)  // the same defaults
         }
+        #expect(config.webApp)
     }
 
     @Test func ignoresWhatItDoesntKnow() throws {
-        let json = #"{"features": {"health_sync": false, "dark_mode": true}, "theme": {"accent": "red"}}"#
+        let json = #"{"features": {"health_sync": false, "dark_mode": true}, "web_app": true, "theme": {"accent": "red"}}"#
         let config = try JSONDecoder().decode(ClientConfig.self, from: Data(json.utf8))
         #expect(config.features == ClientFeatures(healthSync: false))
-        let empty = try JSONDecoder().decode(ClientConfig.self, from: Data("{}".utf8))
+        let empty = try JSONDecoder().decode(ClientConfig.self, from: Data(#"{"web_app": false}"#.utf8))
         #expect(empty.features == ClientFeatures())
     }
 

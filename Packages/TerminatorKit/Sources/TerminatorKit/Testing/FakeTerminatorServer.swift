@@ -9,12 +9,13 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var password = "password"
         /// Pairing codes shown on the server's Settings › Logins, normalized. Each works once.
         public var pairingCodes: Set<String> = [FakeTerminatorServer.samplePairingCode]
-        /// Who may sign up (`GET /auth/signups`); nil answers `404`, as a server older than 0.76.0.
-        public var signups: SignupPolicy? = .open
+        /// Who may sign up (`GET /auth/signups`).
+        public var signups: SignupPolicy = .open
         /// Accounts signed up here, by email: each logs in with its own password.
         public var accounts: [String: String] = [:]
         /// Invite codes from Admin › Invites. Each works once.
         public var inviteCodes: Set<String> = [FakeTerminatorServer.sampleInviteCode]
+        public var invitesMade = 0  // by `POST /admin/invites`, each code added to `inviteCodes`
         /// Too many sign-ups from this address: `POST /auth/register` answers `429`.
         public var signupsLimited = false
         /// False answers `GET /activities/records` with a `404`, as a server older than 0.77.0.
@@ -86,7 +87,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.73.0"
+        public var serverVersion = "0.76.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -193,8 +194,7 @@ public final class FakeTerminatorServer: HTTPTransport {
                 accessToken: tokens.access, refreshToken: tokens.refresh, deviceID: device
             )))
         case ("GET", "auth/signups"):
-            guard let signups = state.signups else { return (404, try encoder.encode(["detail": "Not Found"])) }
-            return (200, try encoder.encode(SignupsDTO(signups: signups)))
+            return (200, try encoder.encode(SignupsDTO(signups: state.signups)))
         case ("POST", "auth/register"):
             return try routeRegister(body: body, state: &state)
         case ("POST", "auth/device-pair"):
@@ -373,6 +373,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeStravaSync(url: url, state: &state)
         case ("GET", _) where parts.count == 2 && parts[0] == "jobs":
             return try routeJob(parts[1], state: &state)
+        case ("POST", "admin/invites"):
+            return try routeCreateInvite(state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
         case (_, "rotation/rules"):
