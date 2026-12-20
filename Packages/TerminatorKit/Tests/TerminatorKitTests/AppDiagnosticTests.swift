@@ -158,12 +158,15 @@ struct AppDiagnosticTests {
 
     @Test func crashesAndHangsAreSentOnceRecentAndAFewADay() async throws {
         let store = DiagnosticsStore(folder: folder())
+        let perDay = DiagnosticsStore.sentPerDay
         var slow = hang()
         slow.kind = .launch  // not one that's sent
-        await store.add([crash(), hang(endingDaysAgo: 2), crash(endingDaysAgo: 3), crash(endingDaysAgo: 4), crash(endingDaysAgo: 9), slow])
+        // A day's worth and one more, each a different crash, within the week; one too old; one not sent.
+        let recent = (0...perDay).map { crash(endingDaysAgo: 1 + Double($0) * 0.25, offset: UInt64($0)) }
+        await store.add(recent + [hang(endingDaysAgo: 9), slow])
 
         let first = try #require(await store.claimToSend(now: now))
-        #expect(first.map(\.kind) == [.crash, .hang, .crash])  // three a day, newest first; not the old one
+        #expect(first.map(\.id) == recent.prefix(perDay).map(\.id))  // a day's worth, newest first; not the old one
         #expect(await store.claimToSend(now: now) == nil)  // while those are being sent
         for diagnostic in first { await store.markSent(diagnostic.id, at: now) }
         await store.finishSending()
@@ -171,7 +174,7 @@ struct AppDiagnosticTests {
         #expect(await store.claimToSend(now: now)?.isEmpty == true)  // today's are used
         await store.finishSending()
         let tomorrow = try #require(await store.claimToSend(now: now + Self.day))
-        #expect(tomorrow.map(\.id) == [crash(endingDaysAgo: 4).id])  // the one left, now 5 days old
+        #expect(tomorrow.map(\.id) == [recent[perDay].id])  // the one left
         await store.markRefused(tomorrow[0].id)
         await store.finishSending()
         #expect(await store.claimToSend(now: now + 2 * Self.day)?.isEmpty == true)
@@ -214,6 +217,7 @@ struct AppDiagnosticTests {
         let day1 = AppDiagnostic.day(now - Self.day)
         #expect(upload.summary == "Sent by the app: the app crashed (EXC_BAD_ACCESS, SIGSEGV) on \(day1), in 0.38.1 (46).")
         #expect(upload.clientID == "metrickit-\(crash().id)")
+        #expect(upload.source == .crashReport)
         #expect(upload.appVersion == "0.38.1 (46)")  // the version it happened in
         #expect(upload.report.contains("- Version: 0.39.0 (47)"))
         #expect(upload.report.contains("## What iOS reported"))

@@ -77,11 +77,11 @@ extension AppModelTests {
         #expect(sentReports.isEmpty)
 
         server.isOffline = false
-        server.withState { $0.bugReportsSentToday = FakeTerminatorServer.bugReportsPerDay }  // 429
+        server.withState { $0.crashReportsSentToday = FakeTerminatorServer.crashReportsPerDay }  // 429
         await model.sendCrashReports()
         #expect(sentReports.isEmpty)
 
-        server.withState { $0.bugReportsSentToday = 0 }
+        server.withState { $0.crashReportsSentToday = 0 }
         await model.sendCrashReports()
         #expect(sentReports.count == 1)
     }
@@ -93,6 +93,14 @@ extension AppModelTests {
         #expect(sentReports.isEmpty)
         try await loggedIn()  // the login's sync sends it
         #expect(sentReports.count == 1)
+    }
+
+    @Test func aCrashReportSaysWhatItIsAndLeavesRoomForAPersonsReport() async throws {
+        try await loggedIn()
+        server.withState { $0.bugReportsSentToday = FakeTerminatorServer.bugReportsPerDay }  // a person's are used up
+        await model.setSendsCrashReports(true)
+        await model.received(crash())
+        #expect(sentReports.map(\.upload.source) == [.crashReport])
     }
 
     @Test func loggedOutNothingIsSent() async throws {

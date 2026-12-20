@@ -151,7 +151,8 @@ public enum AutomaticCrashReport {
             summary: summary(for: diagnostic),
             report: text,
             appVersion: String(diagnostic.appVersion.prefix(BugReportUpload.appVersionMax)),
-            clientID: clientID(for: diagnostic)
+            clientID: clientID(for: diagnostic),
+            source: .crashReport
         )
     }
 }

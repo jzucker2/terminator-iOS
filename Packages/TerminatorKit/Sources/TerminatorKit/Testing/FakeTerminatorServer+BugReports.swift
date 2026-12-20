@@ -15,9 +15,13 @@ public struct FakeBugReport: Sendable, Equatable {
 // `POST /bug-reports`, as the server answers it (its routes/bug_reports.py and
 // services/bug_reports.py): a `client_id` sent before gets that report back (`200`) without
 // checking the limits again; then 20 waiting (`409`), 10 a day (`429`), and what doesn't fit (`422`).
+// A person's reports and the app's crash reports (`source`, the server's 0.85.0) each have their
+// own 20 and 10.
 extension FakeTerminatorServer {
     public static let bugReportsWaitingMax = 20
     public static let bugReportsPerDay = 10
+    public static let crashReportsWaitingMax = 20
+    public static let crashReportsPerDay = 10
 
     func routeBugReport(body: Data?, state: inout State) throws -> (Int, Data?) {
         let sent = try decoder.decode(BugReportUpload.self, from: body ?? Data())
@@ -30,7 +34,10 @@ extension FakeTerminatorServer {
         if sent.summary.unicodeScalars.count > BugReportUpload.summaryMax {
             return (422, try encoder.encode(["detail": "String should have at most 4000 characters"]))
         }
-        if state.bugReports.count >= Self.bugReportsWaitingMax {
+        if sent.source == .crashReport {
+            return try routeCrashReport(sent, state: &state)
+        }
+        if state.bugReports.count(where: { $0.upload.source != .crashReport }) >= Self.bugReportsWaitingMax {
             let detail = "You have 20 bug reports waiting to be read. Send more once the admins have dealt with them."
             return (409, try encoder.encode(["detail": detail]))
         }
@@ -40,6 +47,20 @@ extension FakeTerminatorServer {
         let receipt = BugReportReceipt(id: UUID(), createdAt: .now, clientID: sent.clientID)
         state.bugReports.append(FakeBugReport(receipt: receipt, upload: sent))
         state.bugReportsSentToday += 1
+        return (201, try encoder.encode(receipt))
+    }
+
+    /// One the app sent by itself, counted apart from a person's, in the server's words.
+    private func routeCrashReport(_ sent: BugReportUpload, state: inout State) throws -> (Int, Data?) {
+        if state.crashReportsSentToday >= Self.crashReportsPerDay {
+            return (429, try encoder.encode(["detail": "Too many crash reports today; try again in 1 hour(s)."]))
+        }
+        if state.bugReports.count(where: { $0.upload.source == .crashReport }) >= Self.crashReportsWaitingMax {
+            return (409, try encoder.encode(["detail": "You have 20 crash reports waiting to be read; try again later."]))
+        }
+        let receipt = BugReportReceipt(id: UUID(), createdAt: .now, clientID: sent.clientID)
+        state.bugReports.append(FakeBugReport(receipt: receipt, upload: sent))
+        state.crashReportsSentToday += 1
         return (201, try encoder.encode(receipt))
     }
 }

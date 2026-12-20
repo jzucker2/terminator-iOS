@@ -109,5 +109,7 @@ What the app does, by screen and by what runs behind it.
 - **Crash and performance reports** (0.39.0): what iOS reports about the app (MetricKit), its
   crashes and hangs with where in the app they happened, and each day's launch time, hangs,
   memory and crashes, goes in every bug report. With **Send crash reports** on (Settings, off
-  until you turn it on), each new crash or hang is also sent to the server's admins as a bug
-  report, at most 3 a day, with no logs or health data.
+  until you turn it on), each new crash or hang is also sent to the server's admins as a crash
+  report, at most 3 a day, with no logs or health data. A server from 0.85.0 shows them as
+  crash reports and counts them apart from the bug reports you write; an older one takes them
+  as yours.

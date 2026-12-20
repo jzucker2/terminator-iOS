@@ -108,13 +108,17 @@ where it fails, how, since when, and what it covered. None at the moment.
   which workouts (by the injury's body part) or lists them all.
 ### Metrics and logs
 
-- [ ] **MetricKit, the server's side** ([terminator#120](https://github.com/jzucker2/terminator/issues/120),
-  open): the app keeps iOS's reports and sends crashes and hangs as ordinary bug reports
-  (0.39.0). Once the server takes a `source` on `POST /bug-reports`, send `"crash_report"`; once
-  automatic reports have limits of their own, drop or raise the app's 3 a day; if it takes a
-  `signature`, send one (a digest of the crashing thread's top frames) so Admin can group the
-  same crash. The daily figures only go in bug reports until the server has somewhere for them
-  (the telemetry item below).
+- [ ] **MetricKit, what's left** ([terminator#120](https://github.com/jzucker2/terminator/issues/120)):
+  the app sends crashes and hangs with `source: "crash_report"` (0.39.0), which the server's
+  0.85.0 counts apart with limits of its own. Left:
+  - **The app's 3 a day:** raise it to the server's 10, or drop it, once the oldest supported
+    server is 0.85.0 or later. Before that, an older server counts them against a person's 10.
+    Raising the oldest takes out Records' fallbacks for 0.77.0 servers (the 404, and working
+    out `years`, which a cached answer may lack: check the cache still reads).
+  - **Grouping the same crash:** if the server takes a `signature`, send one (a digest of the
+    crashing thread's top frames) so Admin can show repeats as one. It has no field yet.
+  - **The daily figures** only go in bug reports until the server has somewhere for them (the
+    telemetry item below).
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
   (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
   sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
@@ -225,9 +229,10 @@ logs directly from the Collector.
   day's figures, and keeps them on the phone (`DiagnosticsStore`). Every bug report gets a
   "Crashes and performance (from iOS)" section and the latest crash's whole report (its
   exception, signal and each thread's frames). Settings' new **Send crash reports** (off until
-  turned on) sends each new crash or hang as a bug report through `POST /bug-reports`, with a
-  `client_id` from the report so a retry stores it once, no logs, and at most 3 a day. What the
-  server could add is in [terminator#120](https://github.com/jzucker2/terminator/issues/120).
+  turned on) sends each new crash or hang through `POST /bug-reports` with `source:
+  "crash_report"` (the server's 0.85.0, #70: Admin marks them, and they have limits of their
+  own), a `client_id` from the report so a retry stores it once, no logs, and at most 3 a day.
+  What's left is under "Metrics and logs".
 - [x] **No export question for each upload** (0.38.1): the app's Info.plist says it uses only
   exempt encryption (HTTPS and Apple's own, `ITSAppUsesNonExemptEncryption`), so App Store
   Connect no longer asks about it for each TestFlight build.

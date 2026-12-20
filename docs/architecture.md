@@ -856,16 +856,19 @@ streams of Sendable values; the older `MXMetricManager` and its subscriber are d
   crash's whole report (or else the latest hang's) after the facts, before the logs
   (`MetricKitReport`, `BugReport.appendix`).
 - **"Send crash reports"** (Settings, off until turned on): each new crash or hang is sent as a
-  bug report, through the same `POST /bug-reports` (`AppModel.sendCrashReports`,
-  `AutomaticCrashReport`). It needs a login and the network, as a bug report the user sends
+  bug report, through the same `POST /bug-reports`, with `source: "crash_report"`
+  (`AppModel.sendCrashReports`, `AutomaticCrashReport`). It needs a login and the network, as a bug report the user sends
   does, so not the outbox: each sync ends by sending what's waiting (so logging in, returning to
   the app and pulling to refresh do), once it knows whether the server answers, and a report
-  that comes while others are being sent goes once they're done. Without logs, which would be of a later launch; at most 3 a day, so the server's 10 a
-  day are left for what people write; only reports of the last 7 days; and a `429` or `409`
-  stops it until the next try. A `422` (too big) marks it as never to send.
-- The server has nothing of its own for these yet: telling them apart from a person's reports,
-  limits of their own, and somewhere for the daily figures are asked for in
-  [terminator#120](https://github.com/jzucker2/terminator/issues/120).
+  that comes while others are being sent goes once they're done. Without logs, which would be
+  of a later launch; only reports of the last 7 days; and a `429` or `409` stops it until the
+  next try. A `422` (too big) marks it as never to send.
+- **What the server does with them.** From its 0.85.0, `source` marks them as crash reports on
+  Admin and in its metrics, and they have limits of their own (10 a day, 20 stored), so they
+  can't use up a person's. An older server, which the app still supports, ignores `source` and
+  stores them as a person's, counted against the person's 10 a day: so the app sends at most 3
+  a day, until the oldest supported server is 0.85.0 or later. Somewhere for the daily figures
+  is still to come ([terminator#120](https://github.com/jzucker2/terminator/issues/120)).
 
 ## Feature switches
 

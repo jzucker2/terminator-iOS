@@ -12,6 +12,15 @@ public struct BugReportUpload: Codable, Sendable, Equatable {
     /// The same on every try of the same report (``SendAttempt``), so one whose answer was lost
     /// and is sent again is stored once.
     public var clientID: String?
+    /// Who wrote it: left out for a person's (the server's default, `user`), `crash_report` for
+    /// one "Send crash reports" sends by itself, which the server counts apart, with limits of
+    /// their own.
+    public var source: Source?
+
+    public enum Source: String, Codable, Sendable {
+        case user
+        case crashReport = "crash_report"
+    }
 
     /// In Unicode scalars, as the server counts (Python's `len`): an emoji with a skin tone is two.
     public static let summaryMax = 4000
@@ -23,17 +32,19 @@ public struct BugReportUpload: Codable, Sendable, Equatable {
     public static let reportMaxBytes = 400_000
     public static let appVersionMax = 50
 
-    public init(summary: String, report: String, appVersion: String?, clientID: String?) {
+    public init(summary: String, report: String, appVersion: String?, clientID: String?, source: Source? = nil) {
         self.summary = summary
         self.report = report
         self.appVersion = appVersion
         self.clientID = clientID
+        self.source = source
     }
 
     private enum CodingKeys: String, CodingKey {
         case summary, report
         case appVersion = "app_version"
         case clientID = "client_id"
+        case source
     }
 }
 
