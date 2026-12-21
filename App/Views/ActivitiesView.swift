@@ -186,6 +186,9 @@ struct ActivityRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let summary = activity.conditionsSummary {
+                    ConditionsSummaryLine(summary: summary, units: units)
+                }
             }
         }
         .padding(.vertical, 2)

@@ -50,7 +50,10 @@ public extension FakeTerminatorServer {
         state.user.lookUpAirQuality = true
         state.user.lookUpOpenMeteo = true
         guard let run = state.activities.first, let start = run.startDate else { return }
-        state.conditions.byActivity[run.id] = sampleConditions(at: start)
+        let conditions = sampleConditions(at: start)
+        state.conditions.byActivity[run.id] = conditions
+        // The summary the server sends with the run, from the same readings (its 0.87.0).
+        state.activities[0].conditionsSummary = ConditionsSummaryDTO.of(conditions)
     }
 
     /// NWS's and Open-Meteo's weather, and AirNow's and Open-Meteo's air quality, at `start`'s

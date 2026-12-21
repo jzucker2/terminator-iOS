@@ -47,8 +47,7 @@ public final class CachedActivity {
     /// What it's missing (``ActivityGap``), comma-separated as predicates need plain values;
     /// nil when it's missing nothing.
     public var missingRaw: String?
-    /// SchemaV10 (0.23.0): when the server last fetched its full details from Strava; nil when
-    /// it has only Strava's summary, and until the first pull after 0.23.0.
+    /// SchemaV10 (0.23.0): when the server last fetched its full details; nil with only a summary.
     public var detailsFetchedAt: Date?
     // SchemaV11 (0.24.0): what its full details add. The three values come with every sync once
     // the server has them; laps, splits and best efforts only from the activity's own endpoints
@@ -60,12 +59,12 @@ public final class CachedActivity {
     public var perceivedExertion: Double?
     public var detailsData: Data?
     public var detailsDataFetchedAt: Date?
-    /// SchemaV14 (0.40.0): the server's last answer about its weather and air quality at the start
-    /// (``ActivityConditions``, as JSON), so its page shows them offline. Not in a pull's answers:
-    /// the page reads them each time it opens (``SyncStore/applyConditions(_:to:)``).
+    /// SchemaV14 (0.40.0): its page's ``ActivityConditions`` (JSON), read as it opens, for offline.
     public var conditionsData: Data?
-    /// SchemaV15 (0.41.0): Strava's route as an encoded polyline (``RoutePolyline``); nil without one.
+    /// SchemaV15 (0.41.0): Strava's route, an encoded polyline (``RoutePolyline``).
     public var summaryPolyline: String?
+    /// SchemaV16 (0.42.0): the rows' ``ConditionsSummaryDTO`` (JSON), from every pull.
+    public var conditionsSummaryData: Data?
 
     public var syncState: SyncState {
         get { SyncState(rawValue: syncStateRaw) ?? .synced }
@@ -123,6 +122,7 @@ public final class CachedActivity {
         averageTempC = dto.averageTempC
         perceivedExertion = dto.perceivedExertion
         summaryPolyline = dto.summaryPolyline
+        conditionsSummaryData = try? dto.conditionsSummary.map { try JSONCoding.makeEncoder().encode($0) }
         // Only the activity's own endpoints send them: a page or `/changes` keeps what's stored.
         if let details = dto.details {
             detailsData = try? JSONCoding.makeEncoder().encode(details)

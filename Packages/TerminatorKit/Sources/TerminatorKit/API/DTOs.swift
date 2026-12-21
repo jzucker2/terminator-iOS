@@ -255,6 +255,8 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
     public var missing: [String] = []
     /// Strava's route, in Google's encoded polyline format (``RoutePolyline``); nil without one.
     public var summaryPolyline: String?
+    /// Its weather and air quality in a few figures (the server's 0.87.0); nil when none was found.
+    public var conditionsSummary: ConditionsSummaryDTO?
 
     /// What the app shows: a local rename wins over Strava's name.
     public var displayName: String {
@@ -267,6 +269,7 @@ public struct ActivityDTO: Codable, Sendable, Equatable, Identifiable {
         case localName = "local_name"
         case presetName = "preset_name"
         case summaryPolyline = "summary_polyline"
+        case conditionsSummary = "conditions_summary"
         case sportType = "sport_type"
         case startDate = "start_date"
         case distanceMeters = "distance_m"

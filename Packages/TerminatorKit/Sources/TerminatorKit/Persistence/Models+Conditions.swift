@@ -7,6 +7,11 @@ public extension CachedActivity {
     var conditions: ActivityConditions? {
         conditionsData.flatMap { try? JSONCoding.makeDecoder().decode(ActivityConditions.self, from: $0) }
     }
+
+    /// SchemaV16 (0.42.0): the server's few figures for a row; nil when it sent none.
+    var conditionsSummary: ConditionsSummaryDTO? {
+        conditionsSummaryData.flatMap { try? JSONCoding.makeDecoder().decode(ConditionsSummaryDTO.self, from: $0) }
+    }
 }
 
 public extension CachedProfile {

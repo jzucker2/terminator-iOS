@@ -176,16 +176,6 @@ logs directly from the Collector.
   how many were found, as a Strava sync does. AirNow's and Open-Meteo's older days go a few
   hundred an hour, so a long history can take a while: to decide whether that's worth a
   notification or just a line in Settings while it runs.
-- [ ] **Conditions in the activity lists or Home** (from 0.40.0): only the activity's page shows
-  them, since they're read when it opens (not in `GET /changes`), and a read for each row would be
-  a request per activity. Asked of the server in
-  [terminator#125](https://github.com/jzucker2/terminator/issues/125) (open): a short summary on
-  each activity (temperature, description, AQI and its category, from the source the server
-  picks), in pages and `GET /changes`, with the activity sent again once its conditions are
-  looked up. The app's side, once it ships: keep it on the cached activity (a new schema
-  version) and show it on rows and Home. To decide then: which rows, and how the source's credit
-  shows there.
-
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
@@ -239,6 +229,13 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Conditions on the activity rows** (0.42.0): the rows in Activities and Home's week show
+  the server's conditions summary (`conditions_summary`, its 0.87.0, jzucker2/terminator#125 and
+  #126): the temperature and weather in words, and the AQI with its category and colour, with
+  the source's credit under them in the server's words. Kept on the cached activity (SchemaV16),
+  from every pull; the first after updating is a full one, to fill them (issue #74).
+- [x] **The test shards rebalanced again** (0.42.0): `InjuryUITests` moved to shard 2, as shard 1
+  passed 5 minutes on three runs in a row; the app's tests build without concurrency warnings.
 - [x] **An activity's route** (0.41.0): its page shows the route (`summary_polyline`, on every
   activity the server sends) on Apple's map, or as its outline alone, north up, as the server's
   web app draws it (`RoutePolyline` decodes it as the web app's `decode_polyline` does), with
