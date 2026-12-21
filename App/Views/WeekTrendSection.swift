@@ -52,7 +52,10 @@ struct WeekTrendSection: View {
     private func chart(_ trend: HomeSummary.Trend) -> some View {
         Chart {
             ForEach(Array(zip(weeks, trend.values).enumerated()), id: \.offset) { index, week in
-                BarMark(x: .value("Week", index), y: .value(trend.measure == .distance ? "Distance" : "Time", week.1))
+                // Each week a category (its place, oldest first), so Charts sizes the bars to their
+                // band: a number would be a continuous scale, where a bar has no width of its own
+                // ("Falling back to a fixed dimension size for a mark").
+                BarMark(x: .value("Week", String(index)), y: .value(trend.measure == .distance ? "Distance" : "Time", week.1))
                     .foregroundStyle(.tint.opacity(index == weeks.count - 1 ? 1 : 0.35))
                     .accessibilityLabel("Week of \(week.0.interval.start.formatted(.dateTime.day().month()))")
                     .accessibilityValue(trend.measure.formatted(week.1, units: units))
@@ -65,7 +68,6 @@ struct WeekTrendSection: View {
         }
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .chartXScale(domain: -0.5...Double(weeks.count) - 0.5)
         .frame(width: 16 * Double(weeks.count), height: chartHeight)
     }
 }
