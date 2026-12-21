@@ -16,8 +16,8 @@ struct ConditionsSummaryTests {
         """
         let dto = try JSONCoding.makeDecoder().decode(ActivityDTO.self, from: Data(json.utf8))
         #expect(dto.conditionsSummary == ConditionsSummaryDTO(
-            temperatureC: 8.3, description: "Clear", weatherProvider: "nws", weatherSource: "National Weather Service",
-            aqi: 57, aqiCategoryNumber: 2, airQualityProvider: "airnow", airQualitySource: "AirNow (preliminary data)"
+            temperatureC: 8.3, description: "Clear", weatherSource: "National Weather Service",
+            aqi: 57, aqiCategoryNumber: 2, airQualitySource: "AirNow (preliminary data)"
         ))
     }
 
@@ -39,8 +39,8 @@ struct ConditionsSummaryTests {
     @Test func takesTheFirstOfEachAsTheServerDoes() throws {
         let conditions = FakeTerminatorServer.sampleConditions(at: Date(timeIntervalSince1970: 1_800_000_000))
         let summary = try #require(ConditionsSummaryDTO.of(conditions))
-        #expect(summary.weatherProvider == ConditionsProvider.nws && summary.temperatureC == 8.3)
-        #expect(summary.airQualityProvider == ConditionsProvider.airNow && summary.aqi == 40)
+        #expect(summary.weatherSource == "National Weather Service" && summary.temperatureC == 8.3)
+        #expect(summary.airQualitySource == "AirNow (preliminary data)" && summary.aqi == 40)
         #expect(ConditionsSummaryDTO.of(ActivityConditions()) == nil)
     }
 
@@ -49,8 +49,8 @@ struct ConditionsSummaryTests {
     @Test func aRowShowsTheFiguresAndTheirCredit() {
         let openMeteo = "Open-Meteo.com (CC BY 4.0), modelled"
         let summary = ConditionsSummaryDTO(
-            temperatureC: 20, description: "Partly Cloudy", weatherProvider: "open_meteo", weatherSource: openMeteo,
-            aqi: 120, aqiCategoryNumber: 3, airQualityProvider: "airnow", airQualitySource: "AirNow (preliminary data)"
+            temperatureC: 20, description: "Partly Cloudy", weatherSource: openMeteo,
+            aqi: 120, aqiCategoryNumber: 3, airQualitySource: "AirNow (preliminary data)"
         )
         #expect(ConditionsFormat.weather(summary, units: .metric) == "20 °C Partly Cloudy")
         #expect(ConditionsFormat.weather(summary, units: .imperial) == "68 °F Partly Cloudy")
