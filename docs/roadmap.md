@@ -214,6 +214,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The test shards rebalanced for shard 3** (0.45.0): `QuietDayUITests` moved to shard 2, as
+  shard 3 passed 5 minutes on two of 0.44.0's three runs (up to 6.9, most of it the unit tests on a
+  slow runner) and is where new tests land; from the class times, each shard about 4.5 to 5.5
+  minutes now, apart from that slow run ([Testing](testing.md)).
 - [x] **The test shards rebalanced again** (0.44.0): `HomeUITests` moved to shard 1, as shard 2's
   testing passed 5 minutes on all three of 0.43.0's runs (up to 6.8) while shard 1 took 3.5 to
   3.9; its first two runs took 5.7, 4.8, 4.9 and 4.5, 4.2, 5.7 minutes, so shard 2 is under 5
