@@ -7,7 +7,8 @@ import TerminatorKit
 /// location to that service. The cached profile's, so they change offline, through the outbox, as
 /// the other preferences do. A source the server hasn't set up is hidden, and one an admin turned
 /// off says so, as the web app's Settings does (`conditions` in `GET /client-config`); before the
-/// server's first answer all three show. "Look up missing" asks the server now (online only).
+/// server's first answer all three show. "Look up missing" asks the server now (online only),
+/// and says how its lookups are getting on, also those of a press from before the app opened.
 struct ConditionsSettingsSection: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
@@ -60,6 +61,12 @@ struct ConditionsSettingsSection: View {
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.conditions.lookUpMissing.message")
                     }
+                    if let progress = model.conditionsLookup?.progress {
+                        Text(progress)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("settings.conditions.lookUpMissing.progress")
+                    }
                 }
             } else {
                 Text("Shows after the next sync.")
@@ -70,6 +77,8 @@ struct ConditionsSettingsSection: View {
         } footer: {
             Text(footer)
         }
+        // The model's, so leaving Settings doesn't stop it.
+        .task { Task { await model.resumeConditionsLookup() } }
     }
 
     /// A change to one of the switches is still queued.

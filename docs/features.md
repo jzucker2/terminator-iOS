@@ -56,7 +56,9 @@ server's made-up data (`make screenshots`).
   off until you turn it on, since it sends the start's location to that service; Settings shows
   only those the server has set up, and **Look up missing** asks the server for activities
   without them, then says what it queued: how many activities were missing some, the lookups
-  queued, and the older ones left for a later hour (0.43.0). Since 0.42.0 the rows in Activities and Home's week show a few of them too: the
+  queued, and the older ones left for a later hour; then how far the lookups have got and,
+  once they've all run, what they found (0.43.0). Opening Settings picks up lookups still
+  under way from before the app opened. Since 0.42.0 the rows in Activities and Home's week show a few of them too: the
   temperature and the weather in words, and the AQI with its category and colour, from the
   source the server picks (observations first), with that source's credit under them in the
   server's words. They come with each sync (the server's 0.87.0 and later), so the rows need no

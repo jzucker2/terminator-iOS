@@ -125,9 +125,12 @@ final class AppModel {
     private(set) var sessionNumber = 0
     /// "Look up missing weather and air quality": its job followed, and what came of it.
     var conditionsLookup: ConditionsLookupState?
-    /// How often, and how many times, Settings asks how that job is getting on; tests make it short.
+    /// How often, and how many times, Settings asks how that job is getting on, then how its
+    /// lookups are (every few seconds at most, as the server asks); tests make them short.
     var lookupPollInterval: Duration = .seconds(2)
     var lookupPolls = 30
+    var lookupProgressInterval: Duration = .seconds(5)
+    var lookupProgressPolls = 120
     /// Each activity's "send its notifications again", by its id: kept here, not on its page,
     /// so leaving the activity while one is on its way doesn't lose it or let it be sent again.
     var notifyAgain: [UUID: ActivityRequestState] = [:]

@@ -159,13 +159,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Look up missing: say when it's done** (from 0.40.0): since 0.43.0 Settings follows the
-  job and says what it queued ("Look up missing: say what it queued"), but that job ends once
-  the lookups are queued, and nothing tells the app when they've run or how many found
-  something. Waits on the server: asked for in
-  [terminator#127](https://github.com/jzucker2/terminator/issues/127) (the queued jobs named in
-  the result, one endpoint for a user's lookups still waiting, or `GET /jobs` grouping the four
-  lookup kinds). Decided: a line in Settings, no notification.
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
@@ -227,6 +220,14 @@ logs directly from the Collector.
   banner, and Settings says when one isn't sent yet. Going back to the defaults stays online,
   since only the server knows them, and waits until what's queued is sent. "Needs a name" comes
   right with the pull after a change is sent, as before.
+- [x] **Look up missing: say when it's done** (0.43.0): once the press's job has queued the
+  lookups, Settings follows them (`GET /activities/conditions/lookup-missing`, the server's
+  0.88.0, asked for in [terminator#127](https://github.com/jzucker2/terminator/issues/127) and
+  added by its #128; issue #78): how many have run so far, then, once done, what they found,
+  weather and air quality apart, and how many gave up after retries. It asks every 5 seconds,
+  as the server allows, for up to 10 minutes, then says to look back later. Opening Settings
+  picks up lookups still under way from a press before the app opened. Decided: a line in
+  Settings, no notification. The oldest supported server is now **0.88.0**.
 - [x] **Suggest pausing workouts from an injury's page** (0.43.0): a current injury's page, with
   a rotation set up, has the server's web app's line and a button that opens the rotation's
   editor at its pause switches. Decided: no suggestion by body part, as the web app makes none.
@@ -234,7 +235,7 @@ logs directly from the Collector.
   (`GET /jobs/{id}`) and says what it queued, from its `result`: how many activities were
   missing some, the lookups queued, the older ones left for a later hour, and those tried in
   the last 30 days that found nothing. Kept on the model, so leaving Settings doesn't lose it.
-  When they've all run waits on the server ("Look up missing: say when it's done").
+  Then what the lookups found ("Look up missing: say when it's done").
 
 - [x] **Conditions in the activity lists or Home** (0.42.0): the rows in Activities and Home's
   week show the server's conditions summary (`conditions_summary`, its 0.87.0,

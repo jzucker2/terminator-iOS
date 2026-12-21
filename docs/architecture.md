@@ -456,7 +456,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
 | `POST /activities/{id}/fetch-details` | Safe: it creates nothing; a second try fetches the same details again, one more Strava call (online, on a tap; 0.23.0, the server's 0.68.0) |
 | `POST /activities/{id}/details-job` | Safe: one still waiting for the activity is answered `already_queued` rather than queued twice (0.23.0) |
-| `POST /activities/conditions/lookup-missing` | Safe: one job per user at a time, so a second try while it waits gets the same job (`already_queued`), and one after it ran finds only what's still missing (online, on a tap in Settings; 0.40.0, the server's 0.84.0). Settings then follows the job (`GET /jobs/{id}`, 0.43.0) and says what its `result` queued |
+| `POST /activities/conditions/lookup-missing` | Safe: one job per user at a time, so a second try while it waits gets the same job (`already_queued`), and one after it ran finds only what's still missing (online, on a tap in Settings; 0.40.0, the server's 0.84.0). Settings then follows the job (`GET /jobs/{id}`, 0.43.0) and says what its `result` queued, then the lookups (`GET /activities/conditions/lookup-missing`, the server's 0.88.0) until they're done |
 
 ## Logging in
 
