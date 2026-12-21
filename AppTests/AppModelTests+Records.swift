@@ -92,7 +92,8 @@ extension AppModelTests {
     }
 }
 
-/// How an activity's splits show their climb.
+/// How an activity's splits show their climb. On the main actor, as the view's helpers are.
+@MainActor
 struct ActivityDetailsSectionsTests {
     @Test func aClimbIsSignedByTheWholeNumberShown() {
         #expect(ActivityDetailsSections.signed(ActivityDetailsSections.elevation(12.4, units: .metric)) == "+12")

@@ -10,6 +10,17 @@ priority; **Done** is newest release first, each with the release it shipped in.
 Flaky tests disabled until they're fixed (AGENTS.md, "UI tests must not be flaky"): each with
 where it fails, how, since when, and what it covered. None at the moment.
 
+### Test speed
+
+- [ ] **Settings keeps the app busy as it opens** (CI only, from 0.36.0): on a slow runner,
+  after the tap that opens Settings the app doesn't go idle for 60 seconds, and the test's next
+  step waits up to 3 minutes more; four runs so far, the last two on 2026-12-21 (testing.md's
+  "Known flakes"). Tests still pass, but each stall adds 3 to 5 minutes to a shard. To find out:
+  profile opening Settings on a simulator slowed down (Instruments' Time Profiler, the hang
+  detector), and look at what it does on the main thread as it opens: its `@Query`s, the
+  notification permission read, the Health section, and the widget extension at install, as the
+  first note suggested.
+
 ### Look and feel
 
 - [ ] **Go over the activity's page** (`ActivityDetailView`) on a small phone and an iPad: the
