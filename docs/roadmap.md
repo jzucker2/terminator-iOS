@@ -220,6 +220,9 @@ logs directly from the Collector.
   banner, and Settings says when one isn't sent yet. Going back to the defaults stays online,
   since only the server knows them, and waits until what's queued is sent. "Needs a name" comes
   right with the pull after a change is sent, as before.
+- [x] **The test shards rebalanced again** (0.44.0): `HomeUITests` moved to shard 1, as shard 2's
+  testing passed 5 minutes on all three of 0.43.0's runs (up to 6.8) while shard 1 took 3.5 to
+  3.9; from their class times, about 5, 5.5 and 5 minutes now ([Testing](testing.md)).
 - [x] **Look up missing: say when it's done** (0.43.0): once the press's job has queued the
   lookups, Settings follows them (`GET /activities/conditions/lookup-missing`, the server's
   0.88.0, asked for in [terminator#127](https://github.com/jzucker2/terminator/issues/127) and
