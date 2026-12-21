@@ -229,7 +229,7 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Conditions on the activity rows** (0.42.0): the rows in Activities and Home's week show
+- [x] **Conditions in the activity lists or Home** (0.42.0): the rows in Activities and Home's week show
   the server's conditions summary (`conditions_summary`, its 0.87.0, jzucker2/terminator#125 and
   #126): the temperature and weather in words, and the AQI with its category and colour, with
   the source's credit under them in the server's words. Kept on the cached activity (SchemaV16),
