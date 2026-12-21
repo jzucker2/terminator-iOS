@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Profile tab's injuries: checking in on one, and its course. Apart from `ProfileUITests` so
+/// The Profile tab's injuries: checking in on one, pausing workouts for it, and its course. Apart from `ProfileUITests` so
 /// it can run in another shard (docs/testing.md, "Balancing the shards").
 final class InjuryUITests: UITestCase {
     func testCheckingInOnAnInjuryShowsTheCheckIn() throws {
@@ -17,17 +17,29 @@ final class InjuryUITests: UITestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         XCTAssertTrue(save.isEnabled)  // a pain score is on to start with
         save.tap()
-        // Today's check-in, at the top of the list (the sample's is from two days ago), with which
-        // day of the injury it is.
-        let today = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Today · day '")).firstMatch
-        XCTAssertTrue(today.waitForExistence(timeout: 10))
         // The header shows today's pain, and with two days of pain, the chart shows.
         XCTAssertTrue(app.descendants(matching: .any)["injury.latestPain"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["injury.painChart"].waitForExistence(timeout: 10))
 
-        // Its course, from the server: the calf's days with what was done on them.
+        // A current injury offers to pause workouts: the rotation's editor, at its pause switches.
+        let pause = app.buttons["injury.pauseWorkouts"]
+        scrollTo(pause)
+        pause.tap()
+        XCTAssertTrue(app.navigationBars["Workout rotation"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.switches["rotation.pause.Leg day"].waitForExistence(timeout: 10))
+        app.navigationBars["Workout rotation"].buttons["Cancel"].tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+
+        // Today's check-in, at the top of the check-ins (the sample's is from two days ago), with
+        // which day of the injury it is. Below the fold, and a list makes only the rows it shows.
+        let today = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Today · day '")).firstMatch
+        scrollTo(today)
+        XCTAssertTrue(today.waitForExistence(timeout: 10))
+
+        // Its course, from the server: the calf's days with what was done on them. Above the
+        // check-ins.
         let course = app.buttons["injury.course"]
-        scrollTo(course)
+        scrollBackTo(course)
         course.tap()
         XCTAssertTrue(app.navigationBars["Course"].waitForExistence(timeout: 10))
         let legDay = app.staticTexts["Leg Day"]
