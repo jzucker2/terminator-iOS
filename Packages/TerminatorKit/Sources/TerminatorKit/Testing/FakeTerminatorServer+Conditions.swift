@@ -15,6 +15,8 @@ public struct FakeConditions: Sendable {
     /// queueing another; and how many times it was asked for.
     public var lookupJobID: String?
     public var lookupsAsked = 0
+    /// What a lookup job answers once it's finished (`GET /jobs/{id}`'s `result`).
+    public var lookupResult = ConditionsLookupResult(activities: 2, queued: 3)
 }
 
 extension FakeTerminatorServer {

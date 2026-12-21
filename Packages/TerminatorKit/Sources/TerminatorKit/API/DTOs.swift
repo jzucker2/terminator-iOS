@@ -191,7 +191,7 @@ public struct JobAccepted: Codable, Sendable, Equatable {
 
 /// `GET /jobs/{id}`: a background job's state, as RQ names it (`queued`, `started`, `deferred`,
 /// `scheduled`, `finished`, `failed`, `stopped`, `canceled`), and the first line of its error when
-/// it failed. Its `result` isn't read.
+/// it failed. Of its `result`, only a "Look up missing" job's is read (``lookup``).
 public struct JobStatusDTO: Codable, Sendable, Equatable {
     public var jobID: String
     public var status: String
@@ -199,17 +199,32 @@ public struct JobStatusDTO: Codable, Sendable, Equatable {
     /// A Strava sync's, as in ``JobAccepted``: what it decided when it started (before that,
     /// what it will do). Nil for other jobs.
     public var full: Bool?
+    /// A finished "Look up missing" job's result: what it queued. Nil for other jobs (whose
+    /// results are other shapes) and before it finishes.
+    public var lookup: ConditionsLookupResult?
 
-    public init(jobID: String, status: String, error: String? = nil, full: Bool? = nil) {
+    public init(jobID: String, status: String, error: String? = nil, full: Bool? = nil, lookup: ConditionsLookupResult? = nil) {
         self.jobID = jobID
         self.status = status
         self.error = error
         self.full = full
+        self.lookup = lookup
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        jobID = try container.decode(String.self, forKey: .jobID)
+        status = try container.decode(String.self, forKey: .status)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        full = try container.decodeIfPresent(Bool.self, forKey: .full)
+        // Each kind of job has its own result (a string, a count, a list): only this one's is wanted.
+        lookup = try? container.decodeIfPresent(ConditionsLookupResult.self, forKey: .lookup)
     }
 
     private enum CodingKeys: String, CodingKey {
         case status, error, full
         case jobID = "job_id"
+        case lookup = "result"
     }
 }
 

@@ -151,6 +151,53 @@ public struct AirQualityReading: Codable, Sendable, Equatable {
     }
 }
 
+/// What a "Look up missing" job queued (its `result`, the server's `followups.lookup_missing`):
+/// the lookups it queued, for how many activities, those over the hour's number for older days
+/// (`deferred`, left for a later press), and those asked in the last 30 days that found nothing
+/// (`tried_before`, not asked again). It ends once they're queued, not once they're done.
+public struct ConditionsLookupResult: Codable, Sendable, Equatable {
+    public var activities: Int
+    public var queued: Int
+    public var deferred: Int
+    public var triedBefore: Int
+
+    public init(activities: Int, queued: Int, deferred: Int = 0, triedBefore: Int = 0) {
+        self.activities = activities
+        self.queued = queued
+        self.deferred = deferred
+        self.triedBefore = triedBefore
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case activities, queued, deferred
+        case triedBefore = "tried_before"
+    }
+
+    /// What Settings says once the job has queued them. `activities` counts those with a lookup
+    /// queued or deferred, so it's said apart from what was queued.
+    public var message: String {
+        var parts: [String] = []
+        if activities > 0 {
+            parts.append(activities == 1 ? "1 activity was missing some." : "\(activities) activities were missing some.")
+        }
+        if queued > 0 {
+            parts.append("Queued \(queued == 1 ? "1 lookup" : "\(queued) lookups"): each activity shows them once found.")
+        }
+        if deferred > 0 {
+            let older = deferred == 1 ? "1 older one waits" : "\(deferred) older ones wait"
+            parts.append("\(older) for a later hour: look up again then.")
+        }
+        if parts.isEmpty {
+            parts.append("Nothing to look up.")
+        }
+        if triedBefore > 0 {
+            let asked = triedBefore == 1 ? "1 was" : "\(triedBefore) were"
+            parts.append("\(asked) looked up in the last 30 days without finding any, so not again.")
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
 /// `POST /activities/conditions/lookup-missing`'s `202`: the job that looks up what's missing.
 /// One at a time: while one waits, the server answers it again with `alreadyQueued`.
 public struct ConditionsLookupQueued: Codable, Sendable, Equatable {

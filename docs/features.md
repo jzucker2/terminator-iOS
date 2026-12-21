@@ -55,7 +55,8 @@ server's made-up data (`make screenshots`).
   colour, and each source's credit. Kept with the activity, so they show offline. Each source is
   off until you turn it on, since it sends the start's location to that service; Settings shows
   only those the server has set up, and **Look up missing** asks the server for activities
-  without them. Since 0.42.0 the rows in Activities and Home's week show a few of them too: the
+  without them, then says what it queued: how many activities were missing some, the lookups
+  queued, and the older ones left for a later hour (0.43.0). Since 0.42.0 the rows in Activities and Home's week show a few of them too: the
   temperature and the weather in words, and the AQI with its category and colour, from the
   source the server picks (observations first), with that source's credit under them in the
   server's words. They come with each sync (the server's 0.87.0 and later), so the rows need no
@@ -82,13 +83,15 @@ server's made-up data (`make screenshots`).
   toolbar. Add an injury (what, where, which side, when) and check in on it (a pain score,
   better or worse, a note); an injury's page shows whether it's current, its latest pain and a
   chart of pain over time, and its check-ins say which day of it they were. Its course shows its
-  check-ins beside each day's activities, narrowed to sports or presets (needs the network). Set up the workout rotation: a day for each of your name presets,
+  check-ins beside each day's activities, narrowed to sports or presets (needs the network). A
+  current injury's page offers to pause workouts in your rotation that would make it worse
+  (0.43.0). Set up the workout rotation: a day for each of your name presets,
   workouts paused for a while, and whether Home shows it.
   See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
   own), make it your default, retire it, or mark it for runs. All of it works offline.
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  edits, deletes, gear settings, injuries and check-ins, the rotation, preferences and
-  notification switches) show at once, are queued, and are sent in order when the server can be
+  edits, deletes, gear settings, injuries and check-ins, the rotation, preferences, name presets
+  and notification switches) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
   refresh pulls everything). See [Architecture](architecture.md#offline-mode).
 - **Responsive:** network and cache work run on background actors, never the main thread.
@@ -116,8 +119,9 @@ server's made-up data (`make screenshots`).
   Settings › Post-run stretch turns it off or changes how long the stretch can wait.
 - **Preferences:** Settings › Preferences changes units, the week's first day, your time zone
   (the server's, or this phone's) and the daily step goal, and edits your name presets for each sport (add, rename, delete, reorder, add or
-  remove a sport, or go back to the defaults). Units, the week, the time zone and the goal change offline, like
-  the notification and stretch settings; editing name presets needs the network.
+  remove a sport, or go back to the defaults). Units, the week, the time zone, the goal and the
+  name presets change offline, like the notification and stretch settings; going back to the
+  presets' defaults needs the network, since only the server knows them.
 - **Get everything from Strava again:** for the server's admins, Settings › Sync has the server
   pull every activity from Strava again, follows it while the app is open, then pulls what it
   brought. When an ordinary update was already under way, it says so, follows that, and asks

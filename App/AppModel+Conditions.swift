@@ -24,16 +24,58 @@ extension AppModel {
     }
 
     /// Asks the server to look up what's missing for recent outdoor activities (online only),
-    /// and says what came of it.
-    func lookUpMissingConditions() async -> String {
+    /// then follows its job, which ends once it has queued the lookups (not once they're done),
+    /// to say what it queued. What Settings shows is ``conditionsLookup``, kept here so it's
+    /// still there after leaving Settings; logging out forgets it.
+    func lookUpMissingConditions() async {
+        let session = sessionNumber
+        conditionsLookup = ConditionsLookupState(running: true)
+        let job: ConditionsLookupQueued
         do {
-            let job = try await api.send(API.lookUpMissingConditions())
-            return job.alreadyQueued
-                ? "Already looking them up. Each activity shows them once found."
-                : "Looking them up. Each activity shows them once found; older ones take longer."
+            job = try await api.send(API.lookUpMissingConditions())
         } catch {
-            return error.localizedDescription
+            guard session == sessionNumber else { return }
+            conditionsLookup = ConditionsLookupState(message: error.localizedDescription)
+            return
         }
+        guard session == sessionNumber else { return }
+        conditionsLookup?.message = job.alreadyQueued
+            ? "Already looking them up. Each activity shows them once found."
+            : "Looking them up. Each activity shows them once found; older ones take longer."
+        let said = await followLookup(job.jobID, session: session)
+        guard session == sessionNumber else { return }
+        if let said { conditionsLookup?.message = said }
+        conditionsLookup?.running = false
+    }
+
+    /// What the job came to: what it queued, or why it failed; nil if it's still waiting after
+    /// a minute or so, or gone (what was said already stands).
+    private func followLookup(_ jobID: String, session: Int) async -> String? {
+        for _ in 0..<lookupPolls {
+            do {
+                try await Task.sleep(for: lookupPollInterval)
+            } catch {
+                return nil
+            }
+            guard session == sessionNumber else { return nil }
+            let status: JobStatusDTO
+            do {
+                status = try await api.send(API.job(jobID))
+            } catch APIError.http(status: 404, _) {
+                return nil
+            } catch {
+                continue  // offline or a hiccup: ask again at the next turn
+            }
+            switch status.status {
+            case "finished":
+                return status.lookup?.message
+            case "failed", "stopped", "canceled":
+                return "Couldn't look them up: \(status.error ?? "the server's job stopped"). Try again later."
+            default:
+                continue
+            }
+        }
+        return nil
     }
 
     /// Keeps the server's `conditions` for Settings.
@@ -53,4 +95,11 @@ extension AppModel {
         UserDefaults.standard.removeObject(forKey: webAppKey)
         UserDefaults.standard.removeObject(forKey: conditionsKey)
     }
+}
+
+/// Where "Look up missing weather and air quality" stands, for Settings.
+struct ConditionsLookupState: Equatable {
+    /// Being asked for, or its job followed: the button waits.
+    var running = false
+    var message: String?
 }

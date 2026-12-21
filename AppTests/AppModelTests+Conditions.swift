@@ -56,13 +56,37 @@ extension AppModelTests {
         #expect(UserDefaults.standard.data(forKey: AppModel.conditionsKey) == nil)
     }
 
-    @Test func lookingUpWhatsMissingSaysWhatCameOfIt() async throws {
+    @Test func lookingUpWhatsMissingSaysWhatItQueued() async throws {
         try await loggedInAndSynced()
-        #expect(await model.lookUpMissingConditions().hasPrefix("Looking them up."))
-        #expect(await model.lookUpMissingConditions().hasPrefix("Already looking them up."))
-        #expect(server.withState { $0.conditions.lookupsAsked } == 2)
+        model.lookupPollInterval = .milliseconds(1)
+        let result = ConditionsLookupResult(activities: 20, queued: 8, deferred: 12)
+        server.withState { $0.conditions.lookupResult = result }
+        await model.lookUpMissingConditions()
+        // The fake's job starts at the first ask and finishes at the second.
+        #expect(model.conditionsLookup == ConditionsLookupState(message: result.message))
+        #expect(server.withState { $0.conditions.lookupsAsked } == 1)
+    }
+
+    @Test func aLookupStillQueuedSaysSoAndOneThatFailsSaysWhy() async throws {
+        try await loggedInAndSynced()
+        model.lookupPollInterval = .milliseconds(1)
+        model.lookupPolls = 0  // not followed: what's said when it's queued stands
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Looking them up.") == true)
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Already looking them up.") == true)
+        #expect(model.conditionsLookup?.running == false)
+
+        model.lookupPolls = 30
+        server.withState { $0.stravaSyncFails = true; $0.jobs = [:] }  // the fake's jobs then fail
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Couldn't look them up: ") == true)
+
         server.isOffline = true
-        #expect(await !model.lookUpMissingConditions().hasPrefix("Looking"))  // the error, said
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Looking") == false)  // the error, said
+        await model.logOut()
+        #expect(model.conditionsLookup == nil)
     }
 
     @Test func aSwitchChangesAtOnceAndIsSent() async throws {

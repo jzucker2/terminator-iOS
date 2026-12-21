@@ -15,8 +15,6 @@ struct ConditionsSettingsSection: View {
     @Query(filter: #Predicate<PendingOperation> { $0.entityKey.starts(with: "preferences:") })
     private var queuedPreferences: [PendingOperation]
     @Binding var message: String?
-    @State private var lookingUp = false
-    @State private var lookupMessage: String?
 
     private var profile: CachedProfile? { profiles.first }
     private var offered: ClientConditions? { AppModel.offeredConditions(offeredData) }
@@ -49,17 +47,14 @@ struct ConditionsSettingsSection: View {
                 NotSentYetLabel(.conditions)
                 if looksUpAny(profile) {
                     Button("Look up missing weather and air quality") {
-                        Task {
-                            lookingUp = true
-                            lookupMessage = await model.lookUpMissingConditions()
-                            lookingUp = false
-                        }
+                        // The model's, so leaving Settings doesn't stop it or lose what it says.
+                        Task { await model.lookUpMissingConditions() }
                     }
                     // The server looks up with the switches it has: a change still queued
                     // here would be left out, so it waits until that's sent.
-                    .disabled(lookingUp || model.isOffline || switchesWait)
+                    .disabled(model.conditionsLookup?.running == true || model.isOffline || switchesWait)
                     .accessibilityIdentifier("settings.conditions.lookUpMissing")
-                    if let lookupMessage {
+                    if let lookupMessage = model.conditionsLookup?.message {
                         Text(lookupMessage)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
