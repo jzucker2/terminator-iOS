@@ -8,6 +8,8 @@ final class ActivityUITests: UITestCase {
         openTab("Activities")
         let run = app.staticTexts["Morning Run"]
         XCTAssertTrue(run.waitForExistence(timeout: 10))
+        // The run's weather and air quality on its row, from the server's summary.
+        XCTAssertTrue(app.descendants(matching: .any)["activity.row.conditions"].firstMatch.waitForExistence(timeout: 10))
         // Shoes from the list's menu, without opening it.
         run.press(forDuration: 1.2)
         let shoes = app.buttons["Shoes"]

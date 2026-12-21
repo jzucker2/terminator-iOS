@@ -139,7 +139,9 @@ public final class ChangesCursors: @unchecked Sendable {
     /// - `changesCursors.v3` until 0.24.0: activities cached before it have no calories,
     ///   temperature or perceived exertion (SchemaV11), and the profile no time zone;
     /// - `changesCursors.v4` until 0.41.0: activities cached before it have no route (SchemaV15).
-    private let key = "changesCursors.v5"
+    /// - `changesCursors.v5` until 0.42.0: activities cached before it have no conditions summary
+    ///   (SchemaV16).
+    private let key = "changesCursors.v6"
     private let lock = NSLock()
     private var memory: [String: String] = [:]
 
@@ -150,6 +152,7 @@ public final class ChangesCursors: @unchecked Sendable {
         defaults?.removeObject(forKey: "changesCursors.v2")
         defaults?.removeObject(forKey: "changesCursors.v3")
         defaults?.removeObject(forKey: "changesCursors.v4")
+        defaults?.removeObject(forKey: "changesCursors.v5")
     }
 
     public static func inMemory() -> ChangesCursors { ChangesCursors(defaults: nil) }

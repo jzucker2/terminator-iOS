@@ -458,8 +458,10 @@ even after a later commit removes it.
   that it's done; and a change shouldn't make a planned item harder. Keep it true, in the
   same change as the work:
   - A change that finishes a planned item moves it to the top of Done with its release (the
-    version `make bump` set). Work that was never planned but users will notice (a feature, a
-    new minimum iOS, a changed screen) gets a Done entry too.
+    version `make bump` set), keeping the item's bold name as it was, so a search for the name
+    finds it there: rewrite what follows the name to say what shipped, never the name itself.
+    Work that was never planned but users will notice (a feature, a new minimum iOS, a changed
+    screen) gets a Done entry too.
   - A change that does part of an item, or changes what it needs, rewrites the item to say
     what's left. Loose ends it leaves go under "Smaller follow-ups".
   - New ideas, and ones the user asks for, go into Planned under their area, saying what's to

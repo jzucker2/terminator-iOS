@@ -93,11 +93,12 @@ perceived exertion and full details; `SchemaV11.CachedProfile`, before 0.27.0's 
 measurement goals and whether the user is an admin; `SchemaV13.CachedActivity` and
 `SchemaV13.CachedProfile`, before 0.40.0's SchemaV14 added an activity's weather and air quality
 and the three switches that look them up; `SchemaV14.CachedActivity`, before 0.41.0's SchemaV15
-added its route); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+added its route; `SchemaV15.CachedActivity`, before 0.42.0's SchemaV16 added its conditions
+summary); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
 0.33.0's `CachedRecords`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
 `RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests`,
-`ConditionsStoreTests` and `RouteStoreTests` migrate
+`ConditionsStoreTests`, `RouteStoreTests` and `ConditionsSummaryStoreTests` migrate
 stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
@@ -346,7 +347,10 @@ so every cached activity gets its `details_fetched_at`: changes alone would brin
 those changed since, and the rest would offer to get details the server already has. 0.24.0 did
 again, so every cached activity gets its calories, temperature and perceived exertion, and
 0.41.0 again, so every cached activity gets its route (`summary_polyline`, SchemaV15): of the
-newest 600 at once, and of older ones as the list reads them again.
+newest 600 at once, and of older ones as the list reads them again. 0.42.0 did again, likewise
+for its conditions summary (`conditions_summary`, SchemaV16), which the server's 0.87.0 sends on
+every activity and sends again through `/changes` whenever the activity's readings are looked
+up or replaced, so a row that showed none gets one once they are.
 
 **Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
 

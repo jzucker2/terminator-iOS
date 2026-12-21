@@ -55,7 +55,11 @@ server's made-up data (`make screenshots`).
   colour, and each source's credit. Kept with the activity, so they show offline. Each source is
   off until you turn it on, since it sends the start's location to that service; Settings shows
   only those the server has set up, and **Look up missing** asks the server for activities
-  without them.
+  without them. Since 0.42.0 the rows in Activities and Home's week show a few of them too: the
+  temperature and the weather in words, and the AQI with its category and colour, from the
+  source the server picks (observations first), with that source's credit under them in the
+  server's words. They come with each sync (the server's 0.87.0 and later), so the rows need no
+  request of their own, and show offline.
 
   <img src="images/activity-conditions.png" alt="Conditions at the start: the weather and air quality from each source, with their credits" width="240">
 - **Records:** your fastest three efforts at each distance (400m, 1K, 1 mile, 5K and so on), all

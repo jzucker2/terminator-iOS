@@ -102,6 +102,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 | Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
 | --- | --- | --- | --- |
+| 0.41.1 | Settings; Login, Home, Preferences, Injury; Profile, Activity, QuietDay, unit tests | Before, three runs: 6.5, 4.1, 4.1 (0.41.0's master run before it: Settings 359 seconds); 5.3, 4.3, 4.9 and 5.3, 8.9, 4.5 (#75's two runs: Settings 215 and 279, Injury 41 and 33; Login 169 and 178, Home 47 and 83, Preferences 38 and 265; Activity 197 and 120, Profile 49 and 61). Shard 2's 8.9 and master's 6.5 were each one stall opening Settings ("Known flakes"). After, from those class times without the stalls: about 4.7, 4.9, 4.5 | Shard 1 passed 5 minutes on three runs in a row, Settings alone 3.6 to 6 minutes. Injury, its only other class, moved to shard 2 |
 | 0.40.1 | Settings, Injury; Login, Home, Preferences; Profile, Activity, QuietDay, unit tests | Before: 3.8, 4.9, 6.0 (0.40.0's last run: Settings 228 seconds; Login 179, Home 58, Preferences 55; Activity 146, Profile 141, QuietDay 16 and the rest 55). After, from those class times: about 4.9, 4.9, 4.9. Its first run: 3.7, 6.1, 4.6 (Settings 181, Injury 39; Login 198, Preferences 96, Home 72; Activity 138, Profile 66, QuietDay 24 and the rest 47), with the 167 tests all run once. Shard 2's classes didn't change, but its runner was slow throughout (its first launch 97 seconds against 30, the name presets test 96 against 55, with a 19-second wait for the app to idle), and shards 1 and 3 ran faster than their class times. To judge again on the next runs: shard 2 over 5 minutes a second time means rebalancing it | Shard 3 passed 5 minutes, grown over the releases since 0.19.0. No whole class evened it (QuietDay to shard 1 still left 5.7), so Profile's injury check-in (65 seconds, its longest) became a class of its own, `InjuryUITests`, in shard 1 |
 | 0.19.0 | Settings; Login, Home, Preferences; Profile, Activity, QuietDay, unit tests | Before: 4.6, 3.2, 4.4 and 7.0, 3.9, 3.8 (0.19.0's first two runs with the new name presets test in Settings; master had 3.9, 3.8, 3.6). After, from the first run's class times: about 3.3, 4.3, 4.4 | 0.19.0's name presets UI test (72 and 82 seconds on CI, about 20 of them the simulator's first keyboard) made shard 1 more than a minute longer than another on two runs. Shard 1 is one class, so the test moved to a class of its own, `PreferencesUITests`, in shard 2, the fastest. The second run's 7.0 was partly a slow runner: `testReportABug` took 185 seconds against 76 the run before |
 | 0.8.5 | Settings; Login, Home; Profile, Activity, unit tests | Before: 3.7, 2.0, 4.0 (0.8.4's last run; 2.6 against 4.0 the run before). After: 3.8, 3.2, 3.2 (Settings 224 seconds; Login 136 and Home 58; Activity 79, Profile 77 and the rest 37) | Shard 2 finished more than a minute before shard 3 on two runs. By class time Home (58 seconds) evens them best: 221, 179 and 181 seconds, where Activity (72) would leave 221, 193, 167 |
@@ -148,6 +149,13 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   locally with it took 27 to 30 seconds each, as before. So most likely a slow runner, not the
   change. Nothing fixed; if it's slow again on another run, look at what the simulator does
   with the embedded widget extension at install (WidgetKit reading it) before blaming the runner.
+  **It came back on 2026-12-21, twice in a day**, on the same tap each time: in master's run
+  after #73 (`SettingsUITests`, 359 seconds for the class, shard 1 at 6.5 minutes) and in #75's
+  second run (`testANamePresetIsAdded`, 265 seconds against 38 on the run before, shard 2 at 8.9);
+  0.40.1's first run had a 19-second version. The app didn't go idle for 60 seconds after
+  `profile.settings` was tapped, and the next step came 87 seconds after that. Four runs make it
+  the app's, not the runner's: something keeps the main thread busy when Settings opens on a slow
+  simulator. Not fixed yet; on the roadmap ("Settings keeps the app busy as it opens").
 
 - **"the edit sheet didn't grow to full height"** (`ActivityUITests.testEditAnActivity`, 112
   seconds, on 2026-12-19 in #61's first run, CI only; it passed on master's run before, also in 112

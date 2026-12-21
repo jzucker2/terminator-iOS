@@ -10,6 +10,17 @@ priority; **Done** is newest release first, each with the release it shipped in.
 Flaky tests disabled until they're fixed (AGENTS.md, "UI tests must not be flaky"): each with
 where it fails, how, since when, and what it covered. None at the moment.
 
+### Test speed
+
+- [ ] **Settings keeps the app busy as it opens** (CI only, from 0.36.0): on a slow runner,
+  after the tap that opens Settings the app doesn't go idle for 60 seconds, and the test's next
+  step waits up to 3 minutes more; four runs so far, the last two on 2026-12-21 (testing.md's
+  "Known flakes"). Tests still pass, but each stall adds 3 to 5 minutes to a shard. To find out:
+  profile opening Settings on a simulator slowed down (Instruments' Time Profiler, the hang
+  detector), and look at what it does on the main thread as it opens: its `@Query`s, the
+  notification permission read, the Health section, and the widget extension at install, as the
+  first note suggested.
+
 ### Look and feel
 
 - [ ] **Go over the activity's page** (`ActivityDetailView`) on a small phone and an iPad: the
@@ -165,16 +176,6 @@ logs directly from the Collector.
   how many were found, as a Strava sync does. AirNow's and Open-Meteo's older days go a few
   hundred an hour, so a long history can take a while: to decide whether that's worth a
   notification or just a line in Settings while it runs.
-- [ ] **Conditions in the activity lists or Home** (from 0.40.0): only the activity's page shows
-  them, since they're read when it opens (not in `GET /changes`), and a read for each row would be
-  a request per activity. Asked of the server in
-  [terminator#125](https://github.com/jzucker2/terminator/issues/125) (open): a short summary on
-  each activity (temperature, description, AQI and its category, from the source the server
-  picks), in pages and `GET /changes`, with the activity sent again once its conditions are
-  looked up. The app's side, once it ships: keep it on the cached activity (a new schema
-  version) and show it on rows and Home. To decide then: which rows, and how the source's credit
-  shows there.
-
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
@@ -228,16 +229,23 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **An activity's route** (0.41.0): its page shows the route (`summary_polyline`, on every
+- [x] **Conditions in the activity lists or Home** (0.42.0): the rows in Activities and Home's
+  week show the server's conditions summary (`conditions_summary`, its 0.87.0,
+  jzucker2/terminator#125 and #126): the temperature and weather in words, and the AQI with its category and colour, with
+  the source's credit under them in the server's words. Kept on the cached activity (SchemaV16),
+  from every pull; the first after updating is a full one, to fill them (issue #74).
+- [x] **The test shards rebalanced again** (0.42.0): `InjuryUITests` moved to shard 2, as shard 1
+  passed 5 minutes on three runs in a row; the app's tests build without concurrency warnings.
+- [x] **Map** of an activity's route (0.41.0): its page shows the route (`summary_polyline`, on every
   activity the server sends) on Apple's map, or as its outline alone, north up, as the server's
   web app draws it (`RoutePolyline` decodes it as the web app's `decode_polyline` does), with
   its start and finish and the Garmin device's attribution. Kept with the activity (SchemaV15),
   so offline the outline shows; the changes cursor's key moved to `changesCursors.v5`, so the
   first pull after it is a full one and the cached activities get their routes.
-- [x] **Screenshots on the docs** (0.41.0): the README and the Features page show the app,
-  taken by `make screenshots` (`ScreenshotUITests`, skipped unless that runs it) from the
-  simulator with the fake server's made-up data; AGENTS.md says to take them again when a screen
-  they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
+- [x] **The docs site's loose ends** (0.41.0), all but DocC, which stays planned: the README
+  and the Features page show the app, taken by `make screenshots` (`ScreenshotUITests`, skipped
+  unless that runs it) from the simulator with the fake server's made-up data; AGENTS.md says to
+  take them again when a screen they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
 - [x] **Totals by name preset** (0.41.0): Totals splits by name preset as well as by sport
   (`by_preset`, the server's 0.14.0), one at a time as the server takes them, and says that
   activities not named with a preset are left out, as the server leaves them out of the totals.
