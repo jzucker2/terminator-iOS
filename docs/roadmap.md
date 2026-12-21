@@ -229,9 +229,9 @@ logs directly from the Collector.
 
 ## Done
 
-- [x] **Conditions in the activity lists or Home** (0.42.0): the rows in Activities and Home's week show
-  the server's conditions summary (`conditions_summary`, its 0.87.0, jzucker2/terminator#125 and
-  #126): the temperature and weather in words, and the AQI with its category and colour, with
+- [x] **Conditions in the activity lists or Home** (0.42.0): the rows in Activities and Home's
+  week show the server's conditions summary (`conditions_summary`, its 0.87.0,
+  jzucker2/terminator#125 and #126): the temperature and weather in words, and the AQI with its category and colour, with
   the source's credit under them in the server's words. Kept on the cached activity (SchemaV16),
   from every pull; the first after updating is a full one, to fill them (issue #74).
 - [x] **The test shards rebalanced again** (0.42.0): `InjuryUITests` moved to shard 2, as shard 1
@@ -243,9 +243,9 @@ logs directly from the Collector.
   so offline the outline shows; the changes cursor's key moved to `changesCursors.v5`, so the
   first pull after it is a full one and the cached activities get their routes.
 - [x] **The docs site's loose ends** (0.41.0), all but DocC, which stays planned: the README
-  and the Features page show the app, taken by `make screenshots` (`ScreenshotUITests`, skipped unless that runs it) from the
-  simulator with the fake server's made-up data; AGENTS.md says to take them again when a screen
-  they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
+  and the Features page show the app, taken by `make screenshots` (`ScreenshotUITests`, skipped
+  unless that runs it) from the simulator with the fake server's made-up data; AGENTS.md says to
+  take them again when a screen they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
 - [x] **Totals by name preset** (0.41.0): Totals splits by name preset as well as by sport
   (`by_preset`, the server's 0.14.0), one at a time as the server takes them, and says that
   activities not named with a preset are left out, as the server leaves them out of the totals.
