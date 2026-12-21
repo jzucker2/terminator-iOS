@@ -4,7 +4,7 @@ import TerminatorKit
 
 /// Totals of the activities Activities' filter shows, per week, month or year
 /// (`GET /activities/totals`), as a bar chart of distance, time, elevation or count, optionally
-/// split by sport. Read from the server as it shows: it sums every activity, not just the newest
+/// split by sport or by name preset. Read from the server as it shows: it sums every activity, not just the newest
 /// cached ones, so it's online only.
 struct ActivityTotalsView: View {
     @Environment(AppModel.self) private var model
@@ -13,7 +13,7 @@ struct ActivityTotalsView: View {
     let units: UnitSystem
     @State private var period = ActivityTotalsDTO.Period.week
     @State private var measure = Measure.distance
-    @State private var bySport = false
+    @State private var split = ActivityTotalsDTO.Split.none
     @State private var totals: ActivityTotalsDTO?
     @State private var error: String?
     /// Counts the reads started: only the latest one's answer is shown.
@@ -22,7 +22,7 @@ struct ActivityTotalsView: View {
     /// What a read depends on: a new one starts when any changes.
     private struct Request: Equatable {
         var period: ActivityTotalsDTO.Period
-        var bySport: Bool
+        var split: ActivityTotalsDTO.Split
     }
 
     enum Measure: String, CaseIterable, Identifiable {
@@ -45,10 +45,14 @@ struct ActivityTotalsView: View {
                     Picker("Show", selection: $measure) {
                         ForEach(Measure.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    Toggle("By sport", isOn: $bySport)
-                        .accessibilityIdentifier("totals.bySport")
+                    Picker("Split by", selection: $split) {
+                        Text("None").tag(ActivityTotalsDTO.Split.none)
+                        Text("Sport").tag(ActivityTotalsDTO.Split.sport)
+                        Text("Preset").tag(ActivityTotalsDTO.Split.preset)
+                    }
+                    .accessibilityIdentifier("totals.split")
                 } footer: {
-                    if !filter.isEmpty { Text("Only what Activities' filter shows.") }
+                    if let note = Self.note(filtered: !filter.isEmpty, split: split) { Text(note) }
                 }
                 content
             }
@@ -60,8 +64,8 @@ struct ActivityTotalsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .refreshable { await load(Request(period: period, bySport: bySport)) }
-            .task(id: Request(period: period, bySport: bySport)) { await load(Request(period: period, bySport: bySport)) }
+            .refreshable { await load(Request(period: period, split: split)) }
+            .task(id: Request(period: period, split: split)) { await load(Request(period: period, split: split)) }
         }
     }
 
@@ -69,7 +73,7 @@ struct ActivityTotalsView: View {
         if let totals {
             if totals.buckets.isEmpty {
                 ContentUnavailableView("Nothing to add up", systemImage: "chart.bar", description: Text(
-                    filter.isEmpty ? "No activities yet." : "No activities match Activities' filter."
+                    Self.emptyMessage(filtered: !filter.isEmpty, split: split)
                 ))
             } else {
                 Section {
@@ -106,6 +110,12 @@ struct ActivityTotalsView: View {
                     y: .value(measure.rawValue, amount(bucket.sums))
                 )
                 .foregroundStyle(by: .value("Sport", ActivityFilterMenu.sportName(bucket.sportType ?? ActivityFilter.noSport)))
+            } else if totals.buckets.contains(where: { $0.preset != nil }) {
+                BarMark(
+                    x: .value("Period", start, unit: Self.unit(totals.period), calendar: calendar),
+                    y: .value(measure.rawValue, amount(bucket.sums))
+                )
+                .foregroundStyle(by: .value("Preset", bucket.preset ?? ""))
             } else {
                 BarMark(
                     x: .value("Period", start, unit: Self.unit(totals.period), calendar: calendar),
@@ -117,11 +127,33 @@ struct ActivityTotalsView: View {
         .chartYAxisLabel(axisLabel)
     }
 
+    /// What the totals leave out, under the choices: what the filter hides, and by preset, every
+    /// activity that isn't one (the server leaves them out of the totals too).
+    /// Why there's nothing to add up. By preset with the filter on, the filter may be what hides
+    /// them, so it says so.
+    static func emptyMessage(filtered: Bool, split: ActivityTotalsDTO.Split) -> String {
+        switch (filtered, split == .preset) {
+        case (true, true): "None that Activities' filter shows is named with one of your name presets."
+        case (false, true): "No activities named with one of your name presets."
+        case (true, false): "No activities match Activities' filter."
+        case (false, false): "No activities yet."
+        }
+    }
+
+    static func note(filtered: Bool, split: ActivityTotalsDTO.Split) -> String? {
+        switch (filtered, split == .preset) {
+        case (true, true): "Only what Activities' filter shows, named with one of your name presets."
+        case (false, true): "Only activities named with one of your name presets."
+        case (true, false): "Only what Activities' filter shows."
+        case (false, false): nil
+        }
+    }
+
     private func load(_ request: Request) async {
         reads += 1
         let read = reads
         do {
-            let answer = try await model.activityTotals(period: request.period, bySport: request.bySport, filter: filter)
+            let answer = try await model.activityTotals(period: request.period, split: request.split, filter: filter)
             guard read == reads else { return }  // a newer read is on its way
             totals = answer
             error = nil

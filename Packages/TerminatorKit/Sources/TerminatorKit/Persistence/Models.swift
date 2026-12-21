@@ -64,6 +64,8 @@ public final class CachedActivity {
     /// (``ActivityConditions``, as JSON), so its page shows them offline. Not in a pull's answers:
     /// the page reads them each time it opens (``SyncStore/applyConditions(_:to:)``).
     public var conditionsData: Data?
+    /// SchemaV15 (0.41.0): Strava's route as an encoded polyline (``RoutePolyline``); nil without one.
+    public var summaryPolyline: String?
 
     public var syncState: SyncState {
         get { SyncState(rawValue: syncStateRaw) ?? .synced }
@@ -120,6 +122,7 @@ public final class CachedActivity {
         caloriesKcal = dto.caloriesKcal
         averageTempC = dto.averageTempC
         perceivedExertion = dto.perceivedExertion
+        summaryPolyline = dto.summaryPolyline
         // Only the activity's own endpoints send them: a page or `/changes` keeps what's stored.
         if let details = dto.details {
             detailsData = try? JSONCoding.makeEncoder().encode(details)

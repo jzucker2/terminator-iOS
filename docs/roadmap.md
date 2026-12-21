@@ -35,7 +35,6 @@ where it fails, how, since when, and what it covered. None at the moment.
   a day). Switching would mean decoding
   both, saving them with `CachedHome` (a new schema version), and adding them to the server's
   `tests/test_mobile_app.py`; queued changes would then show only after the next pull.
-- [ ] **Map** of an activity's route (`summary_polyline`), with Garmin's attribution.
 - [ ] **Home's "needs doing" beyond the cache**: `missing=` on `GET /activities` (the
   server's 0.50.0) for activities older than the phone keeps, which Home's list can't see now.
   Asked for on the server's roadmap ("The iOS app"). To decide: how far back to ask, and
@@ -167,14 +166,18 @@ logs directly from the Collector.
   hundred an hour, so a long history can take a while: to decide whether that's worth a
   notification or just a line in Settings while it runs.
 - [ ] **Conditions in the activity lists or Home** (from 0.40.0): only the activity's page shows
-  them, since they're read when it opens (not in `GET /changes`). Showing them in a list would
-  need the server to send them with each activity, or a read for each: ask the server first.
+  them, since they're read when it opens (not in `GET /changes`), and a read for each row would be
+  a request per activity. Asked of the server in
+  [terminator#125](https://github.com/jzucker2/terminator/issues/125) (open): a short summary on
+  each activity (temperature, description, AQI and its category, from the source the server
+  picks), in pages and `GET /changes`, with the activity sent again once its conditions are
+  looked up. The app's side, once it ships: keep it on the cached activity (a new schema
+  version) and show it on rows and Home. To decide then: which rows, and how the source's credit
+  shows there.
 
-- [ ] **The docs site's loose ends** (from 0.36.0): screenshots of the app, on the README and
-  the Features page (from the simulator, with `FakeTerminatorServer`'s sample data, never a real
-  account's); and maybe `TerminatorKit`'s API reference with DocC, beside the Sphinx pages. Once
-  the site is live, the server's docs are to link it (its `ios-app.md` and README; asked in
-  jzucker2/terminator#111, open).
+- [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
+  To decide: whether it's worth it for a package only this app uses, and how the site would host
+  it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
@@ -192,8 +195,6 @@ logs directly from the Collector.
   ahead or far back, beside the same days sent again. The cleanup, and refusing such days from
   now on, is the server's: terminator#94. Nothing for the app to do unless the server asks it to
   send older days again.
-- [ ] **Totals by name preset** (0.21.0): the server's totals can split by preset
-  (`by_preset`) as well as by sport; Totals only offers sports.
 - [ ] **Home's rotation after a change to the rules** (0.12.0): Home's yesterday, today and
   tomorrow come from `GET /home`, so a change made offline shows on Profile at once but on Home
   only once it's sent and the next pull brings Home's. Could Home hide the rotation while a
@@ -227,6 +228,19 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **An activity's route** (0.41.0): its page shows the route (`summary_polyline`, on every
+  activity the server sends) on Apple's map, or as its outline alone, north up, as the server's
+  web app draws it (`RoutePolyline` decodes it as the web app's `decode_polyline` does), with
+  its start and finish and the Garmin device's attribution. Kept with the activity (SchemaV15),
+  so offline the outline shows; the changes cursor's key moved to `changesCursors.v5`, so the
+  first pull after it is a full one and the cached activities get their routes.
+- [x] **Screenshots on the docs** (0.41.0): the README and the Features page show the app,
+  taken by `make screenshots` (`ScreenshotUITests`, skipped unless that runs it) from the
+  simulator with the fake server's made-up data; AGENTS.md says to take them again when a screen
+  they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
+- [x] **Totals by name preset** (0.41.0): Totals splits by name preset as well as by sport
+  (`by_preset`, the server's 0.14.0), one at a time as the server takes them, and says that
+  activities not named with a preset are left out, as the server leaves them out of the totals.
 - [x] **Weather and air quality from every source** (0.40.0, #67): an activity's page shows
   "Conditions at the start" as the web app does, each source the server asked (the National
   Weather Service and AirNow's observations, Open-Meteo's models) in its own block with a heading

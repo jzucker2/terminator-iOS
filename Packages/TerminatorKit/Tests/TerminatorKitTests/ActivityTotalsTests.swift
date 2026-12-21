@@ -83,7 +83,7 @@ struct ActivityTotalsTests {
 
     @Test func theTotalsQuerySendsTheFilter() throws {
         let filter = ActivityFilter(sportTypes: ["TrailRun", "Run"], gearIDs: ["g1"], dates: .thisYear)
-        let endpoint = API.activityTotals(period: .week, bySport: true, filter: filter, now: now, calendar: calendar)
+        let endpoint = API.activityTotals(period: .week, split: .sport, filter: filter, now: now, calendar: calendar)
         #expect(endpoint.path == "activities/totals")
         let query = endpoint.query.map { "\($0.name)=\($0.value ?? "")" }
         #expect(query == [
@@ -91,6 +91,8 @@ struct ActivityTotalsTests {
             "after=2026-01-01T05:00:00Z"  // New York's midnight, with its offset
         ])
         #expect(API.activityTotals(period: .month).query.map(\.name) == ["period"])
+        #expect(API.activityTotals(period: .month, split: .preset).query.map { "\($0.name)=\($0.value ?? "")" }
+            == ["period=month", "by_preset=true"])
     }
 
     @Test func decodesTheServersAnswer() throws {
@@ -112,6 +114,12 @@ struct ActivityTotalsTests {
         #expect(bucket.sums == sums)
         #expect(totals.total.count == 3)
         #expect(totals.garminDevices == ["Garmin Forerunner 965"])
+        let byPreset = json.replacingOccurrences(
+            of: "\"sport_type\": \"Run\", \"preset\": null", with: "\"sport_type\": null, \"preset\": \"Leg Day\""
+        )
+        let decoded = try JSONCoding.makeDecoder().decode(ActivityTotalsDTO.self, from: Data(byPreset.utf8))
+        let presetBucket = try #require(decoded.buckets.first)
+        #expect(presetBucket.preset == "Leg Day" && presetBucket.sportType == nil)
     }
 
     @Test func sportsAddUpPerPeriod() throws {
@@ -130,8 +138,12 @@ struct ActivityTotalsTests {
         let all = try await api.send(API.activityTotals(period: .year))
         #expect(all.total.count == 4)
         #expect(all.buckets.map(\.sums.count).reduce(0, +) == 4)
-        let bySport = try await api.send(API.activityTotals(period: .year, bySport: true))
+        let bySport = try await api.send(API.activityTotals(period: .year, split: .sport))
         #expect(Set(bySport.buckets.compactMap(\.sportType)) == ["Run", "WeightTraining", "Yoga"])
+        // By preset, only Leg Day counts ("Leg day", as the presets spell it): the rest aren't one.
+        let byPreset = try await api.send(API.activityTotals(period: .year, split: .preset))
+        #expect(byPreset.buckets.compactMap(\.preset) == ["Leg day"])
+        #expect(byPreset.total.count == 1 && byPreset.buckets.allSatisfy { $0.sportType == nil })
         let runs = try await api.send(API.activityTotals(period: .year, filter: ActivityFilter(sportTypes: ["Run"])))
         #expect(runs.total.count == 2)
         #expect(runs.total.distanceMeters == 8042 + 12070)

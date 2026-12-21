@@ -22,6 +22,7 @@ Run `make help` for the list.
 | What's behind: a newer Xcode, CI's Xcode, the pinned tools | `scripts/check-current.sh` |
 | Build the docs site (needs uv; warnings fail, as in CI) | `make docs`; `make docs-open` opens it |
 | Check the docs' links to other sites | `make docs-linkcheck` |
+| Take the docs' screenshots again, from the simulator with the fake server's made-up data | `make screenshots` |
 | Lint and every test, as CI runs them (the docs aside) | `make check` |
 | Bump the version (every pull request) | `make bump part=patch` (or `minor`, `major`) |
 
