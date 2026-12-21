@@ -123,12 +123,11 @@ final class AppModel {
     let usesPush: Bool
     /// Goes up each time a session ends, so an answer that arrives after can tell it's stale.
     private(set) var sessionNumber = 0
-    /// The user's name presets, read with each refresh for the Rename sheet. Kept only in
-    /// memory: offline before the first answer, the sheet offers none.
-    var namePresets: NamePresets?
-    /// Goes up with each change to the presets from Settings, so a read that started before one
-    /// (a refresh's) doesn't put back what was there.
-    var namePresetsChanges = 0
+    /// "Look up missing weather and air quality": its job followed, and what came of it.
+    var conditionsLookup: ConditionsLookupState?
+    /// How often, and how many times, Settings asks how that job is getting on; tests make it short.
+    var lookupPollInterval: Duration = .seconds(2)
+    var lookupPolls = 30
     /// Each activity's "send its notifications again", by its id: kept here, not on its page,
     /// so leaving the activity while one is on its way doesn't lose it or let it be sent again.
     var notifyAgain: [UUID: ActivityRequestState] = [:]
@@ -410,7 +409,7 @@ final class AppModel {
         serverURL = nil
         Self.forgetServerAnswers()  // the next server may say otherwise
         serverHasWebApp = true
-        namePresets = nil
+        conditionsLookup = nil
         MeasurementKeepLimits.forget()  // the next server may say otherwise
         keepLimits = MeasurementKeepLimits()
         keepLimitsLoaded = false
@@ -458,11 +457,9 @@ final class AppModel {
         defer { syncsRunning -= 1 }
         // Beside the sync: neither waits for the other.
         async let config: Void = loadClientConfig()
-        async let presets: Void = loadNamePresets()
         async let kinds: Void = loadMeasurementKinds()
         let report = await engine.sync(everything ? .everything : .changes)
         await config
-        await presets
         await kinds
         lastReport = .newest(lastReport, report)
         // A `reset` pull starts older pages again (a full Strava sync may have brought older ones).

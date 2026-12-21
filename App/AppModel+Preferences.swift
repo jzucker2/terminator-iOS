@@ -2,8 +2,8 @@ import Foundation
 import TerminatorKit
 
 // Settings › Preferences and Notifications: units, the week's first day, the step goal, the
-// notification switches and the stretch reminder change offline (0.22.0); name presets still
-// need the network (the roadmap's "Name presets offline").
+// notification switches and the stretch reminder change offline (0.22.0), and name presets too
+// (0.43.0), but for going back to their defaults.
 extension AppModel {
     /// Changes preferences: shown at once from the cache, and queued in the outbox a setting at a
     /// time, so it works offline; a refusal puts the server's back and says so in the sync
@@ -15,28 +15,25 @@ extension AppModel {
         Task { await refresh() }
     }
 
-    /// Replaces one sport type's names, in order; none removes the sport type.
+    /// Replaces one sport type's names, in order; none removes the sport type. Shown at once
+    /// from the cache and queued, so it works offline; a refusal puts the server's back and says
+    /// so in the sync banner. Which activities need a name depends on the presets: the pull after
+    /// it's sent brings them (`/changes` says `refetch_activities`).
     func setNamePresets(sport: String, names: [String]) async throws {
-        try await changeNamePresets(API.setNamePresets(sport: sport, names: names))
+        guard let engine else { return }
+        try await engine.changeNamePresets(NamePresetChange(sport: sport, names: names))
+        Task { await refresh() }
     }
 
     func removeNamePresets(sport: String) async throws {
-        try await changeNamePresets(API.removeNamePresets(sport: sport))
+        try await setNamePresets(sport: sport, names: [])
     }
 
-    /// Back to the server's defaults.
+    /// Back to the server's defaults: online only, since only the server knows them, and once
+    /// what's queued for the presets is sent.
     func resetNamePresets() async throws {
-        try await changeNamePresets(API.resetNamePresets())
-    }
-
-    /// Sends a change and keeps the server's answer as the presets. Which activities miss a name
-    /// depends on them, so activities are pulled again (`/changes` says `refetch_activities`).
-    private func changeNamePresets(_ endpoint: Endpoint<NamePresets>) async throws {
-        let session = sessionNumber
-        let presets = try await savingSettings { try await self.api.send(endpoint) }
-        guard phase == .loggedIn, session == sessionNumber else { return }
-        namePresetsChanges += 1
-        namePresets = presets
+        guard let engine else { return }
+        try await savingSettings { try await engine.resetNamePresets() }
         Task { await refresh() }
     }
 }

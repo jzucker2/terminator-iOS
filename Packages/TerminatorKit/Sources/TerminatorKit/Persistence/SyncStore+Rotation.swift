@@ -36,8 +36,8 @@ extension SyncStore {
         try showQueuedRotation()
     }
 
-    /// Undoes a refused change to gear's settings, the rotation or a preference: what the server
-    /// has shows again, under any newer change still queued.
+    /// Undoes a refused change to gear's settings, the rotation, a preference or the name
+    /// presets: what the server has shows again, under any newer change still queued.
     func failSetting(_ operation: OutboxOperation?, message: String) throws {
         switch operation {
         case .setRotation:
@@ -46,6 +46,8 @@ extension SyncStore {
         case .updatePreferences:
             try showQueuedPreferences()
             modelContext.insert(SyncIssue(message: "Couldn't change a setting: \(message)"))
+        case let .changeNamePresets(change):
+            try failNamePresets(change, message: message)
         default:
             try showQueuedGear()
             modelContext.insert(SyncIssue(message: "Couldn't change your gear: \(message)"))

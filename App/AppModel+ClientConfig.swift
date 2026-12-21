@@ -22,17 +22,6 @@ extension AppModel {
         await startHealthObservers()
     }
 
-    /// Reads the user's name presets (`GET /users/me/name-presets`) for the Rename sheet. Offline
-    /// or failing, the last answer stays; an answer for a session that has ended is dropped.
-    func loadNamePresets() async {
-        guard phase == .loggedIn else { return }
-        let session = sessionNumber
-        let changes = namePresetsChanges
-        guard let presets = try? await api.send(API.namePresets()),
-              phase == .loggedIn, sessionNumber == session, namePresetsChanges == changes else { return }
-        namePresets = presets
-    }
-
     /// Makes what's running match the switches, after they change without a relaunch.
     func applyFeatureSwitches() {
         readHealthState()

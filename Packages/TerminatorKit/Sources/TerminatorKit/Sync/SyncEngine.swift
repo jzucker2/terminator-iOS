@@ -137,6 +137,21 @@ public actor SyncEngine {
         kick()
     }
 
+    /// Changes one sport type's name presets: shown at once, and queued.
+    public func changeNamePresets(_ change: NamePresetChange) async throws {
+        try await store.changeNamePresets(change)
+        kick()
+    }
+
+    /// Puts the name presets back to the server's defaults. Online only, since only the server
+    /// knows them, and not while a change to them waits to be sent: it would land on top.
+    public func resetNamePresets() async throws {
+        guard try await !store.hasQueuedNamePresets() else {
+            throw NamePresetChange.Problem(message: "Your changes to the presets are still being sent. Try again once they are.")
+        }
+        try await store.applyNamePresets(try await api.send(API.resetNamePresets()))
+    }
+
     @discardableResult
     public func addInjury(_ fields: InjuryFields) async throws -> UUID {
         let id = try await store.addInjury(fields)
@@ -283,7 +298,8 @@ public actor SyncEngine {
         return SyncReport(outcome: outcome, sent: sent, pending: pending, finishedAt: .now)
     }
 
-    /// Pulls the profile, what changed since the last pull (or everything), the rotation and Home.
+    /// Pulls the profile, what changed since the last pull (or everything), the rotation, the name
+    /// presets and Home.
     private func pullAll(everything: Bool) async throws {
         // Checked before each write, so a cancelled sync (log out) writes nothing more.
         let profile = try await api.send(API.me())
@@ -307,6 +323,10 @@ public actor SyncEngine {
         let rotation = try await api.send(API.rotationRules())
         try Task.checkCancellation()
         try await store.applyRotation(rotation)
+
+        let presets = try await api.send(API.namePresets())
+        try Task.checkCancellation()
+        try await store.applyNamePresets(presets)
 
         let home = try await pullHome()
         try Task.checkCancellation()

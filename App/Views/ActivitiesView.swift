@@ -12,6 +12,8 @@ struct ActivitiesView: View {
     @State private var editing: CachedActivity?
     /// The cached gear, for the context menu's gear.
     @Query private var gear: [CachedGear]
+    /// The name presets, for the context menu's "Name it".
+    @Query private var presetRows: [CachedNamePresets]
     /// What a quick action in the context menu has to say (a refusal, or how a send went).
     @State private var quickMessage: String?
     /// What the list is narrowed to (sports, gear, dates), and what the totals add up.
@@ -48,7 +50,7 @@ struct ActivitiesView: View {
                     }
                     .contextMenu {
                         ActivityQuickMenu(
-                            activity: activity, gear: gear,
+                            activity: activity, gear: gear, presets: presetRows.first?.presets,
                             onRename: { renaming = activity }, onEdit: { editing = activity },
                             onMessage: { quickMessage = $0 }
                         )
@@ -393,6 +395,7 @@ struct RenameActivitySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let activity: CachedActivity
+    @Query private var presetRows: [CachedNamePresets]
     @State private var name = ""
     @State private var onStrava = true
     @State private var error: String?
@@ -402,7 +405,7 @@ struct RenameActivitySheet: View {
             Form {
                 TextField("Name", text: $name)
                     .accessibilityIdentifier("rename.name")
-                let presets = model.namePresets?.forSport(activity.sportType) ?? []
+                let presets = presetRows.first?.presets.forSport(activity.sportType) ?? []
                 if !presets.isEmpty {
                     Section("Your presets") {
                         ForEach(presets, id: \.self) { preset in
@@ -440,7 +443,7 @@ struct RenameActivitySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         // A name typed that's a preset is sent as one, as the server would read it.
-                        let preset = model.namePresets?.find(name)
+                        let preset = presetRows.first?.presets.find(name)
                         Task { await save(preset ?? name, preset: preset != nil) }
                     }
                     .disabled(!ActivityName.isValid(name))  // blank, only spaces, or too long

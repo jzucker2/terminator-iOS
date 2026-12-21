@@ -202,14 +202,17 @@ struct AppModelTests {
         #expect(PushRegistrar.registeredWithActions == true)
     }
 
-    @Test func theUsersPresetsAreReadForTheRenameSheetAndForgottenAtLogOut() async throws {
+    @Test func theUsersPresetsArePulledForTheRenameSheetAndForgottenAtLogOut() async throws {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
-        #expect(model.namePresets?.forSport("Workout") == ["Leg day", "Upper body", "Full body"])
-        #expect(model.namePresets?.find("upper  BODY") == "Upper body")
+        func presets() throws -> NamePresets? {
+            try model.container.mainContext.fetch(FetchDescriptor<CachedNamePresets>()).first?.presets
+        }
+        #expect(try presets()?.forSport("Workout") == ["Leg day", "Upper body", "Full body"])
+        #expect(try presets()?.find("upper  BODY") == "Upper body")
 
         await model.logOut()
-        #expect(model.namePresets == nil)
+        #expect(try presets() == nil)
     }
 
     @Test func aRenameToAPresetClearsWhatHomeAsksFor() async throws {

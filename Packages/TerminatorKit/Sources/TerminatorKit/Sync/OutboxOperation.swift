@@ -25,6 +25,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     /// One of the user's preferences (units, a notification switch…): one queued per setting
     /// (``PreferencesUpdate/parts``), so a newer change to it replaces one queued before.
     case updatePreferences(PreferencesUpdate)
+    /// One sport type's name presets: one queued per sport, so a newer change to it replaces one
+    /// queued before.
+    case changeNamePresets(NamePresetChange)
 
     /// What it changes. A later change to the same thing replaces (or cancels) it.
     public var entityKey: String {
@@ -53,6 +56,8 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             "rotation:rules"
         case let .updatePreferences(update):
             PreferenceGroup.keyPrefix + update.fieldNames
+        case let .changeNamePresets(change):
+            Self.namePresetsKeyPrefix + change.sport
         }
     }
 
@@ -71,6 +76,7 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         case .deleteCheckIn: "delete a check-in"
         case .setRotation: "change the workout rotation"
         case .updatePreferences: "change a setting"
+        case .changeNamePresets: "change name presets"
         }
     }
 
@@ -78,6 +84,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     static func injuryKey(_ id: UUID) -> String { "injury:\(id.uuidString):" }
     /// What every operation on a check-in starts its key with.
     static func checkInKey(injury: UUID, _ id: UUID) -> String { injuryKey(injury) + "checkin:\(id.uuidString):" }
+
+    /// What every name preset change starts its key with.
+    static let namePresetsKeyPrefix = "namePresets:"
 
     static func renameKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):rename" }
     static func editKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):edit" }
@@ -114,6 +123,7 @@ public enum OperationOutcome: Sendable {
     case checkInDeleted(localID: UUID)
     case rotationSet(RotationRules)
     case preferencesUpdated(UserDTO)
+    case namePresetsChanged(NamePresets)
     /// Nothing to send any more (a change to an injury that was never added): just drop it.
     case skipped
 }
