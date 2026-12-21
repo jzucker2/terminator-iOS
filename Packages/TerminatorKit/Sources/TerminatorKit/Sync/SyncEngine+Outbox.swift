@@ -120,16 +120,30 @@ extension SyncEngine {
                 _ = try await api.send(API.deleteDay(day))
             } catch APIError.http(status: 404, _) {}
             return .deletedDay(day)
+        case .updateGear, .setRotation, .updatePreferences, .changeNamePresets:
+            return try await sendSetting(operation)
+        default:
+            return try await sendInjury(operation)
+        }
+    }
+
+    /// A change to gear's settings, the rotation, a preference or the name presets. Each sets
+    /// values or replaces a list whole, so a second try after a lost answer stores the same.
+    private func sendSetting(_ operation: OutboxOperation) async throws -> OperationOutcome {
+        switch operation {
         case let .updateGear(id, change):
             return .gearUpdated(try await api.send(API.updateGear(id, change)))
         case let .setRotation(rules):
-            // It replaces the rules whole, so a second try after a lost answer stores the same.
             return .rotationSet(try await api.send(API.setRotationRules(rules)))
         case let .updatePreferences(update):
-            // It sets values, so a second try after a lost answer sets the same ones.
             return .preferencesUpdated(try await api.send(API.updatePreferences(update)))
+        case let .changeNamePresets(change):
+            let endpoint = change.names.isEmpty
+                ? API.removeNamePresets(sport: change.sport)
+                : API.setNamePresets(sport: change.sport, names: change.names)
+            return .namePresetsChanged(try await api.send(endpoint))
         default:
-            return try await sendInjury(operation)
+            return .skipped  // not a setting: `send` passes only these here
         }
     }
 

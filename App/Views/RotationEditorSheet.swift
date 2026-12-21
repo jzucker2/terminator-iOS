@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import TerminatorKit
 
@@ -9,6 +10,9 @@ struct RotationEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// The rules as shown now (the server's, or a change still queued).
     let current: RotationRules
+    /// Opened to pause workouts (from an injury's page): scrolled to the pause switches.
+    var showsPaused = false
+    @Query private var presetRows: [CachedNamePresets]
 
     /// Each workout's day (1 on), by ``NamePresets/key(_:)``; none: not in the rotation.
     @State private var dayOf: [String: Int] = [:]
@@ -19,7 +23,7 @@ struct RotationEditorSheet: View {
     @State private var confirmingClear = false
 
     private var choices: [RotationRulesCheck.Choice] {
-        RotationRulesCheck.choices(presets: model.namePresets, rules: current)
+        RotationRulesCheck.choices(presets: presetRows.first?.presets, rules: current)
     }
 
     /// The rules as they'd be saved, or why the server would refuse them.
@@ -40,48 +44,56 @@ struct RotationEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                daysSection
-                // Under the days, where it's caused.
-                if case let .failure(problem) = draft {
+            ScrollViewReader { proxy in
+                Form {
+                    daysSection
+                    // Under the days, where it's caused.
+                    if case let .failure(problem) = draft {
+                        Section {
+                            Text(problem.message).foregroundStyle(.red)
+                                .accessibilityIdentifier("rotation.problem")
+                        }
+                    }
+                    pausedSection
                     Section {
-                        Text(problem.message).foregroundStyle(.red)
-                            .accessibilityIdentifier("rotation.problem")
+                        Toggle("Show on Home", isOn: $showOnHome)
+                            .accessibilityIdentifier("rotation.showOnHome")
+                    } footer: {
+                        Text("Home shows what you did yesterday, what's on today and what's next tomorrow.")
+                    }
+                    if let error { Text(error).foregroundStyle(.red) }
+                    if current.isSetUp {
+                        Section {
+                            Button("Clear rotation", role: .destructive) { confirmingClear = true }
+                                .accessibilityIdentifier("rotation.clear")
+                        }
                     }
                 }
-                pausedSection
-                Section {
-                    Toggle("Show on Home", isOn: $showOnHome)
-                        .accessibilityIdentifier("rotation.showOnHome")
-                } footer: {
-                    Text("Home shows what you did yesterday, what's on today and what's next tomorrow.")
+                .navigationTitle("Workout rotation")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            if case let .success(rules) = draft { Task { await save(rules) } }
+                        }
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("rotation.save")
+                    }
                 }
-                if let error { Text(error).foregroundStyle(.red) }
-                if current.isSetUp {
-                    Section {
-                        Button("Clear rotation", role: .destructive) { confirmingClear = true }
-                            .accessibilityIdentifier("rotation.clear")
+                .confirmationDialog("Clear the rotation?", isPresented: $confirmingClear, titleVisibility: .visible) {
+                    Button("Clear rotation", role: .destructive) { Task { await save(.none) } }
+                } message: {
+                    Text("Every workout loses its day. Your presets and activities stay as they are.")
+                }
+                .onAppear(perform: load)
+                // After the first pass has drawn the switches that `load` turned on.
+                .task {
+                    if showsPaused, let first = choices.first(where: { dayOf[$0.id] != nil }) {
+                        proxy.scrollTo("pause.\(first.id)", anchor: .top)
                     }
                 }
             }
-            .navigationTitle("Workout rotation")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if case let .success(rules) = draft { Task { await save(rules) } }
-                    }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("rotation.save")
-                }
-            }
-            .confirmationDialog("Clear the rotation?", isPresented: $confirmingClear, titleVisibility: .visible) {
-                Button("Clear rotation", role: .destructive) { Task { await save(.none) } }
-            } message: {
-                Text("Every workout loses its day. Your presets and activities stay as they are.")
-            }
-            .onAppear(perform: load)
         }
     }
 
@@ -102,7 +114,7 @@ struct RotationEditorSheet: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("rotation.day.\(choice.name)")
             }
-            if model.namePresets == nil {
+            if presetRows.isEmpty {
                 Text("Your name presets show here after a sync.").foregroundStyle(.secondary)
             }
         } header: {
@@ -123,6 +135,7 @@ struct RotationEditorSheet: View {
                 ForEach(inRotation) { choice in
                     Toggle(choice.name, isOn: isPaused(choice))
                         .accessibilityIdentifier("rotation.pause.\(choice.name)")
+                        .id("pause.\(choice.id)")
                 }
             } header: {
                 Text("Paused")

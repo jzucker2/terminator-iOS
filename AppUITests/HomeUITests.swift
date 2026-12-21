@@ -5,14 +5,19 @@ final class HomeUITests: UITestCase {
     func testHomeShowsTheWeekAndOpensAnActivity() throws {
         waitForHome()
         waitForThePull()
-        // The fake server's newest run is today's, so it's always in this week, below the week's
-        // totals and each sport's against last week. It's also under Needs doing, further down:
-        // the first is the week's.
-        let run = app.staticTexts["Morning Run"].firstMatch
-        scrollTo(run)
+        // Each sport against last week, just above the week's activities. Scrolled to itself, not
+        // to the run below it: with only today's run in the week (a Monday), a swipe past the
+        // week's run left only Needs doing's on screen, and the comparison gone with it.
+        let versus = app.staticTexts.matching(identifier: "home.versus").firstMatch
+        scrollTo(versus)
+        XCTAssertTrue(versus.exists, "no comparison with last week")
+        // The fake server's newest run is today's, so it's always in this week, just below (it's
+        // also under Needs doing, which opens Edit). A tap scrolls a row the list has made into
+        // view, where a whole swipe could go past it.
+        let run = app.buttons.matching(
+            NSPredicate(format: "identifier == 'home.week.activity' AND label CONTAINS 'Morning Run'")
+        ).firstMatch
         XCTAssertTrue(run.waitForExistence(timeout: 10))
-        // Each sport against last week, just above the week's activities.
-        XCTAssertTrue(app.staticTexts.matching(identifier: "home.versus").firstMatch.exists, "no comparison with last week")
         run.tap()
         XCTAssertTrue(app.buttons["activity.edit"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.links["activity.strava"].firstMatch.waitForExistence(timeout: 5))

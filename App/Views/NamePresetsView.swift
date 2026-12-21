@@ -1,18 +1,21 @@
+import SwiftData
 import SwiftUI
 import TerminatorKit
 
-/// Settings › Name presets: the quick names the Rename sheet offers, by sport type. Each change is
-/// sent at once (online only, unlike the other preferences: the roadmap's "Name presets
-/// offline"), and the server's answer is what shows.
+/// Settings › Name presets: the quick names the Rename sheet offers, by sport type. Each change
+/// shows at once from the cache and waits in the outbox, like the other preferences, so offline
+/// too; going back to the defaults needs the network, since only the server knows them.
 struct NamePresetsView: View {
     @Environment(AppModel.self) private var model
-    @State private var loading = true
+    @Query private var rows: [CachedNamePresets]
+    @Query(filter: #Predicate<PendingOperation> { $0.entityKey.starts(with: "namePresets:") })
+    private var queued: [PendingOperation]
     @State private var saving = false
     @State private var error: String?
     @State private var addingSport = false
     @State private var confirmingReset = false
 
-    private var presets: NamePresets? { model.namePresets }
+    private var presets: NamePresets? { rows.first?.presets }
 
     var body: some View {
         List {
@@ -45,21 +48,28 @@ struct NamePresetsView: View {
                         .disabled(presets.sports.count >= NamePresets.maxSports)
                         .accessibilityIdentifier("presets.addSport")
                 } footer: {
-                    Text(presets.sports.isEmpty
-                        ? "No presets: renaming takes a name typed in."
-                        : "Renaming an activity offers its sport's names. Swipe to remove a sport's.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(presets.sports.isEmpty
+                            ? "No presets: renaming takes a name typed in."
+                            : "Renaming an activity offers its sport's names. Swipe to remove a sport's.")
+                        if !queued.isEmpty { PresetsNotSentYet() }
+                    }
                 }
                 Section {
                     Button("Reset to the defaults", role: .destructive) { confirmingReset = true }
-                        .disabled(presets.defaults)
+                        .disabled(presets.defaults || model.isOffline || !queued.isEmpty)
                         .accessibilityIdentifier("presets.reset")
                 } footer: {
-                    if presets.defaults { Text("These are the defaults.") }
+                    if presets.defaults {
+                        Text("These are the defaults.")
+                    } else if model.isOffline {
+                        Text("Going back to the defaults needs the network: only the server knows them.")
+                    } else if !queued.isEmpty {
+                        Text("Going back to the defaults waits until your changes are sent.")
+                    }
                 }
-            } else if loading {
-                ProgressView()
             } else {
-                Text("Needs the network.").foregroundStyle(.secondary)
+                Text("Your name presets show after a sync.").foregroundStyle(.secondary)
             }
             if let error {
                 Section { Text(error).foregroundStyle(.secondary) }
@@ -79,10 +89,6 @@ struct NamePresetsView: View {
                 .accessibilityIdentifier("presets.reset.confirm")
         } message: {
             Text("Every sport's names go back to the server's defaults.")
-        }
-        .task {
-            await model.loadNamePresets()
-            loading = false
         }
     }
 
@@ -109,8 +115,13 @@ struct SportPresetsView: View {
     @State private var showingNameAlert = false
     @State private var draft = ""
     @State private var confirmingRemove = false
+    @Query private var rows: [CachedNamePresets]
+    @Query(filter: #Predicate<PendingOperation> { $0.entityKey.starts(with: "namePresets:") })
+    private var queued: [PendingOperation]
 
-    private var names: [String] { model.namePresets?.forSport(sport) ?? [] }
+    private var names: [String] { rows.first?.presets.forSport(sport) ?? [] }
+    /// Whether this sport's change waits to be sent.
+    private var waits: Bool { queued.contains { $0.entityKey == "namePresets:" + sport } }
 
     var body: some View {
         List {
@@ -134,9 +145,12 @@ struct SportPresetsView: View {
                     .disabled(names.count >= NamePresets.maxNamesPerSport)
                     .accessibilityIdentifier("presets.addName")
             } footer: {
-                Text(names.count >= NamePresets.maxNamesPerSport
-                    ? "That's the most a sport can have (\(NamePresets.maxNamesPerSport))."
-                    : "Tap a name to rename it. A sport can have up to \(NamePresets.maxNamesPerSport).")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(names.count >= NamePresets.maxNamesPerSport
+                        ? "That's the most a sport can have (\(NamePresets.maxNamesPerSport))."
+                        : "Tap a name to rename it. A sport can have up to \(NamePresets.maxNamesPerSport).")
+                    if waits { PresetsNotSentYet() }
+                }
             }
             if !names.isEmpty {
                 Section {
@@ -209,6 +223,15 @@ struct SportPresetsView: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// Says a change to the presets waits in the outbox, as the other preferences' label does.
+private struct PresetsNotSentYet: View {
+    var body: some View {
+        Label("Changed here; not sent to the server yet.", systemImage: "icloud.and.arrow.up")
+            .font(.footnote)
+            .accessibilityIdentifier("presets.notSentYet")
     }
 }
 

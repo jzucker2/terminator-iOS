@@ -43,7 +43,9 @@ extension FakeTerminatorServer {
         let error = status == "failed" ? "StravaError: Strava answered 503" : nil
         // Null for jobs that aren't syncs, as the server's.
         let full = state.stravaSyncs.first { $0.jobID == id }?.full
-        return (200, try encoder.encode(JobStatusDTO(jobID: id, status: status, error: error, full: full)))
+        // A lookup's result once it's finished, as the server's (null before).
+        let lookup = id == state.conditions.lookupJobID && status == "finished" ? state.conditions.lookupResult : nil
+        return (200, try encoder.encode(JobStatusDTO(jobID: id, status: status, error: error, full: full, lookup: lookup)))
     }
 }
 

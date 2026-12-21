@@ -53,13 +53,13 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.86.0**
-(weather and air quality from every source, `weather_sources` and `look_up_open_meteo`, and
-which sources it offers, `conditions` in `GET /client-config`; with what 0.76.0 to 0.85.0
-brought: signing up in the app, invites' `link`, Records' `years`, and crash reports' `source`
-and `signature`). `docs/getting-started.md`'s
-"Which server each release needs" lists the oldest server for each of the app's releases; keep
-it true. Keep what the app calls matched to what the server has:
+The app supports the server's current version only; the oldest it supports is **0.88.0**
+(following "Look up missing" until its lookups are done, `GET /activities/conditions/lookup-missing`,
+and each activity's `conditions_summary`; with what 0.76.0 to 0.86.0 brought: signing up in the
+app, invites' `link`, Records' `years`, crash reports' `source` and `signature`, weather and air
+quality from every source, and which sources it offers, `conditions` in `GET /client-config`).
+`docs/getting-started.md`'s "Which server each release needs" lists the oldest server for each
+of the app's releases; keep it true. Keep what the app calls matched to what the server has:
 
 - **When touching an endpoint**, check which server version added it and what it answered
   before. Don't add a check or fallback for a server older than the oldest supported; take out

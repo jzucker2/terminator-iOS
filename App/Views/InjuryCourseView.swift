@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import TerminatorKit
 
@@ -9,6 +10,7 @@ struct InjuryCourseView: View {
     /// Observed: a sync that gives it its server id starts a read. One that removes it while
     /// this shows leaves it deleted, so it's checked before reading it (as the injury's page does).
     let injury: CachedInjury
+    @Query private var presetRows: [CachedNamePresets]
     @State private var days: [CourseDayDTO]?
     @State private var error: String?
     @State private var filter = CourseFilter()
@@ -108,7 +110,7 @@ struct InjuryCourseView: View {
                     }
                 }
             }
-            let presets = Self.presets(model.namePresets)
+            let presets = Self.presets(presetRows.first?.presets)
             if !presets.isEmpty {
                 Section("Name presets") {
                     ForEach(presets, id: \.self) { preset in

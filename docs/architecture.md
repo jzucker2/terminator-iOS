@@ -96,9 +96,9 @@ and the three switches that look them up; `SchemaV14.CachedActivity`, before 0.4
 added its route; `SchemaV15.CachedActivity`, before 0.42.0's SchemaV16 added its conditions
 summary); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
-0.33.0's `CachedRecords`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
+0.33.0's `CachedRecords`; SchemaV17, 0.43.0's `CachedNamePresets`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
 `RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests`,
-`ConditionsStoreTests`, `RouteStoreTests` and `ConditionsSummaryStoreTests` migrate
+`ConditionsStoreTests`, `RouteStoreTests`, `ConditionsSummaryStoreTests` and `NamePresetSyncTests` migrate
 stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
@@ -242,7 +242,7 @@ which the newer waits beside. The row keeps the server's rules beside the shown 
 the newest queued change, or else the server's (`SyncStore.showQueuedRotation`), so a refused
 change gives the server's back. Before a change is queued it's checked as the server checks it
 (`RotationRulesCheck`: two to 7 days, at most 10 workouts a day, each in one day); whether each
-workout is a name preset is the server's to say, since the presets aren't cached. Home's
+workout is a name preset is the server's to say, since the cached presets may be behind its. Home's
 rotation still comes from `/home`, so it shows the old rules until the change is sent and the
 same sync pulls Home again.
 
@@ -446,7 +446,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
 | `PATCH /users/me/preferences` | Safe: it sets values, one setting per queued change, so a second try sets the same (queued since 0.22.0) |
-| `PUT /users/me/name-presets/{sport_type}`, `DELETE /users/me/name-presets[/{sport_type}]` | Safe: a sport's names are replaced whole, and a removal or a reset of what's already gone changes nothing (0.19.0) |
+| `PUT /users/me/name-presets/{sport_type}`, `DELETE /users/me/name-presets[/{sport_type}]` | Safe: a sport's names are replaced whole, and a removal or a reset of what's already gone changes nothing (0.19.0). Queued in the outbox since 0.43.0, one per sport; a reset stays online |
 | `POST /bug-reports` (the server's 0.54.0, older than the oldest supported, so nothing checks for it) | Safe: the bug report screen gives its report one `client_id`, the same on every tap of Send while the report is unchanged, and a new one once it's edited, so an edit isn't taken for the copy already stored (the server's 0.54.0; 0.12.0) |
 | `POST /bug-reports` from "Send crash reports" | Safe: each crash or hang's `client_id` is `metrickit-` and a digest of iOS's report, the same on every try, and it's marked sent only once the server has answered (a `200` for one stored before counts), so one whose answer was lost is stored once (0.39.0) |
 | `POST /gear/{id}/refresh` | Safe: answers `already_queued` |
@@ -456,7 +456,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
 | `POST /activities/{id}/fetch-details` | Safe: it creates nothing; a second try fetches the same details again, one more Strava call (online, on a tap; 0.23.0, the server's 0.68.0) |
 | `POST /activities/{id}/details-job` | Safe: one still waiting for the activity is answered `already_queued` rather than queued twice (0.23.0) |
-| `POST /activities/conditions/lookup-missing` | Safe: one job per user at a time, so a second try while it waits gets the same job (`already_queued`), and one after it ran finds only what's still missing (online, on a tap in Settings; 0.40.0, the server's 0.84.0) |
+| `POST /activities/conditions/lookup-missing` | Safe: one job per user at a time, so a second try while it waits gets the same job (`already_queued`), and one after it ran finds only what's still missing (online, on a tap in Settings; 0.40.0, the server's 0.84.0). Settings then follows the job (`GET /jobs/{id}`, 0.43.0) and says what its `result` queued, then the lookups (`GET /activities/conditions/lookup-missing`, the server's 0.88.0) until they're done |
 
 ## Logging in
 
@@ -792,12 +792,20 @@ time it opens if that failed. One asked for while a read is on its way is read o
 and an answer older than what's stored (an earlier `details_fetched_at`, which the server only
 moves on) is dropped, so a slow one can't put back what a later fetch or sync replaced.
 
-The name presets (`/users/me/name-presets`) are still online only (the roadmap's "Name presets
-offline"): kept only in memory (`AppModel.namePresets`), as each refresh reads them, and their
-changes run one after another on `AppModel` (`savingSettings`); one still waiting when its login
-ends is dropped. A change counts up `namePresetsChanges`, and a refresh's read started before
-it is dropped, so it can't put back what was there. A change to them changes which activities
-miss a name, so the sync after it pulls activities again (`refetch_activities`).
+The name presets (`GET /users/me/name-presets`, 0.43.0) are one row, `CachedNamePresets`, kept
+as JSON like the rotation's rules, and each pull fetches them after the rotation, so renaming,
+the context menu, the rotation's editor and an injury's course offer them offline. A change is
+one sport type's names (`NamePresetChange`, cleaned and checked as the server's `presets.py`
+checks them), queued one per sport (`changeNamePresets`, keyed `namePresets:<sport>`), so a
+newer change to a sport replaces one queued before, except one being sent; it's sent as `PUT
+/users/me/name-presets/{sport}`, or `DELETE` for no names. The row keeps the server's presets
+beside the shown ones, and shows every queued change on top of the server's, oldest first
+(`SyncStore.showQueuedNamePresets`), so a refused one gives that sport's back and the others
+stay. Going back to the defaults (`DELETE /users/me/name-presets`) is online only, since only
+the server knows them (its `DEFAULT_PRESETS`, which no endpoint sends), and is refused while a
+change waits, which would land on top; its answer is stored as the server's
+(`SyncEngine.resetNamePresets`). A change to them changes which activities miss a name, so the
+sync after it's sent pulls activities again (`refetch_activities`).
 
 The **post-run stretch** (the server's 0.56.0) has a section of its own in Settings, cached and
 changed offline like the other preferences (`stretch_reminders`, `stretch_window_h`, `run_stretch_notified_at`): its

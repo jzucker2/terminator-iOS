@@ -101,21 +101,9 @@ where it fails, how, since when, and what it covered. None at the moment.
   - **A cache that can't be opened**: handled since 0.9.0 (start over, or wait for the
     unlock); a UI test of two launches, the first leaving a store no version matches, would
     check the alert and Start Over through the screens.
-- [ ] **Name presets offline**: left out of "Preferences offline" (0.22.0), which queues units,
-  the week's first day, the step goal and the notification switches. Name presets are read live
-  from the server and their edits (per sport: set, remove; reset to the defaults) need the
-  network. Offline would mean caching them (a new model, so a schema version) and queueing each
-  edit in the outbox. To decide: one operation per sport (a later edit replaces it) or the
-  whole set; and how a queued edit shows on activities' "Needs a name", which the server works
-  out from the presets (the next pull after it's sent brings the right badges, as now).
 
 ### Profile, settings and accounts
 
-- [ ] **Suggest pausing workouts from an injury's page**, as the server's web app does: a
-  current injury's page offers to pause rotation workouts (opening the rotation's editor, or a
-  short list of the rotation's workouts). Left out of 0.12.0's rotation setup to go with
-  "Dates in an injury's check-ins, and its page cleaned up". To decide: whether it suggests
-  which workouts (by the injury's body part) or lists them all.
 ### Metrics and logs
 
 - [ ] **MetricKit, what's left** ([terminator#120](https://github.com/jzucker2/terminator/issues/120)):
@@ -171,11 +159,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Look up missing: say when it's done** (from 0.40.0): Settings says the lookups are
-  queued (the `202`), but doesn't follow the job (`GET /jobs/{id}`) to say when they're done or
-  how many were found, as a Strava sync does. AirNow's and Open-Meteo's older days go a few
-  hundred an hour, so a long history can take a while: to decide whether that's worth a
-  notification or just a line in Settings while it runs.
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
@@ -228,6 +211,31 @@ logs directly from the Collector.
   made offline.)
 
 ## Done
+
+- [x] **Name presets offline** (0.43.0): the presets are kept in the cache (SchemaV17), pulled
+  with each sync, so renaming, the context menu, the rotation's editor and an injury's course
+  offer them offline too. A change to a sport's names shows at once and waits in the outbox, one
+  per sport (a later change to the sport replaces it), sent as the server's `PUT` or `DELETE
+  /users/me/name-presets/{sport}`; a refused one puts that sport's back and says so in the sync
+  banner, and Settings says when one isn't sent yet. Going back to the defaults stays online,
+  since only the server knows them, and waits until what's queued is sent. "Needs a name" comes
+  right with the pull after a change is sent, as before.
+- [x] **Look up missing: say when it's done** (0.43.0): once the press's job has queued the
+  lookups, Settings follows them (`GET /activities/conditions/lookup-missing`, the server's
+  0.88.0, asked for in [terminator#127](https://github.com/jzucker2/terminator/issues/127) and
+  added by its #128; issue #78): how many have run so far, then, once done, what they found,
+  weather and air quality apart, and how many gave up after retries. It asks every 5 seconds,
+  as the server allows, for up to 10 minutes, then says to look back later. Opening Settings
+  picks up lookups still under way from a press before the app opened. Decided: a line in
+  Settings, no notification. The oldest supported server is now **0.88.0**.
+- [x] **Suggest pausing workouts from an injury's page** (0.43.0): a current injury's page, with
+  a rotation set up, has the server's web app's line and a button that opens the rotation's
+  editor at its pause switches. Decided: no suggestion by body part, as the web app makes none.
+- [x] **Look up missing: say what it queued** (0.43.0): Settings follows the lookup's job
+  (`GET /jobs/{id}`) and says what it queued, from its `result`: how many activities were
+  missing some, the lookups queued, the older ones left for a later hour, and those tried in
+  the last 30 days that found nothing. Kept on the model, so leaving Settings doesn't lose it.
+  Then what the lookups found ("Look up missing: say when it's done").
 
 - [x] **Conditions in the activity lists or Home** (0.42.0): the rows in Activities and Home's
   week show the server's conditions summary (`conditions_summary`, its 0.87.0,

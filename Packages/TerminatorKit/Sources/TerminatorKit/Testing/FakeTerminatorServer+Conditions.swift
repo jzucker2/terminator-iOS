@@ -1,8 +1,8 @@
 import Foundation
 
-/// The fake server's weather and air quality (the server's 0.84.0 to 0.86.0): what each activity's
+/// The fake server's weather and air quality (the server's 0.84.0 to 0.88.0): what each activity's
 /// `GET /activities/{id}/conditions` answers, which sources `GET /client-config` offers, and the
-/// "Look up missing" job.
+/// "Look up missing" job and where its lookups have got to.
 public struct FakeConditions: Sendable {
     /// Each activity's answer; one not here has none (nothing looked up, or nothing found).
     public var byActivity: [UUID: ActivityConditions] = [:]
@@ -15,6 +15,22 @@ public struct FakeConditions: Sendable {
     /// queueing another; and how many times it was asked for.
     public var lookupJobID: String?
     public var lookupsAsked = 0
+    /// What a lookup job answers once it's finished (`GET /jobs/{id}`'s `result`).
+    public var lookupResult = ConditionsLookupResult(activities: 2, queued: 3)
+    /// Whether "Look up missing" has been pressed (or was before, for a test that starts there):
+    /// until it is, where its lookups have got to answers `404`, as the server's.
+    public var lookupPressed = false
+    /// What `GET /activities/conditions/lookup-missing` answers, in turn, the last again once
+    /// they're used up; `queueing` is the press's job's, while it's queued or started. By default
+    /// the press's three lookups, one running, then all three run with two found.
+    public var lookupProgress = [
+        ConditionsLookupProgress(lookups: 3, waiting: 2, running: 1, done: false),
+        ConditionsLookupProgress(
+            lookups: 3, finished: 3, found: 2, done: true,
+            byKind: ["weather": .init(lookups: 2, found: 2), "air_quality": .init(lookups: 1, found: 0)]
+        )
+    ]
+    public var lookupProgressAsked = 0
 }
 
 extension FakeTerminatorServer {
@@ -24,6 +40,7 @@ extension FakeTerminatorServer {
         switch (method, parts.count, parts.last) {
         case ("POST", 3, "lookup-missing") where parts[1] == "conditions":
             state.conditions.lookupsAsked += 1
+            state.conditions.lookupPressed = true
             if let job = state.conditions.lookupJobID, state.jobs[job] == "queued" {
                 return (202, try encoder.encode(ConditionsLookupQueued(jobID: job, alreadyQueued: true)))
             }
@@ -31,6 +48,8 @@ extension FakeTerminatorServer {
             state.conditions.lookupJobID = job
             state.jobs[job] = "queued"
             return (202, try encoder.encode(ConditionsLookupQueued(jobID: job)))
+        case ("GET", 3, "lookup-missing") where parts[1] == "conditions":
+            return try lookupProgress(state: &state)
         case ("GET", 3, "conditions"):
             guard let id = UUID(uuidString: parts[1]), state.activities.contains(where: { $0.id == id }) else {
                 return (404, try encoder.encode(["detail": "Activity not found"]))
@@ -39,6 +58,25 @@ extension FakeTerminatorServer {
         default:
             return nil
         }
+    }
+}
+
+extension FakeTerminatorServer {
+    /// Where the lookups have got to: the next scripted answer, `queueing` while the press's job
+    /// waits (and then not done), as the server works it out.
+    private func lookupProgress(state: inout State) throws -> (Int, Data?) {
+        guard state.conditions.lookupPressed, let last = state.conditions.lookupProgress.last else {
+            return (404, try encoder.encode(["detail": "No lookups asked for"]))
+        }
+        let answers = state.conditions.lookupProgress
+        let turn = state.conditions.lookupProgressAsked
+        state.conditions.lookupProgressAsked += 1
+        var progress = turn < answers.count ? answers[turn] : last
+        if let job = state.conditions.lookupJobID, ["queued", "started"].contains(state.jobs[job]) {
+            progress.queueing = true
+            progress.done = false
+        }
+        return (200, try encoder.encode(progress))
     }
 }
 

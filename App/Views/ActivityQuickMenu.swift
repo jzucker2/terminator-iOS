@@ -10,6 +10,8 @@ struct ActivityQuickMenu: View {
     let activity: CachedActivity
     /// The cached gear, so gear can be picked offline too.
     let gear: [CachedGear]
+    /// The cached name presets (nil before the first pull), offered offline too.
+    let presets: NamePresets?
     let onRename: () -> Void
     let onEdit: () -> Void
     /// What a quick action has to say: a refusal, or how sending the notifications went.
@@ -18,7 +20,7 @@ struct ActivityQuickMenu: View {
     var body: some View {
         Button("Rename", systemImage: "pencil", action: onRename)
         Button("Edit", systemImage: "slider.horizontal.3", action: onEdit)
-        let presets = model.namePresets?.forSport(activity.sportType) ?? []
+        let presets = presets?.forSport(activity.sportType) ?? []
         if !presets.isEmpty {
             Menu("Name it", systemImage: "text.badge.checkmark") {
                 ForEach(presets, id: \.self) { preset in

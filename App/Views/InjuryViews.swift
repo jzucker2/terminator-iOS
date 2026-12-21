@@ -115,6 +115,7 @@ struct InjuryDetailView: View {
             Section { header }
             actions
             painChart
+            if injury.isCurrent { PauseWorkoutsSection() }
             Section {
                 NavigationLink {
                     InjuryCourseView(injury: injury)

@@ -76,6 +76,9 @@ public actor SyncEngine {
     private var running: Task<SyncReport, Never>?
     /// The sync that callers arriving while one runs share (see ``sync(_:)``).
     private var followUp: Task<SyncReport, Never>?
+    /// Going back to the default name presets, while it's on its way: ``cancelSyncs()`` stops it
+    /// too, so an answer arriving after logging out isn't stored in the wiped cache.
+    private var resetting: Task<Void, any Error>?
     private var followUpPull = Pull.none
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
@@ -135,6 +138,31 @@ public actor SyncEngine {
     public func setRotation(_ rules: RotationRules) async throws {
         try await store.setRotation(rules)
         kick()
+    }
+
+    /// Changes one sport type's name presets: shown at once, and queued.
+    public func changeNamePresets(_ change: NamePresetChange) async throws {
+        try await store.changeNamePresets(change)
+        kick()
+    }
+
+    /// Puts the name presets back to the server's defaults. Online only, since only the server
+    /// knows them, and not while a change to them waits to be sent: it would land on top.
+    public func resetNamePresets() async throws {
+        // Kept before anything is awaited, the check included, so a ``cancelSyncs()`` at any
+        // point of it stops it.
+        let reset = Task { [api, store] in
+            guard try await !store.hasQueuedNamePresets() else {
+                throw NamePresetChange.Problem(message: "Your changes to the presets are still being sent. Try again once they are.")
+            }
+            try Task.checkCancellation()
+            let presets = try await api.send(API.resetNamePresets())
+            try Task.checkCancellation()
+            try await store.applyNamePresets(presets)
+        }
+        resetting = reset
+        defer { if resetting == reset { resetting = nil } }
+        try await reset.value
     }
 
     @discardableResult
@@ -224,6 +252,10 @@ public actor SyncEngine {
     public func cancelSyncs() async {
         retry?.cancel()
         retry = nil
+        if let resetting {
+            resetting.cancel()
+            _ = try? await resetting.value
+        }
         let tasks = [running, followUp].compactMap(\.self)
         // No history read starts while this runs (it ends cancelled), and every one under way is
         // stopped and waited for, also one that started during a wait here.
@@ -283,7 +315,8 @@ public actor SyncEngine {
         return SyncReport(outcome: outcome, sent: sent, pending: pending, finishedAt: .now)
     }
 
-    /// Pulls the profile, what changed since the last pull (or everything), the rotation and Home.
+    /// Pulls the profile, what changed since the last pull (or everything), the rotation, the name
+    /// presets and Home.
     private func pullAll(everything: Bool) async throws {
         // Checked before each write, so a cancelled sync (log out) writes nothing more.
         let profile = try await api.send(API.me())
@@ -307,6 +340,10 @@ public actor SyncEngine {
         let rotation = try await api.send(API.rotationRules())
         try Task.checkCancellation()
         try await store.applyRotation(rotation)
+
+        let presets = try await api.send(API.namePresets())
+        try Task.checkCancellation()
+        try await store.applyNamePresets(presets)
 
         let home = try await pullHome()
         try Task.checkCancellation()

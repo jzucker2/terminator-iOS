@@ -56,13 +56,151 @@ extension AppModelTests {
         #expect(UserDefaults.standard.data(forKey: AppModel.conditionsKey) == nil)
     }
 
-    @Test func lookingUpWhatsMissingSaysWhatCameOfIt() async throws {
+    /// The model's waits shortened, so following the job and the lookups takes no time.
+    private func followQuickly() {
+        model.lookupPollInterval = .milliseconds(1)
+        model.lookupProgressInterval = .milliseconds(1)
+    }
+
+    @Test func lookingUpWhatsMissingSaysWhatItQueuedThenWhatItFound() async throws {
         try await loggedInAndSynced()
-        #expect(await model.lookUpMissingConditions().hasPrefix("Looking them up."))
-        #expect(await model.lookUpMissingConditions().hasPrefix("Already looking them up."))
-        #expect(server.withState { $0.conditions.lookupsAsked } == 2)
+        followQuickly()
+        let result = ConditionsLookupResult(activities: 20, queued: 8, deferred: 12)
+        let done = ConditionsLookupProgress(
+            lookups: 8, finished: 8, found: 3, done: true, byKind: ["weather": .init(lookups: 8, found: 3)]
+        )
+        server.withState {
+            $0.conditions.lookupResult = result
+            $0.conditions.lookupProgress = [ConditionsLookupProgress(lookups: 8, waiting: 8, done: false), done]
+        }
+        await model.lookUpMissingConditions()
+        // The fake's job starts at the first ask and finishes at the second; then the lookups,
+        // waiting, then done.
+        #expect(model.conditionsLookup == ConditionsLookupState(message: result.message, progress: done.message))
+        #expect(server.withState { $0.conditions.lookupsAsked } == 1)
+        #expect(server.withState { $0.conditions.lookupProgressAsked } == 2)  // not asked again once done
+    }
+
+    @Test func lookupsStillGoingWhenItStopsFollowingSaySo() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        model.lookupProgressPolls = 3
+        let going = ConditionsLookupProgress(lookups: 4, running: 1, finished: 1, found: 1, done: false)
+        server.withState { $0.conditions.lookupProgress = [going] }
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.progress == going.message! + " The rest go on: look back here later.")
+        #expect(model.conditionsLookup?.running == false)  // pressing again is allowed
+        #expect(server.withState { $0.conditions.lookupProgressAsked } == 3)
+
+        // Opening Settings again asks once more, and once they're done says what they found,
+        // under what the press queued.
+        let queued = model.conditionsLookup?.message
+        let done = ConditionsLookupProgress(lookups: 4, finished: 4, found: 3, done: true)
+        server.withState { $0.conditions.lookupProgress = [done] }
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup == ConditionsLookupState(message: queued, progress: done.message))
+        // Done: opening it again asks no more.
+        await model.resumeConditionsLookup()
+        #expect(server.withState { $0.conditions.lookupProgressAsked } == 4)
+    }
+
+    @Test func lookupsStillGoingWhenSettingsOpensAgainAreFollowedOn() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        model.lookupProgressPolls = 1
+        let going = ConditionsLookupProgress(lookups: 4, running: 1, finished: 1, done: false)
+        let done = ConditionsLookupProgress(lookups: 4, finished: 4, done: true)
+        server.withState { $0.conditions.lookupProgress = [going] }
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.unfinished == true)
+        model.lookupProgressPolls = 5
+        server.withState { $0.conditions.lookupProgress = [going, going, done]; $0.conditions.lookupProgressAsked = 0 }
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup?.progress == done.message)
+        #expect(model.conditionsLookup?.running == false)
+        #expect(model.conditionsLookup?.unfinished == false)
+    }
+
+    @Test func noLookupsToFollowShowOnlyWhatWasQueued() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        // Nothing was missing: the server has no lookups to count.
+        server.withState {
+            $0.conditions.lookupResult = ConditionsLookupResult(activities: 0, queued: 0)
+            $0.conditions.lookupProgress = [ConditionsLookupProgress(lookups: 0, done: true)]
+        }
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup == ConditionsLookupState(message: "Nothing to look up."))
+
+        // And a 404 (the press forgotten, as after a week) stops following, saying nothing more.
+        server.withState { $0.conditions.lookupProgress = [] }
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup == ConditionsLookupState(message: "Nothing to look up."))
+    }
+
+    @Test func lookupsUnderWayArePickedUpWhenSettingsOpens() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        // Not pressed (404), or pressed with every lookup done: nothing to show.
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup == nil)
+        server.withState {
+            $0.conditions.lookupPressed = true
+            $0.conditions.lookupProgress = [ConditionsLookupProgress(lookups: 2, finished: 2, found: 2, done: true)]
+        }
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup == nil)
+
+        // Pressed before the app opened, and still going: followed until done.
+        let done = ConditionsLookupProgress(lookups: 2, finished: 2, found: 1, done: true)
+        server.withState {
+            $0.conditions.lookupProgressAsked = 0
+            $0.conditions.lookupProgress = [ConditionsLookupProgress(lookups: 2, waiting: 2, done: false), done]
+        }
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup == ConditionsLookupState(progress: done.message))
+        // One followed here already isn't asked about again.
+        await model.resumeConditionsLookup()
+        #expect(server.withState { $0.conditions.lookupProgressAsked } == 2)
+    }
+
+    @Test func lookupsFollowedAsTheUserLogsOutArentShown() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        let route = "GET activities/conditions/lookup-missing"
+        server.gate.hold(route)
+        let following = Task { await model.lookUpMissingConditions() }
+        await server.gate.arrival(of: route)
+        await model.logOut()
+        server.gate.release(route)
+        await following.value
+        #expect(model.conditionsLookup == nil)  // the answer was the last user's
+    }
+
+    @Test func aLookupStillQueuedSaysSoAndOneThatFailsSaysWhy() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        model.lookupPolls = 0  // neither followed: what's said when it's queued stands
+        model.lookupProgressPolls = 0
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Looking them up.") == true)
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Already looking them up.") == true)
+        #expect(model.conditionsLookup?.running == false)
+
+        model.lookupPolls = 30
+        model.lookupProgressPolls = 120
+        server.withState { $0.stravaSyncFails = true; $0.jobs = [:] }  // the fake's jobs then fail
+        let asked = server.withState { $0.conditions.lookupProgressAsked }
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Couldn't look them up: ") == true)
+        #expect(server.withState { $0.conditions.lookupProgressAsked } == asked)  // a failed press has none to follow
+
         server.isOffline = true
-        #expect(await !model.lookUpMissingConditions().hasPrefix("Looking"))  // the error, said
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.message?.hasPrefix("Looking") == false)  // the error, said
+        await model.logOut()
+        #expect(model.conditionsLookup == nil)
     }
 
     @Test func aSwitchChangesAtOnceAndIsSent() async throws {
