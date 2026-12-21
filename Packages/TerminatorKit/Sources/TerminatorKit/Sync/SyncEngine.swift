@@ -149,10 +149,13 @@ public actor SyncEngine {
     /// Puts the name presets back to the server's defaults. Online only, since only the server
     /// knows them, and not while a change to them waits to be sent: it would land on top.
     public func resetNamePresets() async throws {
-        guard try await !store.hasQueuedNamePresets() else {
-            throw NamePresetChange.Problem(message: "Your changes to the presets are still being sent. Try again once they are.")
-        }
+        // Kept before anything is awaited, the check included, so a ``cancelSyncs()`` at any
+        // point of it stops it.
         let reset = Task { [api, store] in
+            guard try await !store.hasQueuedNamePresets() else {
+                throw NamePresetChange.Problem(message: "Your changes to the presets are still being sent. Try again once they are.")
+            }
+            try Task.checkCancellation()
             let presets = try await api.send(API.resetNamePresets())
             try Task.checkCancellation()
             try await store.applyNamePresets(presets)

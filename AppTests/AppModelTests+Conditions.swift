@@ -91,6 +91,34 @@ extension AppModelTests {
         #expect(model.conditionsLookup?.progress == going.message! + " The rest go on: look back here later.")
         #expect(model.conditionsLookup?.running == false)  // pressing again is allowed
         #expect(server.withState { $0.conditions.lookupProgressAsked } == 3)
+
+        // Opening Settings again asks once more, and once they're done says what they found,
+        // under what the press queued.
+        let queued = model.conditionsLookup?.message
+        let done = ConditionsLookupProgress(lookups: 4, finished: 4, found: 3, done: true)
+        server.withState { $0.conditions.lookupProgress = [done] }
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup == ConditionsLookupState(message: queued, progress: done.message))
+        // Done: opening it again asks no more.
+        await model.resumeConditionsLookup()
+        #expect(server.withState { $0.conditions.lookupProgressAsked } == 4)
+    }
+
+    @Test func lookupsStillGoingWhenSettingsOpensAgainAreFollowedOn() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        model.lookupProgressPolls = 1
+        let going = ConditionsLookupProgress(lookups: 4, running: 1, finished: 1, done: false)
+        let done = ConditionsLookupProgress(lookups: 4, finished: 4, done: true)
+        server.withState { $0.conditions.lookupProgress = [going] }
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.unfinished == true)
+        model.lookupProgressPolls = 5
+        server.withState { $0.conditions.lookupProgress = [going, going, done]; $0.conditions.lookupProgressAsked = 0 }
+        await model.resumeConditionsLookup()
+        #expect(model.conditionsLookup?.progress == done.message)
+        #expect(model.conditionsLookup?.running == false)
+        #expect(model.conditionsLookup?.unfinished == false)
     }
 
     @Test func noLookupsToFollowShowOnlyWhatWasQueued() async throws {
