@@ -51,6 +51,10 @@ second, so the app needs nothing for it.)
 - **A test that failed only because the simulator didn't launch the app runs once more**
   (`scripts/retry-launch-failures.sh`), in a second `xcodebuild` of just those tests; any other
   failure fails the shard with no retry ("Known flakes", and AGENTS.md's rule).
+- **A stall is sampled as it happens** (`scripts/watch-ui-stalls.sh`, from 0.44.0): beside the
+  tests, a watcher samples the app's threads when XCTest has waited 15 seconds for it to go idle,
+  and the shard's results, log and samples are kept as `test-results-<shard>` then, as when it
+  fails. It costs nothing until a stall: one look at the log's last line every 5 seconds.
 - **"App build, unit and UI tests"** passes only when every shard passed (or all were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
@@ -169,6 +173,27 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   `profile.settings` was tapped, and the next step came 87 seconds after that. Four runs make it
   the app's, not the runner's: something keeps the main thread busy when Settings opens on a slow
   simulator. Not fixed yet; on the roadmap ("Settings keeps the app busy as it opens").
+  **A fifth, in #77's first run (0.43.0)**: `SettingsUITests.testLogOutEverywhereCanBeCancelled`,
+  the class's third test, on shard 1. The app was slow before Settings too (4 to 6 seconds a look
+  at Profile's bar, against under 1), then didn't go idle for 60 seconds after the tap, and the
+  next step came 84 seconds after that. That run passed, so CI kept nothing of it.
+  **Profiled in 0.44.0** (Instruments' Time Profiler, the app launched with `-ui-testing
+  -ui-testing-logged-in` and a throwaway UI test opening Settings three times; on an M-series Mac,
+  so far faster than a runner): Settings took 1.5 to 1.8 seconds to show each time, with a hang
+  of 0.3 to 0.7 seconds on the main thread each time, and the second and third opens cost more
+  than the first. About 45% of the main thread in those hangs was the Swift runtime looking up a
+  protocol conformance (`swift_conformsToProtocolMaybeInstantiateSuperclasses`), most of it for
+  SwiftUI reading the views' properties (`DynamicPropertyCache.fields(of:)`) and some for
+  Foundation's attributed strings (`AttributeScope.scopeDescription`); the rest was SwiftUI making
+  and sizing Settings' list, and about 15% XCTest reading the screen. A Release build was the same
+  (1.5 to 1.6 seconds, the same 45%), so it isn't the debug build. A cost, then, that a runner
+  several times slower makes seconds long, but nothing that would take a minute: the minute is
+  still unexplained. So from 0.44.0 CI watches for it: `scripts/watch-ui-stalls.sh` runs beside
+  each shard's tests, and when XCTest's "Wait for … to idle" has been the log's last line for 15
+  seconds it samples the app's threads for 10 seconds (at most once a minute, three times a run),
+  with a warning in the log; the shard's result bundle, log and samples are then kept as
+  `test-results-<shard>` even when it passes. The next stall's samples say what the main thread
+  is doing.
 
 - **"the edit sheet didn't grow to full height"** (`ActivityUITests.testEditAnActivity`, 112
   seconds, on 2026-12-19 in #61's first run, CI only; it passed on master's run before, also in 112

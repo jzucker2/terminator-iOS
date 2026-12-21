@@ -14,12 +14,14 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 - [ ] **Settings keeps the app busy as it opens** (CI only, from 0.36.0): on a slow runner,
   after the tap that opens Settings the app doesn't go idle for 60 seconds, and the test's next
-  step waits up to 3 minutes more; four runs so far, the last two on 2026-12-21 (testing.md's
-  "Known flakes"). Tests still pass, but each stall adds 3 to 5 minutes to a shard. To find out:
-  profile opening Settings on a simulator slowed down (Instruments' Time Profiler, the hang
-  detector), and look at what it does on the main thread as it opens: its `@Query`s, the
-  notification permission read, the Health section, and the widget extension at install, as the
-  first note suggested.
+  step waits up to 3 minutes more; five runs so far, the last in #77's first run (testing.md's
+  "Known flakes"). Tests still pass, but each stall adds 3 to 5 minutes to a shard. 0.44.0
+  profiled it on a Mac: opening Settings costs 0.3 to 0.7 seconds of main-thread hang, about
+  half of it the Swift runtime looking up protocol conformances for SwiftUI, the same in Release,
+  which doesn't explain a minute. CI now samples the app's threads when it stalls and keeps them
+  (`scripts/watch-ui-stalls.sh`, the shard's `test-results-<shard>`): what's left is to read the
+  next stall's samples, then make Settings lighter to open where they point (fewer views made at
+  once, Devices and the like loaded only when opened).
 
 ### Look and feel
 
