@@ -161,6 +161,10 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Read which sports take which gear from the server**: once `GET /labels` says which sport
+  types each gear kind is for (asked for in
+  [terminator#131](https://github.com/jzucker2/terminator/issues/131), open), read them from there
+  instead of `SportType.gearKind`, and check its copy in `ServerIconTests`.
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
@@ -214,6 +218,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The quick menu offers gear only for sports done in it** (0.45.0): an activity's quick
+  menu offered every pair of shoes for any sport, a workout or yoga too. It now offers shoes for
+  runs, walks and hikes, bikes for rides ("Bikes"), and nothing for the rest; Edit still offers
+  all gear, as the server's edit form does. The app keeps the sports for each kind itself
+  (`SportType.gearKind`) until the server lists them in `GET /labels`, asked for in
+  [terminator#131](https://github.com/jzucker2/terminator/issues/131).
 - [x] **The test shards rebalanced for shard 3** (0.45.0): `QuietDayUITests` moved to shard 2, as
   shard 3 passed 5 minutes on two of 0.44.0's three runs (up to 6.9, most of it the unit tests on a
   slow runner) and is where new tests land; from the class times, each shard about 4.5 to 5.5

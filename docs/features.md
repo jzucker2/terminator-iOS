@@ -29,8 +29,9 @@ server's made-up data (`make screenshots`).
   too), and change its sport type, gear, description, commute and trainer on Strava. On iPad they're a list beside the selected activity.
   Sports, gear and name presets have the server web app's icons and names. Rename offers
   your presets. Each activity links to Strava ("View on Strava"). Today's rows are highlighted.
-  Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
-  notifications again, without opening it. Filter the list by sport (or "Running, every kind"),
+  Touch and hold one in the list to rename it with a preset, pick its shoes (a run, walk or hike)
+  or bike (a ride), or send its notifications again, without opening it; a workout or yoga has no
+  gear to pick there, though Edit still offers all of it. Filter the list by sport (or "Running, every kind"),
   gear and date, and see
   totals of what the filter matches per week, month or year, charted by sport or by name preset
   (0.41.0; only activities named with a preset count there), which need the network. An activity's page can have the server get its full details from Strava, which a
