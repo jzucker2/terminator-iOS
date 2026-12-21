@@ -43,7 +43,8 @@ server's made-up data (`make screenshots`).
 - **Route** (0.41.0): an activity recorded with GPS shows its route on Apple's map, or as its
   outline alone, north up, as the server's web app draws it, with its start and finish, and the
   Garmin device it was recorded on, as Garmin asks. Kept with the activity: offline, the
-  outline shows, since the map needs the network.
+  outline shows, since the map needs the network. The map's tiles come from Apple, which sees
+  the area shown; the outline sends nothing anywhere.
 
   <img src="images/activity.png" alt="An activity's route on a map" width="240">
   <img src="images/activity-shape.png" alt="The same route as its outline, north up" width="240">
