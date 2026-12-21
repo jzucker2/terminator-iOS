@@ -165,6 +165,21 @@ extension StoreSuites {
             #expect(try shown()?.presets.forSport("Run") == ["Tempo", "Long run"])
         }
 
+        @Test func aResetAnsweredAfterLoggingOutIsntStored() async throws {
+            let engine = try await makeEngine()
+            await engine.sync()
+            let route = "DELETE users/me/name-presets"
+            server.gate.hold(route)
+            let resetting = Task { try await engine.resetNamePresets() }
+            await server.gate.arrival(of: route)
+            // As log out does: syncs stopped, then the cache wiped.
+            await engine.cancelSyncs()
+            try await engine.store.wipe()
+            server.gate.release(route)
+            _ = try? await resetting.value
+            #expect(try shown() == nil)
+        }
+
         @Test func loggingOutForgetsThem() async throws {
             let engine = try await makeEngine()
             await engine.sync()

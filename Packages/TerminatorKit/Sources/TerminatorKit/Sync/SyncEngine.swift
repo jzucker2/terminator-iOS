@@ -76,6 +76,9 @@ public actor SyncEngine {
     private var running: Task<SyncReport, Never>?
     /// The sync that callers arriving while one runs share (see ``sync(_:)``).
     private var followUp: Task<SyncReport, Never>?
+    /// Going back to the default name presets, while it's on its way: ``cancelSyncs()`` stops it
+    /// too, so an answer arriving after logging out isn't stored in the wiped cache.
+    private var resetting: Task<Void, any Error>?
     private var followUpPull = Pull.none
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
@@ -149,7 +152,14 @@ public actor SyncEngine {
         guard try await !store.hasQueuedNamePresets() else {
             throw NamePresetChange.Problem(message: "Your changes to the presets are still being sent. Try again once they are.")
         }
-        try await store.applyNamePresets(try await api.send(API.resetNamePresets()))
+        let reset = Task { [api, store] in
+            let presets = try await api.send(API.resetNamePresets())
+            try Task.checkCancellation()
+            try await store.applyNamePresets(presets)
+        }
+        resetting = reset
+        defer { if resetting == reset { resetting = nil } }
+        try await reset.value
     }
 
     @discardableResult
@@ -239,6 +249,10 @@ public actor SyncEngine {
     public func cancelSyncs() async {
         retry?.cancel()
         retry = nil
+        if let resetting {
+            resetting.cancel()
+            _ = try? await resetting.value
+        }
         let tasks = [running, followUp].compactMap(\.self)
         // No history read starts while this runs (it ends cancelled), and every one under way is
         // stopped and waited for, also one that started during a wait here.
