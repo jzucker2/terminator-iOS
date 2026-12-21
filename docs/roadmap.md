@@ -175,11 +175,9 @@ logs directly from the Collector.
   version) and show it on rows and Home. To decide then: which rows, and how the source's credit
   shows there.
 
-- [ ] **The docs site's loose ends** (from 0.36.0): screenshots of the app, on the README and
-  the Features page (from the simulator, with `FakeTerminatorServer`'s sample data, never a real
-  account's); and maybe `TerminatorKit`'s API reference with DocC, beside the Sphinx pages. Once
-  the site is live, the server's docs are to link it (its `ios-app.md` and README; asked in
-  jzucker2/terminator#111, open).
+- [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
+  To decide: whether it's worth it for a package only this app uses, and how the site would host
+  it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
 - [ ] **Try the Health backfill's background task on a phone** (0.30.0): its
   `BGContinuedProcessingTask` hasn't been tried on one yet; the tests cover the backfill itself,
   which runs the same with or without it. Check on a phone that iOS shows its progress, that it goes on after
@@ -236,6 +234,10 @@ logs directly from the Collector.
   its start and finish and the Garmin device's attribution. Kept with the activity (SchemaV15),
   so offline the outline shows; the changes cursor's key moved to `changesCursors.v5`, so the
   first pull after it is a full one and the cached activities get their routes.
+- [x] **Screenshots on the docs** (0.41.0): the README and the Features page show the app,
+  taken by `make screenshots` (`ScreenshotUITests`, skipped unless that runs it) from the
+  simulator with the fake server's made-up data; AGENTS.md says to take them again when a screen
+  they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
 - [x] **Totals by name preset** (0.41.0): Totals splits by name preset as well as by sport
   (`by_preset`, the server's 0.14.0), one at a time as the server takes them, and says that
   activities not named with a preset are left out, as the server leaves them out of the totals.

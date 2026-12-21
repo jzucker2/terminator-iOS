@@ -36,7 +36,7 @@ SHARD_RESULT = $(or $(RESULT),build/Shard-$(SHARD).xcresult)
 APP_PRODUCT = $(DERIVED)/Build/Products/Debug-iphonesimulator/Terminator.app
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit test-ui test-shard test check bump release-notes clean
+.PHONY: help bootstrap tools project open build lint lint-fix secrets-check test-kit test-unit screenshots test-ui test-shard test check bump release-notes clean
 
 GITLEAKS_IMAGE ?= ghcr.io/gitleaks/gitleaks:v8.30.1
 # Colour off for gitleaks' git: colour codes in its diffs make it see no files and pass.
@@ -97,6 +97,9 @@ test-kit: ## TerminatorKit's unit tests (fast; runs on the Mac, no simulator)
 
 test-unit: project ## The app's unit tests on the simulator
 	$(XCODEBUILD) test -only-testing:TerminatorTests $(RESULT_ARG) $(QUIET)
+
+screenshots: project ## The docs' screenshots into docs/images, from the simulator with the fake server's data
+	scripts/screenshots.sh
 
 test-ui: project ## The UI tests on the simulator (PARALLEL=1: two at once), against the built-in fake server
 	$(XCODEBUILD) test -only-testing:TerminatorUITests $(PARALLEL_UI) $(RESULT_ARG) $(QUIET)

@@ -15,6 +15,14 @@ that syncs your Strava activities and Apple Health data
 works offline, sends Apple Health data to your server in the background, has a Home and Lock
 Screen widget, and gets the server's push notifications for new activities.
 
+<p>
+  <img src="docs/images/home.png" alt="Home: today's steps, the workout rotation and this week's totals" width="240">
+  <img src="docs/images/activities.png" alt="Activities: the list, with Totals, Records and the filter" width="240">
+  <img src="docs/images/activity.png" alt="An activity's page: its stats, shoes and route on a map" width="240">
+</p>
+
+*The built-in fake server's made-up data (`make screenshots`).*
+
 **Docs: <https://jzucker2.github.io/terminator-iOS/>**, with
 [Features](https://jzucker2.github.io/terminator-iOS/features.html),
 [Getting started](https://jzucker2.github.io/terminator-iOS/getting-started.html),

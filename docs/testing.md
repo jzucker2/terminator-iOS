@@ -40,7 +40,9 @@ second, so the app needs nothing for it.)
   `SHARD_1_CLASSES` and `SHARD_2_CLASSES`; shard 3 is everything else, the unit tests included,
   so a new test can't be left out. A shard fails if it ran no tests, and `make test-shard`
   fails if a class is listed twice or a list names a
-  class that doesn't exist.
+  class that doesn't exist. `ScreenshotUITests` is in shard 3 too, as a skip: it throws
+  `XCTSkip` before launching the app unless `make screenshots` runs it (with `SCREENSHOTS_DIR`),
+  so it costs no time there. Its one fixed pause, for the map's tiles, runs only then.
 - **A shard builds, warms up the simulator, then tests** (`build-for-testing`,
   `scripts/warm-up-simulator.sh`, `test-without-building`). The warm-up boots the simulator and
   launches the app with `simctl` until a launch takes under 15 seconds (at most 6 launches), so

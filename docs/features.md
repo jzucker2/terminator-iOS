@@ -1,6 +1,10 @@
 # Features
 
-What the app does, by screen and by what runs behind it.
+What the app does, by screen and by what runs behind it. The screenshots show the built-in fake
+server's made-up data (`make screenshots`).
+
+<img src="images/home.png" alt="Home: today's steps, the workout rotation and this week's totals" width="240">
+<img src="images/activities.png" alt="Activities: the list, with Totals, Records and the filter" width="240">
 
 - **Sign up** in the app, on a server that takes sign-ups (with an invite code when it asks for
   one), and log in at once. An invite link or QR code from the server's Admin opens sign-up with
@@ -40,6 +44,9 @@ What the app does, by screen and by what runs behind it.
   outline alone, north up, as the server's web app draws it, with its start and finish, and the
   Garmin device it was recorded on, as Garmin asks. Kept with the activity: offline, the
   outline shows, since the map needs the network.
+
+  <img src="images/activity.png" alt="An activity's route on a map" width="240">
+  <img src="images/activity-shape.png" alt="The same route as its outline, north up" width="240">
 - **Weather and air quality** (0.40.0): an outdoor activity's page shows the conditions at its
   start, as the server looked them up from each source you turned on in Settings: the weather
   from the National Weather Service and the air quality from AirNow (the US only), and both from
@@ -48,6 +55,8 @@ What the app does, by screen and by what runs behind it.
   off until you turn it on, since it sends the start's location to that service; Settings shows
   only those the server has set up, and **Look up missing** asks the server for activities
   without them.
+
+  <img src="images/activity-conditions.png" alt="Conditions at the start: the weather and air quality from each source, with their credits" width="240">
 - **Records:** your fastest three efforts at each distance (400m, 1K, 1 mile, 5K and so on), all
   time or in a year, from Activities or Profile; each opens its run. It says how many runs have
   no full details yet, so their best efforts may be missing, and lists them. The last answer is

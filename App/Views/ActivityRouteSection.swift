@@ -50,7 +50,7 @@ struct ActivityRouteSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 12) {
                         Label { Text("Start") } icon: { Dot(color: .green) }
-                        Label { Text("Finish") } icon: { Dot(color: .red) }
+                        Label { Text("Finish") } icon: { Dot(color: .red, ring: true) }
                         if style == .shape || model.isOffline {
                             Text("North up")
                         }
@@ -79,12 +79,14 @@ private struct RouteMap: View {
         Map(initialPosition: .region(Self.region(coordinates)), interactionModes: []) {
             MapPolyline(coordinates: coordinates)
                 .stroke(.orange, lineWidth: 4)
-            if let start = coordinates.first {
-                Annotation("Start", coordinate: start) { Dot(color: .green, size: 12) }
+            // The finish a ring and the start a dot drawn after it, so a loop's, at the same
+            // place, shows both.
+            if let finish = coordinates.last {
+                Annotation("Finish", coordinate: finish) { Dot(color: .red, size: 18, ring: true) }
                     .annotationTitles(.hidden)
             }
-            if let finish = coordinates.last {
-                Annotation("Finish", coordinate: finish) { Dot(color: .red, size: 12) }
+            if let start = coordinates.first {
+                Annotation("Start", coordinate: start) { Dot(color: .green, size: 10) }
                     .annotationTitles(.hidden)
             }
         }
@@ -133,11 +135,11 @@ private struct RouteShape: View {
                     for point in shape.points.dropFirst() { path.addLine(to: place(point)) }
                 }
                 .stroke(.orange, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                if let first = shape.points.first {
-                    Dot(color: .green, size: 10).position(place(first))
-                }
                 if let last = shape.points.last {
-                    Dot(color: .red, size: 10).position(place(last))
+                    Dot(color: .red, size: 16, ring: true).position(place(last))
+                }
+                if let first = shape.points.first {
+                    Dot(color: .green, size: 9).position(place(first))
                 }
             }
         }
@@ -150,15 +152,25 @@ private struct RouteShape: View {
     }
 }
 
+/// A start's filled dot, or a finish's ring, which leaves room inside it for a loop's start.
 private struct Dot: View {
     let color: Color
     var size: CGFloat = 8
+    var ring = false
 
     var body: some View {
-        Circle()
-            .fill(color)
-            .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        Group {
+            if ring {
+                Circle()
+                    .strokeBorder(color, lineWidth: max(2, size / 6))
+                    .background(Circle().strokeBorder(.white, lineWidth: max(3, size / 4)).padding(-1))
+            } else {
+                Circle()
+                    .fill(color)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }

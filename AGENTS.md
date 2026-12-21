@@ -97,6 +97,7 @@ Use the Makefile (`make help` lists everything).
 | Lint and every test | `make check` |
 | Scan every commit for secrets (Docker) | `make secrets-check` |
 | Build the docs site (needs uv; warnings fail) | `make docs` (`make docs-open` to look at it) |
+| Take the docs' screenshots again (simulator, fake server) | `make screenshots` |
 | Bump the version | `make bump part=patch` (or `minor`, `major`) |
 | What's behind: Xcode, the pinned tools | `scripts/check-current.sh` |
 
@@ -481,6 +482,14 @@ even after a later commit removes it.
   `docs/index.md`. Link between pages with plain relative links (`testing.md#a-heading`), which
   work on GitHub and on the site, and to anything outside `docs/` with a full GitHub URL. The
   README stays short: what the app is, the badges, a quick start and links to the site.
+- **Screenshots** (`docs/images/`, on the README and `docs/features.md`) show the app as it is.
+  A change to a screen they show (its layout, its words, what it lists), or to the fake server's
+  sample data they're taken from, takes them again in the same change: `make screenshots`, which
+  runs `ScreenshotUITests` on the simulator against the built-in fake server, so they hold only its
+  made-up data, never a real account's. Look at each before committing (a map's tiles can be
+  missing, a sheet can be half open). A new screen worth showing gets a step in
+  `ScreenshotUITests` and a place on the page. The class is skipped unless `make screenshots` runs
+  it, so it costs CI's shard nothing.
 - Change the page about what you changed, in the same change: `docs/architecture.md` for sync,
   threads and storage, `docs/testing.md` for how the tests run and their speed,
   `docs/device-setup.md` for signing, entitlements and push, and
