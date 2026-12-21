@@ -186,7 +186,7 @@ public enum SchemaV14: VersionedSchema {
 
     public static var models: [any PersistentModel.Type] {
         [
-            CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
+            SchemaV14.CachedActivity.self, CachedMeasurement.self, CachedDay.self, CachedProfile.self,
             PendingOperation.self, SyncIssue.self, CachedGear.self, CachedInjury.self, CachedCheckIn.self,
             CachedHome.self, CachedRotation.self, CachedRecords.self
         ]

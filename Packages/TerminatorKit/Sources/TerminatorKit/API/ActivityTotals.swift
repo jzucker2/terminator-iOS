@@ -179,21 +179,32 @@ public struct ActivityTotalsDTO: Codable, Sendable, Equatable {
         }
     }
 
+    /// What each period's total is split by, if anything: one at a time, as the server takes them.
+    /// By preset, an activity counts when it was renamed with one or its name is one (ignoring
+    /// case and spacing), and the rest are left out, totals included.
+    public enum Split: String, CaseIterable, Sendable, Hashable {
+        case none, sport, preset
+    }
+
     public struct Bucket: Codable, Sendable, Hashable {
         /// The period's first day, in the server's time zone.
         public var start: DayKey
         /// Set when asked by sport ("unknown" for none).
         public var sportType: String?
+        /// Set when asked by name preset (the server's 0.14.0): the preset, spelled as in the
+        /// user's presets.
+        public var preset: String?
         public var sums: Sums
 
-        public init(start: DayKey, sportType: String? = nil, sums: Sums) {
+        public init(start: DayKey, sportType: String? = nil, preset: String? = nil, sums: Sums) {
             self.start = start
             self.sportType = sportType
+            self.preset = preset
             self.sums = sums
         }
 
         private enum CodingKeys: String, CodingKey {
-            case start
+            case start, preset
             case sportType = "sport_type"
         }
 
@@ -201,6 +212,7 @@ public struct ActivityTotalsDTO: Codable, Sendable, Equatable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             start = try container.decode(DayKey.self, forKey: .start)
             sportType = try container.decodeIfPresent(String.self, forKey: .sportType)
+            preset = try container.decodeIfPresent(String.self, forKey: .preset)
             sums = try Sums(from: decoder)  // the sums are the bucket's own keys
         }
 
@@ -208,20 +220,25 @@ public struct ActivityTotalsDTO: Codable, Sendable, Equatable {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(start, forKey: .start)
             try container.encodeIfPresent(sportType, forKey: .sportType)
+            try container.encodeIfPresent(preset, forKey: .preset)
             try sums.encode(to: encoder)
         }
     }
 }
 
 public extension API {
-    /// Totals per `period`, one bucket per period (and per sport, with `bySport`), of the
-    /// activities `filter` matches. Weeks start on the user's preference. Online only.
+    /// Totals per `period`, one bucket per period (and per sport or name preset, with `split`),
+    /// of the activities `filter` matches. Weeks start on the user's preference. Online only.
     static func activityTotals(
-        period: ActivityTotalsDTO.Period, bySport: Bool = false, filter: ActivityFilter = ActivityFilter(),
-        now: Date = .now, calendar: Calendar = .current
+        period: ActivityTotalsDTO.Period, split: ActivityTotalsDTO.Split = .none,
+        filter: ActivityFilter = ActivityFilter(), now: Date = .now, calendar: Calendar = .current
     ) -> Endpoint<ActivityTotalsDTO> {
         var query = [URLQueryItem(name: "period", value: period.rawValue)]
-        if bySport { query.append(URLQueryItem(name: "by_sport", value: "true")) }
+        switch split {
+        case .none: break
+        case .sport: query.append(URLQueryItem(name: "by_sport", value: "true"))
+        case .preset: query.append(URLQueryItem(name: "by_preset", value: "true"))
+        }
         return Endpoint(.get, "activities/totals", query: query + filter.query(now: now, calendar: calendar))
     }
 }

@@ -56,6 +56,9 @@ final class ActivityUITests: UITestCase {
         // A row's label and value read as one element: matched by what it contains.
         let aqi = conditions.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "AQI 40 Good (O3)"))
         XCTAssertTrue(aqi.firstMatch.exists, "the air quality didn't show its AQI in words")
+        // Its route, above them: the sample run has one, on a map or as its shape.
+        XCTAssertTrue(app.descendants(matching: .any)["activity.route"].exists, "the run's route didn't show")
+        XCTAssertTrue(app.descendants(matching: .any)["activity.routeStyle"].exists)
     }
 
     func testFilteringActivitiesTheirTotalsAndRecords() throws {

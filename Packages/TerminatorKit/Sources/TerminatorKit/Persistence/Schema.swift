@@ -425,7 +425,7 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
     public static var schemas: [any VersionedSchema.Type] {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
          SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
-         SchemaV14.self]
+         SchemaV14.self, SchemaV15.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -437,7 +437,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         // SchemaV11's time zone and full details likewise: the first pull, a full one, fills them.
         // SchemaV12's goals and admin flag too: no change is coloured, nor full sync offered, till then.
         // SchemaV13's records start empty: Records reads them when it opens. SchemaV14's
-        // conditions too, each activity's page reading its own, and its switches till the pull.)
+        // conditions too, each activity's page reading its own, and its switches till the pull.
+        // SchemaV15's routes likewise: the first pull after it, a full one, fills them.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -451,7 +452,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self),
             .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self),
             .lightweight(fromVersion: SchemaV12.self, toVersion: SchemaV13.self),
-            .lightweight(fromVersion: SchemaV13.self, toVersion: SchemaV14.self)
+            .lightweight(fromVersion: SchemaV13.self, toVersion: SchemaV14.self),
+            .lightweight(fromVersion: SchemaV14.self, toVersion: SchemaV15.self)
         ]
     }
 }

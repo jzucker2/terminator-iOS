@@ -494,7 +494,7 @@ public extension FakeTerminatorServer {
         state.activities[0].gearID = "g1001"
         // Its full details fetched by the server on its own, as it does for a new activity.
         fillDetails(&state.activities[2], fetchedAt: now - day * 2.2)
-        addSampleConditions(&state)
+        addSampleExtras(&state)
         return state
     }
 }

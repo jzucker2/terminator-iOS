@@ -273,6 +273,9 @@ struct ActivityDetailView: View {
                         .accessibilityIdentifier("activity.missing")
                 }
 
+                if let polyline = activity.summaryPolyline, !polyline.isEmpty {
+                    ActivityRouteSection(polyline: polyline, attribution: activity.attribution)
+                }
                 if let details = activity.details, !details.isEmpty {
                     ActivityDetailsSections(details: details, units: units)
                 }

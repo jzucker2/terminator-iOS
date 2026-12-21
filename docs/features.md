@@ -28,14 +28,18 @@ What the app does, by screen and by what runs behind it.
   Touch and hold one in the list to rename it with a preset, pick its shoes or gear, or send its
   notifications again, without opening it. Filter the list by sport (or "Running, every kind"),
   gear and date, and see
-  totals of what the filter matches per week, month or year, charted by sport (totals need the
-  network). An activity's page can have the server get its full details from Strava, which a
+  totals of what the filter matches per week, month or year, charted by sport or by name preset
+  (0.41.0; only activities named with a preset count there), which need the network. An activity's page can have the server get its full details from Strava, which a
   sync leaves out (the description, laps, splits and best efforts among them), or in the
   background when Strava is busy, and get them again once it has them. They're kept with the
   activity, so they show offline, with its calories, temperature and perceived exertion.
   A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
   them too. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
   as the server's web app does.
+- **Route** (0.41.0): an activity recorded with GPS shows its route on Apple's map, or as its
+  outline alone, north up, as the server's web app draws it, with its start and finish, and the
+  Garmin device it was recorded on, as Garmin asks. Kept with the activity: offline, the
+  outline shows, since the map needs the network.
 - **Weather and air quality** (0.40.0): an outdoor activity's page shows the conditions at its
   start, as the server looked them up from each source you turned on in Settings: the weather
   from the National Weather Service and the air quality from AirNow (the US only), and both from

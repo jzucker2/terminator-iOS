@@ -92,11 +92,12 @@ activity's `detailsFetchedAt`; `SchemaV10.CachedProfile` and `SchemaV10.CachedAc
 perceived exertion and full details; `SchemaV11.CachedProfile`, before 0.27.0's SchemaV12 added
 measurement goals and whether the user is an admin; `SchemaV13.CachedActivity` and
 `SchemaV13.CachedProfile`, before 0.40.0's SchemaV14 added an activity's weather and air quality
-and the three switches that look them up); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+and the three switches that look them up; `SchemaV14.CachedActivity`, before 0.41.0's SchemaV15
+added its route); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
 0.33.0's `CachedRecords`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
-`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests` and
-`ConditionsStoreTests` migrate
+`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests`,
+`ConditionsStoreTests` and `RouteStoreTests` migrate
 stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
@@ -343,7 +344,9 @@ costs one full pull. 0.19.0 kept it under a new key, so its first pull was a ful
 from before may be older than the server's recording of check-ins' deletions. 0.23.0 did again,
 so every cached activity gets its `details_fetched_at`: changes alone would bring it only for
 those changed since, and the rest would offer to get details the server already has. 0.24.0 did
-again, so every cached activity gets its calories, temperature and perceived exertion.
+again, so every cached activity gets its calories, temperature and perceived exertion, and
+0.41.0 again, so every cached activity gets its route (`summary_polyline`, SchemaV15): of the
+newest 600 at once, and of older ones as the list reads them again.
 
 **Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
 
