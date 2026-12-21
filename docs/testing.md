@@ -51,6 +51,10 @@ second, so the app needs nothing for it.)
 - **A test that failed only because the simulator didn't launch the app runs once more**
   (`scripts/retry-launch-failures.sh`), in a second `xcodebuild` of just those tests; any other
   failure fails the shard with no retry ("Known flakes", and AGENTS.md's rule).
+- **A stall is sampled as it happens** (`scripts/watch-ui-stalls.sh`, from 0.44.0): beside the
+  tests, a watcher samples the app's threads when XCTest has waited 15 seconds for it to go idle,
+  and the shard's results, log and samples are kept as `test-results-<shard>` then, as when it
+  fails. It costs nothing until a stall: one look at the log's last line every 5 seconds.
 - **"App build, unit and UI tests"** passes only when every shard passed (or all were skipped
   because only docs changed, `scripts/ci-changes.sh`). It's the check to require on master.
 - **Runs are cancelled** when a newer commit is pushed to the same branch (`concurrency`).
@@ -102,6 +106,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 | Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
 | --- | --- | --- | --- |
+| 0.44.0 | Settings, Home; Login, Preferences, Injury; Profile, Activity, QuietDay, unit tests | Before, 0.43.0's three full runs (#77): 6.6, 5.5, 4.3 (Settings 392 seconds, one stall opening it; Login 164, Home 72, Injury 49, Preferences 45; Activity 125, Profile 66); 3.5, 6.8, 5.2 (Settings 211; Login 176, Preferences 103, Home 71, Injury 54; Activity 160, Profile 76); and 3.9, 6.6, 4.9 (Settings 230; Login 198, Home 78, Preferences 67, Injury 55; Activity 134, Profile 71). After, from the last two runs' class times: about 4.8 to 5.1, 5.3 to 5.6, and 4.9 to 5.2. Its first two runs (#79): 5.7, 4.8, 4.9 (Settings 291, its runner slow throughout but no stall; Login 184, Injury 61, Preferences 43; Activity 138, Profile 48) and 4.5, 4.2, 5.7 (Settings 207, Home 60; Login 164; Activity 158, Profile 109, against 48 on the run before). Shard 2 is under 5 minutes on both; to judge again on the next runs, since each of the others passed 5 once on a slow runner | Shard 2 passed 5 minutes on all three runs, about 6.6 to 6.8 on the last two, while shard 1 took 3.5 to 3.9 without a stall. Home (71 to 78 seconds) evens them best; Injury (about 50) would have left shard 2 near 5.8. A stall opening Settings ("Settings keeps the app busy as it opens") now costs shard 1 a little more |
 | 0.41.1 | Settings; Login, Home, Preferences, Injury; Profile, Activity, QuietDay, unit tests | Before, three runs: 6.5, 4.1, 4.1 (0.41.0's master run before it: Settings 359 seconds); 5.3, 4.3, 4.9 and 5.3, 8.9, 4.5 (#75's two runs: Settings 215 and 279, Injury 41 and 33; Login 169 and 178, Home 47 and 83, Preferences 38 and 265; Activity 197 and 120, Profile 49 and 61). Shard 2's 8.9 and master's 6.5 were each one stall opening Settings ("Known flakes"). After, from those class times without the stalls: about 4.7, 4.9, 4.5. Measured: 3.1, 5.5, 4.2 (#76's run: Settings 185 seconds with no stall, Login 196) and 4.5, 4.8, 5.8 (master after it: Settings 261, Profile 169, its rotation test 138 of them finding a menu's "Day 1" on a slow runner). A different shard passed 5 minutes on each, from one slow class each time, so nothing was moved again | Shard 1 passed 5 minutes on three runs in a row, Settings alone 3.6 to 6 minutes. Injury, its only other class, moved to shard 2 |
 | 0.40.1 | Settings, Injury; Login, Home, Preferences; Profile, Activity, QuietDay, unit tests | Before: 3.8, 4.9, 6.0 (0.40.0's last run: Settings 228 seconds; Login 179, Home 58, Preferences 55; Activity 146, Profile 141, QuietDay 16 and the rest 55). After, from those class times: about 4.9, 4.9, 4.9. Its first run: 3.7, 6.1, 4.6 (Settings 181, Injury 39; Login 198, Preferences 96, Home 72; Activity 138, Profile 66, QuietDay 24 and the rest 47), with the 167 tests all run once. Shard 2's classes didn't change, but its runner was slow throughout (its first launch 97 seconds against 30, the name presets test 96 against 55, with a 19-second wait for the app to idle), and shards 1 and 3 ran faster than their class times. To judge again on the next runs: shard 2 over 5 minutes a second time means rebalancing it | Shard 3 passed 5 minutes, grown over the releases since 0.19.0. No whole class evened it (QuietDay to shard 1 still left 5.7), so Profile's injury check-in (65 seconds, its longest) became a class of its own, `InjuryUITests`, in shard 1 |
 | 0.19.0 | Settings; Login, Home, Preferences; Profile, Activity, QuietDay, unit tests | Before: 4.6, 3.2, 4.4 and 7.0, 3.9, 3.8 (0.19.0's first two runs with the new name presets test in Settings; master had 3.9, 3.8, 3.6). After, from the first run's class times: about 3.3, 4.3, 4.4 | 0.19.0's name presets UI test (72 and 82 seconds on CI, about 20 of them the simulator's first keyboard) made shard 1 more than a minute longer than another on two runs. Shard 1 is one class, so the test moved to a class of its own, `PreferencesUITests`, in shard 2, the fastest. The second run's 7.0 was partly a slow runner: `testReportABug` took 185 seconds against 76 the run before |
@@ -168,6 +173,27 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   `profile.settings` was tapped, and the next step came 87 seconds after that. Four runs make it
   the app's, not the runner's: something keeps the main thread busy when Settings opens on a slow
   simulator. Not fixed yet; on the roadmap ("Settings keeps the app busy as it opens").
+  **A fifth, in #77's first run (0.43.0)**: `SettingsUITests.testLogOutEverywhereCanBeCancelled`,
+  the class's third test, on shard 1. The app was slow before Settings too (4 to 6 seconds a look
+  at Profile's bar, against under 1), then didn't go idle for 60 seconds after the tap, and the
+  next step came 84 seconds after that. That run passed, so CI kept nothing of it.
+  **Profiled in 0.44.0** (Instruments' Time Profiler, the app launched with `-ui-testing
+  -ui-testing-logged-in` and a throwaway UI test opening Settings three times; on an M-series Mac,
+  so far faster than a runner): Settings took 1.5 to 1.8 seconds to show each time, with a hang
+  of 0.3 to 0.7 seconds on the main thread each time, and the second and third opens cost more
+  than the first. About 45% of the main thread in those hangs was the Swift runtime looking up a
+  protocol conformance (`swift_conformsToProtocolMaybeInstantiateSuperclasses`), most of it for
+  SwiftUI reading the views' properties (`DynamicPropertyCache.fields(of:)`) and some for
+  Foundation's attributed strings (`AttributeScope.scopeDescription`); the rest was SwiftUI making
+  and sizing Settings' list, and about 15% XCTest reading the screen. A Release build was the same
+  (1.5 to 1.6 seconds, the same 45%), so it isn't the debug build. A cost, then, that a runner
+  several times slower makes seconds long, but nothing that would take a minute: the minute is
+  still unexplained. So from 0.44.0 CI watches for it: `scripts/watch-ui-stalls.sh` runs beside
+  each shard's tests, and when XCTest's "Wait for … to idle" has been the log's last line for 15
+  seconds it samples the app's threads for 10 seconds (at most once a minute, three times a run),
+  with a warning in the log; the shard's result bundle, log and samples are then kept as
+  `test-results-<shard>` even when it passes. The next stall's samples say what the main thread
+  is doing.
 
 - **"the edit sheet didn't grow to full height"** (`ActivityUITests.testEditAnActivity`, 112
   seconds, on 2026-12-19 in #61's first run, CI only; it passed on master's run before, also in 112

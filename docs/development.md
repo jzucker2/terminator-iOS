@@ -19,6 +19,7 @@ Run `make help` for the list.
 | App unit tests / UI tests | `make test-unit` / `make test-ui` (`PARALLEL=1`: two simulators at once) |
 | A third of the app's tests, as CI's three runners split them | `make test-shard SHARD=1` (or `2`, `3`) |
 | Each CI shard's phases and test classes' times, for balancing them | `scripts/shard-times.sh [run id]` |
+| Sample the app's threads when a UI test waits on it to go idle (CI runs it beside each shard) | `scripts/watch-ui-stalls.sh <test log> <output folder>` |
 | What's behind: a newer Xcode, CI's Xcode, the pinned tools | `scripts/check-current.sh` |
 | Build the docs site (needs uv; warnings fail, as in CI) | `make docs`; `make docs-open` opens it |
 | Check the docs' links to other sites | `make docs-linkcheck` |

@@ -137,21 +137,40 @@ jobs:
       # running the UI tests on two clones of it: see docs/testing.md.
       # Unsigned (CI has no team), and without the code index Xcode builds for its editor,
       # which nothing on a runner reads.
+      # The log is kept, and watched beside the tests: when the app stops going idle (Settings
+      # stalling as it opens, docs/testing.md "Known flakes"), the watcher samples its threads,
+      # and the results are kept even if the shard passes.
       - name: Test
-        run: >-
-          make test-shard SHARD=${{ matrix.shard }}
-          DESTINATION='${{ steps.sim.outputs.destination }}'
-          QUIET= RESULT=build/Tests-${{ matrix.shard }}.xcresult
-          XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO'
+        id: test
+        shell: bash
+        run: |
+          mkdir -p build
+          scripts/watch-ui-stalls.sh build/Tests-${{ matrix.shard }}.log build/Stalls-${{ matrix.shard }} &
+          watcher=$!
+          set +e
+          make test-shard SHARD=${{ matrix.shard }} \
+            DESTINATION='${{ steps.sim.outputs.destination }}' \
+            QUIET= RESULT=build/Tests-${{ matrix.shard }}.xcresult \
+            XCODEBUILD_FLAGS='CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO' \
+            2>&1 | tee build/Tests-${{ matrix.shard }}.log
+          status=${PIPESTATUS[0]}
+          kill "$watcher" 2>/dev/null
+          if [ -d build/Stalls-${{ matrix.shard }} ] \
+            || grep -q "idle notification not received" build/Tests-${{ matrix.shard }}.log; then
+            echo "stalled=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
       - name: Keep the test results
-        if: failure()
+        if: failure() || steps.test.outputs.stalled == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.shard }}
-          # The second, when a test was retried after the app didn't launch.
+          # The second, when a test was retried after the app didn't launch; the stalls' samples.
           path: |
             build/Tests-${{ matrix.shard }}.xcresult
             build/Tests-${{ matrix.shard }}-retry.xcresult
+            build/Tests-${{ matrix.shard }}.log
+            build/Stalls-${{ matrix.shard }}
 
   app:
     name: App build, unit and UI tests
