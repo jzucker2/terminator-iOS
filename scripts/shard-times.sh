@@ -33,7 +33,8 @@ if not lines:
 at = lambda l: datetime.datetime.fromisoformat(l[:26])
 def first(pattern):
     return next((at(l) for l in lines if re.search(pattern, l)), None)
-make = first(r"Run make test-shard")
+# The Test step's first line: make itself before 0.44.0, then the stall watcher's folder.
+make = first(r"Run (make test-shard|mkdir -p build)")
 links = [at(l) for l in lines if re.match(r"^\S+ Ld ", l)]
 built = max(links) if links else None
 started = first(r"Test Suite '(All tests|Selected tests)' started")
