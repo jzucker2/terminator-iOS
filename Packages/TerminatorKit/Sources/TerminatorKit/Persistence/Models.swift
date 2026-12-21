@@ -60,6 +60,10 @@ public final class CachedActivity {
     public var perceivedExertion: Double?
     public var detailsData: Data?
     public var detailsDataFetchedAt: Date?
+    /// SchemaV14 (0.40.0): the server's last answer about its weather and air quality at the start
+    /// (``ActivityConditions``, as JSON), so its page shows them offline. Not in a pull's answers:
+    /// the page reads them each time it opens (``SyncStore/applyConditions(_:to:)``).
+    public var conditionsData: Data?
 
     public var syncState: SyncState {
         get { SyncState(rawValue: syncStateRaw) ?? .synced }
@@ -296,6 +300,11 @@ public final class CachedProfile {
     public var measurementGoalsJSON: String?
     /// One of the server's admins, who may ask for a full Strava sync. The server's, never queued.
     public var isSuperuser: Bool?
+    // SchemaV14 (0.40.0): the server's 0.84.0's weather and air quality switches. Nil until the
+    // first pull after 0.40.0; shown as the preferences above are.
+    public var lookUpWeather: Bool?
+    public var lookUpAirQuality: Bool?
+    public var lookUpOpenMeteo: Bool?
     /// ``Preferences`` as JSON: the server's, as last pulled or answered, shown again when a
     /// queued change is refused. Nil until the first pull after 0.22.0.
     public var serverPreferencesData: Data?
@@ -377,6 +386,9 @@ public final class CachedProfile {
         setShown(\.checkInReminderHour, to: preferences.checkInReminderHour)
         setShown(\.timeZone, to: preferences.timeZone)
         if let goals = preferences.measurementGoals { measurementGoalNames = goals }
+        setShown(\.lookUpWeather, to: preferences.lookUpWeather)
+        setShown(\.lookUpAirQuality, to: preferences.lookUpAirQuality)
+        setShown(\.lookUpOpenMeteo, to: preferences.lookUpOpenMeteo)
     }
 
     /// Shows a change: each setting it sets. A step goal of 0 is none, as the server stores it.
@@ -397,6 +409,9 @@ public final class CachedProfile {
         setShown(\.checkInReminders, to: update.checkInReminders)
         setShown(\.checkInReminderHour, to: update.checkInReminderHour)
         setShown(\.timeZone, to: update.timeZone)
+        setShown(\.lookUpWeather, to: update.lookUpWeather)
+        setShown(\.lookUpAirQuality, to: update.lookUpAirQuality)
+        setShown(\.lookUpOpenMeteo, to: update.lookUpOpenMeteo)
         if let changes = update.measurementGoals {
             var goals = measurementGoalNames
             for kind in changes.kinds {

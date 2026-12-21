@@ -344,8 +344,8 @@ struct ServerPayloadTests {
 }
 
 /// What the app sends and reads beside notifications, from the server's 0.46.0: its feature
-/// switches (the example in its docs, `docs/ios-app.md`, as it is) and the payload version a
-/// device says it reads.
+/// switches and which weather and air quality sources it offers (the two examples in its docs,
+/// `docs/ios-app.md`, as they are) and the payload version a device says it reads.
 @Suite("The server's feature switches and payload versions")
 struct ClientConfigTests {
     static let example = """
@@ -354,12 +354,35 @@ struct ClientConfigTests {
          "web_app": true}
         """
 
+    /// The server's 0.86.0's.
+    static let conditionsExample = """
+        {"conditions": {
+           "weather":     {"configured": true, "enabled": true,  "on": true,  "days_back": 3},
+           "air_quality": {"configured": true, "enabled": false, "on": false, "days_back": 365},
+           "open_meteo":  {"configured": true, "enabled": true,  "on": true,  "days_back": 730}}}
+        """
+
+    /// The two examples as one answer, as the server sends them together.
+    static func answer(_ examples: String...) throws -> Data {
+        var whole: [String: Any] = [:]
+        for example in examples {
+            let object = try #require(try JSONSerialization.jsonObject(with: Data(example.utf8)) as? [String: Any])
+            whole.merge(object) { _, new in new }
+        }
+        return try JSONSerialization.data(withJSONObject: whole)
+    }
+
+    /// Any answer's `conditions`, as JSON text to put in one.
+    static let conditions = #""conditions": {"weather": {"configured": true, "enabled": true, "on": true, "days_back": 3}, "#
+        + #""air_quality": {"configured": false, "enabled": true, "on": false, "days_back": 3}, "#
+        + #""open_meteo": {"configured": true, "enabled": true, "on": true, "days_back": 3}}"#
+
     private func encoded(_ value: some Encodable) throws -> [String: Any] {
         try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
     }
 
     @Test func readsTheServersExample() throws {
-        let config = try JSONDecoder().decode(ClientConfig.self, from: Data(Self.example.utf8))
+        let config = try JSONDecoder().decode(ClientConfig.self, from: Self.answer(Self.example, Self.conditionsExample))
         #expect(config.features == ClientFeatures(
             healthSync: true, backgroundRefresh: true, notificationActions: true, verboseLogging: false
         ))
@@ -367,14 +390,21 @@ struct ClientConfigTests {
             #expect(config.features.value(for: flag) == flag.defaultValue)  // the same defaults
         }
         #expect(config.webApp)
+        #expect(config.conditions.weather == ConditionsSource(configured: true, enabled: true, daysBack: 3))
+        #expect(config.conditions.airQuality == ConditionsSource(configured: true, enabled: false, daysBack: 365))
+        #expect(!config.conditions.airQuality.on)
+        #expect(config.conditions.openMeteo.daysBack == 730)
+        #expect(ConditionsChoice.allCases.map { $0.source(in: config.conditions).daysBack } == [3, 365, 730])
     }
 
     @Test func ignoresWhatItDoesntKnow() throws {
-        let json = #"{"features": {"health_sync": false, "dark_mode": true}, "web_app": true, "theme": {"accent": "red"}}"#
+        let json = #"{"features": {"health_sync": false, "dark_mode": true}, "web_app": true, "theme": {"accent": "red"}, "#
+            + Self.conditions + "}"
         let config = try JSONDecoder().decode(ClientConfig.self, from: Data(json.utf8))
         #expect(config.features == ClientFeatures(healthSync: false))
-        let empty = try JSONDecoder().decode(ClientConfig.self, from: Data(#"{"web_app": false}"#.utf8))
+        let empty = try JSONDecoder().decode(ClientConfig.self, from: Data((#"{"web_app": false, "# + Self.conditions + "}").utf8))
         #expect(empty.features == ClientFeatures())
+        #expect(!empty.conditions.airQuality.configured)
     }
 
     @Test func aDeviceSaysThePayloadVersionItReads() throws {

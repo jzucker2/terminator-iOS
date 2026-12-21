@@ -12,8 +12,8 @@ final class SettingsUITests: UITestCase {
         let version = app.descendants(matching: .any).matching(identifier: "about.serverVersion").firstMatch
         XCTAssertTrue(version.waitForExistence(timeout: 10))
         let shown = NSPredicate { _, _ in
-            version.label.contains("0.76.0") || (version.value as? String)?.contains("0.76.0") == true
-                || version.staticTexts["0.76.0"].exists
+            version.label.contains("0.86.0") || (version.value as? String)?.contains("0.86.0") == true
+                || version.staticTexts["0.86.0"].exists
         }
         expectation(for: shown, evaluatedWith: nil)
         waitForExpectations(timeout: 10)

@@ -89,10 +89,14 @@ server's preferences and a sync state; `SchemaV9.CachedProfile` and `SchemaV9.Ca
 before 0.23.0's SchemaV10 added the server's 0.68.0's two notifications' preferences and an
 activity's `detailsFetchedAt`; `SchemaV10.CachedProfile` and `SchemaV10.CachedActivity`, before
 0.24.0's SchemaV11 added the account's time zone and an activity's calories, temperature,
-perceived exertion and full details); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
+perceived exertion and full details; `SchemaV11.CachedProfile`, before 0.27.0's SchemaV12 added
+measurement goals and whether the user is an admin; `SchemaV13.CachedActivity` and
+`SchemaV13.CachedProfile`, before 0.40.0's SchemaV14 added an activity's weather and air quality
+and the three switches that look them up); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
 0.33.0's `CachedRecords`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
-`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests` and `RecordsStoreTests` migrate
+`RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests` and
+`ConditionsStoreTests` migrate
 stores of each older shape on disk.
 
 A store that can't be opened leaves the app with a container in memory
@@ -158,7 +162,14 @@ year), replacing that period's last one, and Records shows the row, offline too,
 server said it when the read fails. The phone can't work records out itself: they come from the
 server's table of every run's best efforts, while the cache holds only the newest activities, and
 best efforts only for those whose full details it fetched. It's read when Records opens or its
-period changes, not on each pull, since nothing else shows it. The list of runs without full
+period changes, not on each pull, since nothing else shows it. An activity's weather and air
+quality (0.40.0, the server's 0.84.0) are kept the same way, on the activity
+(`CachedActivity.conditionsData`, SchemaV14): `GET /changes` doesn't send them, and the server
+looks them up after the activity syncs, so its page reads `GET /activities/{id}/conditions` each
+time it opens (indoor ones too, so one marked indoor since shows what the server kept), and the
+answer replaces what's kept, which the page shows
+offline. Going with the activity, they go when it does. The three switches that look them up are
+preferences like the others, queued offline. The list of runs without full
 details (`details=false`) isn't kept: it's a list to act on, read when it opens. The rest of that answer (its totals, lists and what
 needs doing) the app doesn't read: Home works those out from the cached activities, where
 unsent changes already show, rather than drawing from two sources. It's asked with the
@@ -423,7 +434,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
-| `POST /admin/invites` (0.38.0) | Safe from the server's 0.82.0: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. A server before 0.82.0 ignores the id, so a lost answer there leaves an unused invite, whose code was never shown, to expire |
+| `POST /admin/invites` (0.38.0) | Safe: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |
 | `POST /activities/{id}/rename`, `PATCH /gear/{id}`, `PATCH /injuries/…`, deletes | Safe: they set a value, or delete what's already gone (a `404` counts as done) |
 | `PUT /rotation/rules` | Safe: it replaces the rules whole, so a second try stores the same (0.12.0) |
@@ -438,6 +449,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /activities/{id}/notify` | Sends its notifications again (online, on a tap): nothing stored, and one still waiting is answered `already_queued` rather than sent twice (0.14.0) |
 | `POST /activities/{id}/fetch-details` | Safe: it creates nothing; a second try fetches the same details again, one more Strava call (online, on a tap; 0.23.0, the server's 0.68.0) |
 | `POST /activities/{id}/details-job` | Safe: one still waiting for the activity is answered `already_queued` rather than queued twice (0.23.0) |
+| `POST /activities/conditions/lookup-missing` | Safe: one job per user at a time, so a second try while it waits gets the same job (`already_queued`), and one after it ran finds only what's still missing (online, on a tap in Settings; 0.40.0, the server's 0.84.0) |
 
 ## Logging in
 
@@ -865,19 +877,17 @@ streams of Sendable values; the older `MXMetricManager` and its subscriber are d
   before its next report. Without logs, which would be
   of a later launch; only reports of the last 7 days; and a `429` or `409` stops it until the
   next try. A `422` (too big) marks it as never to send.
-- **What the server does with them.** From its 0.85.0, `source` marks them as crash reports on
-  Admin and in its metrics, and they have limits of their own (10 a day, 20 stored), so they
-  can't use up a person's. An older server, which the app still supports, ignores `source` and
-  stores them as a person's, counted against the person's 10 a day: so the app sends at most 3
-  a day, until the oldest supported server is 0.85.0 or later. Somewhere for the daily figures
-  is still to come ([terminator#120](https://github.com/jzucker2/terminator/issues/120)).
+- **What the server does with them.** `source` (the server's 0.85.0) marks them as crash
+  reports on Admin and in its metrics, and they have limits of their own (10 a day, 20 stored),
+  so they can't use up a person's. The app sends at most the server's 10 a day (3 before 0.40.0,
+  when it still supported servers that counted them as a person's). Somewhere for the daily
+  figures is still to come ([terminator#120](https://github.com/jzucker2/terminator/issues/120)).
 - **Which crash it is** (`signature`, the server's 0.86.0, which shows repeats as one on Admin):
   `v1:` and a digest of the kind, the exception and signal, the binary it stopped in (by name),
   and the first 5 frames in the app's own binary (by offset), the same on any day and phone
   (`AppDiagnostic.signature(appBinary:)`). Not the `client_id`, which is the report's and differs
   each time. Load addresses and system offsets are left out (they change each launch and each
-  iOS version); a new build moves the app's offsets, so it starts a new group. Older servers
-  ignore it.
+  iOS version); a new build moves the app's offsets, so it starts a new group.
 
 ## Feature switches
 

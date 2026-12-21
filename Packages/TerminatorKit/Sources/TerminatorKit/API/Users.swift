@@ -46,6 +46,12 @@ public struct UserDTO: Codable, Sendable, Equatable {
     /// The user's goal for each kind of measurement (the server's 0.71.0), by the server's names:
     /// `{"weight": "lose"}`. A kind left out has none. See ``MeasurementGoal/byKind(_:)``.
     public var measurementGoals: [String: String] = [:]
+    /// Look up the weather (the National Weather Service) and the air quality (AirNow) at the
+    /// start of new outdoor activities, and also from Open-Meteo for whichever of those is on (the
+    /// server's 0.84.0). Each is off until turned on: it sends the start's location to that service.
+    public var lookUpWeather = false
+    public var lookUpAirQuality = false
+    public var lookUpOpenMeteo = false
 
     public static let stretchWindowRange = 1...12
     /// The hours a check-in reminder can go at (the server's 0 to 23).
@@ -81,6 +87,9 @@ public struct UserDTO: Codable, Sendable, Equatable {
         case timeZone = "time_zone"
         case isSuperuser = "is_superuser"
         case measurementGoals = "measurement_goals"
+        case lookUpWeather = "look_up_weather"
+        case lookUpAirQuality = "look_up_air_quality"
+        case lookUpOpenMeteo = "look_up_open_meteo"
     }
 }
 
@@ -111,6 +120,9 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
     public var timeZone: String?
     /// Goals to set or remove, by kind (the server's 0.71.0), merged into the user's.
     public var measurementGoals: MeasurementGoalChanges?
+    public var lookUpWeather: Bool?
+    public var lookUpAirQuality: Bool?
+    public var lookUpOpenMeteo: Bool?
 
     public init(
         units: String? = nil, weekStart: String? = nil, notifyNewActivities: Bool? = nil, notifyAlways: Bool? = nil,
@@ -191,6 +203,17 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         return update
     }
 
+    /// One weather or air quality source's lookups on or off.
+    public static func lookUp(_ source: ConditionsChoice, on: Bool) -> PreferencesUpdate {
+        var update = PreferencesUpdate()
+        switch source {
+        case .weather: update.lookUpWeather = on
+        case .airQuality: update.lookUpAirQuality = on
+        case .openMeteo: update.lookUpOpenMeteo = on
+        }
+        return update
+    }
+
     private enum CodingKeys: String, CodingKey {
         case units
         case weekStart = "week_start"
@@ -209,6 +232,9 @@ public struct PreferencesUpdate: Codable, Sendable, Equatable {
         case checkInReminderHour = "check_in_reminder_hour"
         case timeZone = "time_zone"
         case measurementGoals = "measurement_goals"
+        case lookUpWeather = "look_up_weather"
+        case lookUpAirQuality = "look_up_air_quality"
+        case lookUpOpenMeteo = "look_up_open_meteo"
     }
 }
 

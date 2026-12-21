@@ -276,6 +276,9 @@ struct ActivityDetailView: View {
                 if let details = activity.details, !details.isEmpty {
                     ActivityDetailsSections(details: details, units: units)
                 }
+                if let conditions = activity.conditions, !conditions.isEmpty {
+                    ActivityConditionsSection(conditions: conditions, units: units)
+                }
 
                 FullDetailsButton(activity: activity)
                 if SampleKind.forSport(activity.sportType) != nil {
@@ -304,6 +307,12 @@ struct ActivityDetailView: View {
         // Fetched by the server (on its own, or from another phone) since the cache stored it.
         .task(id: activity.detailsFetchedAt) {
             if activity.needsDetails { await model.loadDetails(activity.remoteID) }
+        }
+        // Not in a pull, and looked up after the activity syncs: read each time it opens, indoor
+        // ones too, so the page shows what the server has (none for one that was always indoor,
+        // and what it kept for one marked indoor since, as the web app shows it).
+        .task(id: activity.remoteID) {
+            await model.loadConditions(activity.remoteID)
         }
         .toolbar {
             Button("Rename", systemImage: "pencil", action: onRename)

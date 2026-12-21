@@ -101,7 +101,7 @@ public actor APIClient {
 
     /// Makes an invite to sign up (`POST /admin/invites`). An answer lost on the way is sent once
     /// more at once with the same `clientID`, and the server answers the invite it made (its
-    /// 0.82.0: a server before it makes a second, left unused). Pass the same `clientID` again for
+    /// 0.82.0). Pass the same `clientID` again for
     /// the same invite, a new one for another.
     public func createInvite(clientID: UUID) async throws -> CreatedInvite {
         let endpoint = API.createInvite(clientID: clientID.uuidString)

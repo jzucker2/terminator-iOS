@@ -6,7 +6,7 @@
 [![iOS 27+](https://img.shields.io/badge/iOS-27%2B-blue?logo=apple)](https://jzucker2.github.io/terminator-iOS/getting-started.html#requirements)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](https://github.com/jzucker2/terminator-iOS/blob/master/project.yml)
 [![Xcode 27](https://img.shields.io/badge/Xcode-27-147EFB?logo=xcode&logoColor=white)](https://jzucker2.github.io/terminator-iOS/getting-started.html#requirements)
-[![Server 0.76.0+](https://img.shields.io/badge/terminator_server-0.76.0%2B-6f42c1)](https://jzucker2.github.io/terminator-iOS/getting-started.html#which-server-each-release-needs)
+[![Server 0.86.0+](https://img.shields.io/badge/terminator_server-0.86.0%2B-6f42c1)](https://jzucker2.github.io/terminator-iOS/getting-started.html#which-server-each-release-needs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 The iPhone and iPad app for [terminator](https://github.com/jzucker2/terminator), the server
@@ -41,7 +41,7 @@ Screen widget, and gets the server's push notifications for new activities.
 ## Quick start
 
 You need a Mac with Xcode 27 or later and [Homebrew](https://brew.sh). To use the app for real
-you need a terminator server, **0.76.0 or later**; to try it without one, the app has a fake
+you need a terminator server, **0.86.0 or later**; to try it without one, the app has a fake
 server built in (Getting started says how).
 
 ```bash

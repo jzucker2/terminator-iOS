@@ -15,10 +15,10 @@ import Foundation
 public actor DiagnosticsStore {
     public static let diagnosticsKept = 20
     public static let daysKept = 14
-    /// "Send crash reports" sends at most this many a day. From the server's 0.85.0 they have
-    /// limits of their own (10 a day), but an older one, which the app still supports, counts them
-    /// against the 10 a day people have for what they write, so a few leave room for those.
-    public static let sentPerDay = 3
+    /// "Send crash reports" sends at most this many a day: the server's own limit for them (its
+    /// 0.85.0's `CRASH_PER_DAY`, apart from the reports people write), so a day's worth isn't
+    /// sent only to be refused.
+    public static let sentPerDay = 10
     /// Older than this, a diagnostic isn't sent: by then it's old news.
     public static let sentWithin: TimeInterval = 7 * 86_400
 

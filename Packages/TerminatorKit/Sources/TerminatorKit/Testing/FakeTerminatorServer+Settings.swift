@@ -108,7 +108,9 @@ extension FakeTerminatorServer {
             ("notify_run_always", \.notifyRunAlways), ("notify_run_shoes", \.notifyRunShoes),
             ("notify_run_rename", \.notifyRunRename), ("notify_workout", \.notifyWorkout),
             ("notify_yoga", \.notifyYoga), ("stretch_reminders", \.stretchReminders),
-            ("notify_sync_done", \.notifySyncDone), ("check_in_reminders", \.checkInReminders)
+            ("notify_sync_done", \.notifySyncDone), ("check_in_reminders", \.checkInReminders),
+            ("look_up_weather", \.lookUpWeather), ("look_up_air_quality", \.lookUpAirQuality),
+            ("look_up_open_meteo", \.lookUpOpenMeteo)
         ]
         for (key, path) in switches {
             if let on = prefs[key] as? Bool { user[keyPath: path] = on }

@@ -53,10 +53,11 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.76.0**
-(signing up in the app, `GET /auth/signups`, and invites' `link` in `POST /admin/invites`; with
-what 0.73.0 to 0.75.0 brought: paging past the cache, a Strava sync's `full`, and `web_app` in
-`GET /client-config`). `docs/getting-started.md`'s
+The app supports the server's current version only; the oldest it supports is **0.86.0**
+(weather and air quality from every source, `weather_sources` and `look_up_open_meteo`, and
+which sources it offers, `conditions` in `GET /client-config`; with what 0.76.0 to 0.85.0
+brought: signing up in the app, invites' `link`, Records' `years`, and crash reports' `source`
+and `signature`). `docs/getting-started.md`'s
 "Which server each release needs" lists the oldest server for each of the app's releases; keep
 it true. Keep what the app calls matched to what the server has:
 

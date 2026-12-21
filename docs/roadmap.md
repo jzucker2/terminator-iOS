@@ -110,13 +110,9 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 - [ ] **MetricKit, what's left** ([terminator#120](https://github.com/jzucker2/terminator/issues/120)):
   the app sends crashes and hangs with `source: "crash_report"` (0.39.0), which the server's
-  0.85.0 counts apart with limits of its own. Left:
-  - **The app's 3 a day:** raise it to the server's 10, or drop it, once the oldest supported
-    server is 0.85.0 or later. Before that, an older server counts them against a person's 10.
-    Raising the oldest takes out Records' fallbacks for 0.77.0 servers (the 404, and working
-    out `years`, which a cached answer may lack: check the cache still reads).
-  - **The daily figures** only go in bug reports until the server has somewhere for them (the
-    telemetry item below).
+  0.85.0 counts apart with limits of its own, at most its 10 a day (0.40.0). Left: **the daily
+  figures** only go in bug reports until the server has somewhere for them (the telemetry item
+  below).
 - [ ] **OpenTelemetry**, opt-in. [opentelemetry-swift](https://github.com/open-telemetry/opentelemetry-swift)
   (the official SDK, works on iOS) records logs, metrics (sync times, queued changes, upload
   sizes, failures by kind) and traces (a sync, an upload). It sends them over OTLP/HTTP to an
@@ -164,6 +160,15 @@ logs directly from the Collector.
   need to know which app a device registered from, or a sandbox and production split).
 
 ### Smaller follow-ups
+
+- [ ] **Look up missing: say when it's done** (from 0.40.0): Settings says the lookups are
+  queued (the `202`), but doesn't follow the job (`GET /jobs/{id}`) to say when they're done or
+  how many were found, as a Strava sync does. AirNow's and Open-Meteo's older days go a few
+  hundred an hour, so a long history can take a while: to decide whether that's worth a
+  notification or just a line in Settings while it runs.
+- [ ] **Conditions in the activity lists or Home** (from 0.40.0): only the activity's page shows
+  them, since they're read when it opens (not in `GET /changes`). Showing them in a list would
+  need the server to send them with each activity, or a read for each: ask the server first.
 
 - [ ] **The docs site's loose ends** (from 0.36.0): screenshots of the app, on the README and
   the Features page (from the simulator, with `FakeTerminatorServer`'s sample data, never a real
@@ -222,6 +227,20 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Weather and air quality from every source** (0.40.0, #67): an activity's page shows
+  "Conditions at the start" as the web app does, each source the server asked (the National
+  Weather Service and AirNow's observations, Open-Meteo's models) in its own block with a heading
+  when there's more than one, the AQI with its category in words and the EPA's colour, and each
+  source's credit (Open-Meteo.com under CC BY 4.0 with its link, CAMS for its air quality, and
+  AirNow's preliminary data). Read when the page opens (`GET /activities/{id}/conditions`, the
+  server's 0.84.0) and kept on the activity (SchemaV14), so it shows offline. Settings' new
+  **Weather and air quality** has the three switches (`look_up_weather`, `look_up_air_quality`,
+  `look_up_open_meteo`), changed offline through the outbox, shown only for the sources the
+  server has set up and saying when one's off for now (`conditions` in `GET /client-config`, the
+  server's 0.86.0), and **Look up missing** (`POST /activities/conditions/lookup-missing`) with
+  how far back each source reaches. The oldest supported server is now **0.86.0**: with it go
+  Records' fallbacks for 0.77.0 servers (the 404's "needs a newer server", and working out its
+  years), and crash reports go from 3 a day to the server's 10.
 - [x] **Crash and performance reports from iOS (MetricKit)** (0.39.0): the app listens to iOS
   27's `MetricManager` for crashes, hangs, CPU and disk exceptions and slow launches, and each
   day's figures, and keeps them on the phone (`DiagnosticsStore`). Every bug report gets a

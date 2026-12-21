@@ -18,8 +18,6 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var invites: [String: CreatedInvite] = [:]  // `POST /admin/invites`' by `client_id`
         /// Too many sign-ups from this address: `POST /auth/register` answers `429`.
         public var signupsLimited = false
-        /// False answers `GET /activities/records` with a `404`, as a server older than 0.77.0.
-        public var hasRecords = true
         public var user: UserDTO
         public var activities: [ActivityDTO]
         public var measurements: [MeasurementDTO]
@@ -31,6 +29,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         )
         /// `GET /client-config`'s `web_app`: whether the server has its web app.
         public var webApp = true
+        public var conditions = FakeConditions()  // weather and air quality (+Conditions)
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.
@@ -76,8 +75,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var namePresets: [String: [String]]?
         /// The server's "Allow removing gear" setting: without it, `remove_gear` is refused (403).
         public var allowsGearRemoval = false
-        public var validAccessToken: String?
-        public var validRefreshToken: String?
+        public var validAccessToken: String?, validRefreshToken: String?
         public var isOffline = false
         /// Answer every request with this status (for testing server errors).
         public var forcedStatus: Int?
@@ -87,17 +85,15 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.76.0"
+        public var serverVersion = "0.86.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
         /// one request at a time, so more than one at once means two syncs ran together.
-        public var inFlight = 0
-        public var maxInFlight = 0
+        public var inFlight = 0, maxInFlight = 0
         public var uploads: [HealthUpload] = []
         /// What each cursor `GET /changes` gave stood for, to answer what changed since.
-        var changesSnapshots: [String: ChangesSnapshot] = [:]
-        var changesCount = 0
+        var changesSnapshots: [String: ChangesSnapshot] = [:], changesCount = 0
         /// The `since` each `GET /changes` sent (nil: none).
         public var changesAsked: [String?] = []
         /// Answer `reset` to every `GET /changes`, as the server does when too much changed.
@@ -251,7 +247,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         case ("GET", "devices"):
             return (200, try encoder.encode(state.devices))
         case ("GET", "client-config"):
-            return (200, try encoder.encode(ClientConfig(features: state.clientFeatures, webApp: state.webApp)))
+            let config = ClientConfig(features: state.clientFeatures, webApp: state.webApp, conditions: state.conditions.offered)
+            return (200, try encoder.encode(config))
         case ("PATCH", "devices/current"):
             guard var device = state.devices.last else { return (409, nil) }
             let update = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: Any] ?? [:]
@@ -361,6 +358,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeChanges(url: url, state: &state)
         case ("GET", "home"):
             return try routeHome(url: url, state: &state)
+        case (_, _) where parts.count == 3 && parts[0] == "activities" && [parts[1], last].contains("conditions"):
+            return try routeConditions(method: method, parts: parts, state: &state) ?? (404, nil)
         case ("GET", _) where parts.count == 2 && parts[0] == "activities":
             return try routeActivity(parts[1], state: state)
         case ("POST", _) where parts.count == 3 && parts[0] == "activities" && last == "notify":
@@ -495,6 +494,7 @@ public extension FakeTerminatorServer {
         state.activities[0].gearID = "g1001"
         // Its full details fetched by the server on its own, as it does for a new activity.
         fillDetails(&state.activities[2], fetchedAt: now - day * 2.2)
+        addSampleConditions(&state)
         return state
     }
 }

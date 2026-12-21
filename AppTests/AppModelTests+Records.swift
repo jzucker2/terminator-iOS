@@ -67,13 +67,6 @@ extension AppModelTests {
         #expect(stored.contains(older))  // kept, so it opens as a cached one does
     }
 
-    /// A server older than 0.77.0 answers 404: Records says it needs a newer one.
-    @Test func aServerWithoutRecordsSaysItNeedsANewerOne() async throws {
-        try await loggedInWithBestEfforts()
-        server.withState { $0.hasRecords = false }
-        await #expect(throws: RecordsError.serverTooOld) { try await model.loadRecords(.allTime) }
-    }
-
     @Test func runsWithoutDetailsAreListedFromTheServer() async throws {
         try await loggedInWithBestEfforts()
         let run = server.addRun(name: "Long ago", daysAgo: 3 * 365)

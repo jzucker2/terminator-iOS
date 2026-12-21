@@ -24,6 +24,7 @@ struct SettingsView: View {
             syncSection
             NotificationSettingsSection(message: $message)
             StretchSettingsSection(message: $message)
+            ConditionsSettingsSection(message: $message)
             HealthSettingsSection(message: $message)
             MeasurementGoalsSection(message: $message)
             Section {

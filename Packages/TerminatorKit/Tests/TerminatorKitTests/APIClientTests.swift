@@ -179,9 +179,12 @@ struct APIClientTests {
          "notify_run_always": true, "run_stretch_notified_at": "2026-12-15T08:10:00Z",
          "notify_sync_done": true, "sync_done_notified_at": null, "check_in_reminders": true,
          "check_in_reminder_hour": 7, "check_in_notified_at": "2026-12-16T07:00:05Z",
-         "is_superuser": false, "measurement_goals": {"weight": "lose"}}
+         "is_superuser": false, "measurement_goals": {"weight": "lose"},
+         "look_up_weather": true, "look_up_air_quality": false, "look_up_open_meteo": true}
         """
         let user = try JSONCoding.makeDecoder().decode(UserDTO.self, from: Data(json.utf8))
+        // The server's 0.84.0's weather and air quality switches.
+        #expect(user.lookUpWeather && !user.lookUpAirQuality && user.lookUpOpenMeteo)
         let kinds = user.notificationKinds
         #expect(kinds.map(\.kind) == NotificationKind.allCases)
         #expect(kinds.map(\.isOn) == [false, true, true, true])
@@ -323,7 +326,7 @@ struct APIClientTests {
         let api = client
         try await api.logIn(server: serverURL, email: "ada@example.com", password: "password", device: device)
         let version = try await api.send(API.serverVersion())
-        #expect(version.version == "0.76.0")
+        #expect(version.version == "0.86.0")
         #expect(server.requests.last == "GET /version")
         let request = try APIClient.makeRequest(API.serverVersion(), server: serverURL, token: nil)
         #expect(request.url?.absoluteString == "http://localhost:8847/version")
@@ -335,7 +338,7 @@ struct APIClientTests {
     @Test func asksAnyServerForWhatNeedsNoLogin() async throws {
         let api = client  // not logged in
         let version = try await api.send(API.serverVersion(), to: serverURL)
-        #expect(version.version == "0.76.0")
+        #expect(version.version == "0.86.0")
         await #expect(throws: APIError.notLoggedIn) {
             try await api.send(API.me(), to: serverURL)  // needs a login: refused, never sent
         }

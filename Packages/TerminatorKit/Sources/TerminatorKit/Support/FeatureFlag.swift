@@ -105,14 +105,17 @@ public struct ClientConfig: Codable, Sendable, Equatable {
     /// Whether the server has its web app (its `WEB_ENABLED`, the server's 0.75.0): without
     /// it, every web app page is a 404, so "Open on the server" is hidden.
     public var webApp: Bool
+    /// Which weather and air quality sources it offers (the server's 0.86.0).
+    public var conditions: ClientConditions
 
-    public init(features: ClientFeatures, webApp: Bool) {
+    public init(features: ClientFeatures, webApp: Bool, conditions: ClientConditions) {
         self.features = features
         self.webApp = webApp
+        self.conditions = conditions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case features
+        case features, conditions
         case webApp = "web_app"
     }
 
@@ -120,6 +123,7 @@ public struct ClientConfig: Codable, Sendable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         features = try container.decodeIfPresent(ClientFeatures.self, forKey: .features) ?? ClientFeatures()
         webApp = try container.decode(Bool.self, forKey: .webApp)
+        conditions = try container.decode(ClientConditions.self, forKey: .conditions)
     }
 }
 
