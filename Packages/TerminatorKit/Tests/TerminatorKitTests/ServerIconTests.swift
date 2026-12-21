@@ -4,7 +4,8 @@ import Testing
 @testable import TerminatorKit
 
 /// The server web app's icon tables and sport labels (`app/services/labels.py` from its 0.60.0,
-/// `sport_label` run on every sport type the app knows), as the server has them. When the server changes
+/// `sport_label` run on every sport type the app knows), and its sport groups and the sports each
+/// kind of gear is for (`app/services/sports.py`, from its 0.90.0), as the server has them. When the server changes
 /// them, copy them here, then change `ServerIcon` and `SportType` to match (and copy any new SVG
 /// from its `static/icons.svg`).
 @Suite("The server's icons and words")
@@ -158,6 +159,26 @@ struct ServerIconTests {
         }
         #expect(SportGroup.countedAs("Ride") == "Ride")
         #expect(SportGroup.countedAs(nil) == nil)
+    }
+
+    /// `GEAR_SPORTS` (`app/services/sports.py`, from its 0.90.0), as `GET /labels`' `gear_kinds`
+    /// list them in `sport_types`: the sport types done in each kind of gear.
+    static let gearSports: [String: [String]] = [
+        "shoe": ["Run", "TrailRun", "VirtualRun", "Walk", "Hike"],
+        "bike": [
+            "Ride", "GravelRide", "MountainBikeRide", "EBikeRide", "EMountainBikeRide", "VirtualRide", "Handcycle", "Velomobile"
+        ],
+        "other": []
+    ]
+
+    /// The quick menu offers only the kind the sport is done in, and none for a workout or yoga.
+    @Test func eachSportGetsTheServersKindOfGear() {
+        for sport in SportType.all {
+            let server = Self.gearSports.first { $0.value.contains(sport) }?.key
+            #expect(SportType.gearKind(sport) == server, "\(sport)")
+        }
+        for (kind, sports) in Self.gearSports { #expect(SportType.gearSports[kind, default: []] == Set(sports), "\(kind)") }
+        #expect(SportType.gearKind("Workout") == nil && SportType.gearKind("Yoga") == nil && SportType.gearKind(nil) == nil)
     }
 
     @Test func everyIconUsedIsInTheCatalogList() {

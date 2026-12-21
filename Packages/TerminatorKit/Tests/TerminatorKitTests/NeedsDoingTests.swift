@@ -100,14 +100,6 @@ struct NeedsDoingTests {
         #expect(!SportType.isRun("Walk") && !SportType.isRun("WeightTraining") && !SportType.isRun(nil))
     }
 
-    /// The quick menu's gear: shoes on foot, bikes on a ride, none for a workout or yoga.
-    @Test func eachSportsKindOfGear() {
-        #expect(["Run", "TrailRun", "VirtualRun", "Walk", "Hike"].allSatisfy { SportType.gearKind($0) == "shoe" })
-        #expect(["Ride", "GravelRide", "VirtualRide"].allSatisfy { SportType.gearKind($0) == "bike" })
-        #expect(["Workout", "Yoga", "WeightTraining", "Swim", ""].allSatisfy { SportType.gearKind($0) == nil })
-        #expect(SportType.gearKind(nil) == nil)
-    }
-
     @Test func stravaLinksToTheActivity() {
         #expect(StravaLink.activity(1_234_567).absoluteString == "https://www.strava.com/activities/1234567")
     }
