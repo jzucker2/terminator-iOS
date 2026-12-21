@@ -356,6 +356,7 @@ private struct WeekSection: View {
                     }
                     .foregroundStyle(.primary)
                     .todayHighlight(activity.startDate)
+                    .accessibilityIdentifier("home.week.activity")
                 }
                 if activities.count > Self.collapsedCount {
                     Button(showsAll ? "Show fewer" : "Show all \(activities.count) activities") {

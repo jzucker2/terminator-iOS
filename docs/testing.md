@@ -102,7 +102,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 | Release | Split (shard 1; shard 2; the rest) | Testing, minutes | Why |
 | --- | --- | --- | --- |
-| 0.41.1 | Settings; Login, Home, Preferences, Injury; Profile, Activity, QuietDay, unit tests | Before, three runs: 6.5, 4.1, 4.1 (0.41.0's master run before it: Settings 359 seconds); 5.3, 4.3, 4.9 and 5.3, 8.9, 4.5 (#75's two runs: Settings 215 and 279, Injury 41 and 33; Login 169 and 178, Home 47 and 83, Preferences 38 and 265; Activity 197 and 120, Profile 49 and 61). Shard 2's 8.9 and master's 6.5 were each one stall opening Settings ("Known flakes"). After, from those class times without the stalls: about 4.7, 4.9, 4.5 | Shard 1 passed 5 minutes on three runs in a row, Settings alone 3.6 to 6 minutes. Injury, its only other class, moved to shard 2 |
+| 0.41.1 | Settings; Login, Home, Preferences, Injury; Profile, Activity, QuietDay, unit tests | Before, three runs: 6.5, 4.1, 4.1 (0.41.0's master run before it: Settings 359 seconds); 5.3, 4.3, 4.9 and 5.3, 8.9, 4.5 (#75's two runs: Settings 215 and 279, Injury 41 and 33; Login 169 and 178, Home 47 and 83, Preferences 38 and 265; Activity 197 and 120, Profile 49 and 61). Shard 2's 8.9 and master's 6.5 were each one stall opening Settings ("Known flakes"). After, from those class times without the stalls: about 4.7, 4.9, 4.5. Measured: 3.1, 5.5, 4.2 (#76's run: Settings 185 seconds with no stall, Login 196) and 4.5, 4.8, 5.8 (master after it: Settings 261, Profile 169, its rotation test 138 of them finding a menu's "Day 1" on a slow runner). A different shard passed 5 minutes on each, from one slow class each time, so nothing was moved again | Shard 1 passed 5 minutes on three runs in a row, Settings alone 3.6 to 6 minutes. Injury, its only other class, moved to shard 2 |
 | 0.40.1 | Settings, Injury; Login, Home, Preferences; Profile, Activity, QuietDay, unit tests | Before: 3.8, 4.9, 6.0 (0.40.0's last run: Settings 228 seconds; Login 179, Home 58, Preferences 55; Activity 146, Profile 141, QuietDay 16 and the rest 55). After, from those class times: about 4.9, 4.9, 4.9. Its first run: 3.7, 6.1, 4.6 (Settings 181, Injury 39; Login 198, Preferences 96, Home 72; Activity 138, Profile 66, QuietDay 24 and the rest 47), with the 167 tests all run once. Shard 2's classes didn't change, but its runner was slow throughout (its first launch 97 seconds against 30, the name presets test 96 against 55, with a 19-second wait for the app to idle), and shards 1 and 3 ran faster than their class times. To judge again on the next runs: shard 2 over 5 minutes a second time means rebalancing it | Shard 3 passed 5 minutes, grown over the releases since 0.19.0. No whole class evened it (QuietDay to shard 1 still left 5.7), so Profile's injury check-in (65 seconds, its longest) became a class of its own, `InjuryUITests`, in shard 1 |
 | 0.19.0 | Settings; Login, Home, Preferences; Profile, Activity, QuietDay, unit tests | Before: 4.6, 3.2, 4.4 and 7.0, 3.9, 3.8 (0.19.0's first two runs with the new name presets test in Settings; master had 3.9, 3.8, 3.6). After, from the first run's class times: about 3.3, 4.3, 4.4 | 0.19.0's name presets UI test (72 and 82 seconds on CI, about 20 of them the simulator's first keyboard) made shard 1 more than a minute longer than another on two runs. Shard 1 is one class, so the test moved to a class of its own, `PreferencesUITests`, in shard 2, the fastest. The second run's 7.0 was partly a slow runner: `testReportABug` took 185 seconds against 76 the run before |
 | 0.8.5 | Settings; Login, Home; Profile, Activity, unit tests | Before: 3.7, 2.0, 4.0 (0.8.4's last run; 2.6 against 4.0 the run before). After: 3.8, 3.2, 3.2 (Settings 224 seconds; Login 136 and Home 58; Activity 79, Profile 77 and the rest 37) | Shard 2 finished more than a minute before shard 3 on two runs. By class time Home (58 seconds) evens them best: 221, 179 and 181 seconds, where Activity (72) would leave 221, 193, 167 |
@@ -112,6 +112,18 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 | 0.8.1 | Settings, Activity; the rest | 4.5, 6.1 | The first split |
 
 ## Known flakes
+
+- **"XCTAssertTrue failed - no comparison with last week"**
+  (`HomeUITests.testHomeShowsTheWeekAndOpensAnActivity`, on 2026-12-21 just after midnight, a
+  Monday, locally; master failed it the same way, so not 0.43.0's). Not a flake but a failure
+  that depended on the day: on a Monday the week holds only today's run, so its card is short.
+  `scrollTo(Morning Run)` swipes a whole screen at a time until the first "Morning Run" can be
+  tapped; one swipe put the week's run under the navigation bar, the next dropped it from the
+  list, leaving only Needs doing's "Morning Run", and the comparison above the week's run was
+  gone with it (the recording's last frame showed the bottom of Home). Fixed in 0.43.0: the
+  test scrolls to the comparison itself, then taps the week's run by its own identifier
+  (`home.week.activity`), since a tap scrolls a row the list has made into view, and Needs
+  doing's row opens Edit, not the activity's page.
 
 - **"Failed to tap "Delete" Button: Timed out while evaluating UI query"**
   (`ActivityUITests.testDeleteAMeasurement`, 328 seconds, on 2026-12-20 in #68, CI only, shard 3;
