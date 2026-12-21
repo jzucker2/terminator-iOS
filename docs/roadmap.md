@@ -236,14 +236,14 @@ logs directly from the Collector.
   from every pull; the first after updating is a full one, to fill them (issue #74).
 - [x] **The test shards rebalanced again** (0.42.0): `InjuryUITests` moved to shard 2, as shard 1
   passed 5 minutes on three runs in a row; the app's tests build without concurrency warnings.
-- [x] **An activity's route** (0.41.0): its page shows the route (`summary_polyline`, on every
+- [x] **Map** of an activity's route (0.41.0): its page shows the route (`summary_polyline`, on every
   activity the server sends) on Apple's map, or as its outline alone, north up, as the server's
   web app draws it (`RoutePolyline` decodes it as the web app's `decode_polyline` does), with
   its start and finish and the Garmin device's attribution. Kept with the activity (SchemaV15),
   so offline the outline shows; the changes cursor's key moved to `changesCursors.v5`, so the
   first pull after it is a full one and the cached activities get their routes.
-- [x] **Screenshots on the docs** (0.41.0): the README and the Features page show the app,
-  taken by `make screenshots` (`ScreenshotUITests`, skipped unless that runs it) from the
+- [x] **The docs site's loose ends** (0.41.0), all but DocC, which stays planned: the README
+  and the Features page show the app, taken by `make screenshots` (`ScreenshotUITests`, skipped unless that runs it) from the
   simulator with the fake server's made-up data; AGENTS.md says to take them again when a screen
   they show changes. The server's docs link this site (jzucker2/terminator#111, closed).
 - [x] **Totals by name preset** (0.41.0): Totals splits by name preset as well as by sport
