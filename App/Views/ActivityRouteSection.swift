@@ -76,8 +76,9 @@ private struct RouteMap: View {
 
     var body: some View {
         let coordinates = points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        Map(initialPosition: .region(Self.region(coordinates)), interactionModes: []) {
-            MapPolyline(coordinates: coordinates)
+        Map(initialPosition: .region(Self.region(points)), interactionModes: []) {
+            // Geodesic, so a route across the ±180° meridian takes the short way round.
+            MapPolyline(coordinates: coordinates, contourStyle: .geodesic)
                 .stroke(.orange, lineWidth: 4)
             // The finish a ring and the start a dot drawn after it, so a loop's, at the same
             // place, shows both.
@@ -95,13 +96,18 @@ private struct RouteMap: View {
         .accessibilityLabel("Map of the route")
     }
 
-    /// The route's bounds, with a margin so it doesn't touch the edges.
-    static func region(_ coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
-        let latitudes = coordinates.map(\.latitude), longitudes = coordinates.map(\.longitude)
+    /// The route's bounds, with a margin so it doesn't touch the edges. From its continuous
+    /// longitudes, so a route across the ±180° meridian frames itself rather than the world.
+    static func region(_ points: [RoutePolyline.Point]) -> MKCoordinateRegion {
+        let points = RoutePolyline.continuous(points)
+        let latitudes = points.map(\.latitude), longitudes = points.map(\.longitude)
         let minLat = latitudes.min() ?? 0, maxLat = latitudes.max() ?? 0
         let minLon = longitudes.min() ?? 0, maxLon = longitudes.max() ?? 0
+        let center = CLLocationCoordinate2D(
+            latitude: (minLat + maxLat) / 2, longitude: RoutePolyline.wrapped(longitude: (minLon + maxLon) / 2)
+        )
         return MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+            center: center,
             span: MKCoordinateSpan(
                 latitudeDelta: max((maxLat - minLat) * 1.4, 0.002), longitudeDelta: max((maxLon - minLon) * 1.4, 0.002)
             )

@@ -59,8 +59,31 @@ public enum RoutePolyline {
         }
     }
 
+    /// The points with each longitude moved by whole turns so that no step jumps more than half
+    /// way round, keeping a route across the ±180° meridian together (its longitudes can then pass
+    /// ±180). For framing and drawing it; a map takes the points as they are.
+    public static func continuous(_ points: [Point]) -> [Point] {
+        var result: [Point] = []
+        for point in points {
+            var longitude = point.longitude
+            if let last = result.last?.longitude {
+                while longitude - last > 180 { longitude -= 360 }
+                while longitude - last < -180 { longitude += 360 }
+            }
+            result.append(Point(latitude: point.latitude, longitude: longitude))
+        }
+        return result
+    }
+
+    /// A longitude brought back between -180 and 180.
+    public static func wrapped(longitude: Double) -> Double {
+        let turned = (longitude + 180).truncatingRemainder(dividingBy: 360)
+        return (turned < 0 ? turned + 360 : turned) - 180
+    }
+
     public static func shape(_ points: [Point]) -> Shape? {
         guard points.count >= 2 else { return nil }
+        let points = continuous(points)
         let middle = points.map(\.latitude).reduce(0, +) / Double(points.count) * .pi / 180
         // Equirectangular: fine at the scale of one activity.
         let projected = points.map { (x: $0.longitude * cos(middle), y: -$0.latitude) }

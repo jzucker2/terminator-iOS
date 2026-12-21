@@ -39,6 +39,21 @@ struct RouteTests {
         #expect(RoutePolyline.shape(Array(points.prefix(1))) == nil)
     }
 
+    /// A route across the ±180° meridian keeps together: its outline is as narrow as the route,
+    /// not the width of the world.
+    @Test func aRouteAcrossTheDateLineStaysTogether() throws {
+        let points = [
+            RoutePolyline.Point(latitude: -16.0, longitude: 179.999),
+            RoutePolyline.Point(latitude: -16.001, longitude: -179.999)
+        ]
+        let last = try #require(RoutePolyline.continuous(points).last)
+        #expect(abs(last.longitude - 180.001) < 1e-9)
+        let shape = try #require(RoutePolyline.shape(points))
+        #expect(shape.width == 1 && shape.height < 1)
+        #expect(abs(RoutePolyline.wrapped(longitude: 180.001) + 179.999) < 1e-9)
+        #expect(RoutePolyline.wrapped(longitude: -122.5) == -122.5)
+    }
+
     /// The fake server's sample loop decodes to a closed loop of nine points.
     @Test func theSampleRouteIsALoop() {
         let points = RoutePolyline.decode(FakeTerminatorServer.sampleRoute)

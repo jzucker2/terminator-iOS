@@ -73,8 +73,7 @@ struct ActivityTotalsView: View {
         if let totals {
             if totals.buckets.isEmpty {
                 ContentUnavailableView("Nothing to add up", systemImage: "chart.bar", description: Text(
-                    split == .preset ? "No activities named with one of your name presets."
-                        : filter.isEmpty ? "No activities yet." : "No activities match Activities' filter."
+                    Self.emptyMessage(filtered: !filter.isEmpty, split: split)
                 ))
             } else {
                 Section {
@@ -130,6 +129,17 @@ struct ActivityTotalsView: View {
 
     /// What the totals leave out, under the choices: what the filter hides, and by preset, every
     /// activity that isn't one (the server leaves them out of the totals too).
+    /// Why there's nothing to add up. By preset with the filter on, the filter may be what hides
+    /// them, so it says so.
+    static func emptyMessage(filtered: Bool, split: ActivityTotalsDTO.Split) -> String {
+        switch (filtered, split == .preset) {
+        case (true, true): "None that Activities' filter shows is named with one of your name presets."
+        case (false, true): "No activities named with one of your name presets."
+        case (true, false): "No activities match Activities' filter."
+        case (false, false): "No activities yet."
+        }
+    }
+
     static func note(filtered: Bool, split: ActivityTotalsDTO.Split) -> String? {
         switch (filtered, split == .preset) {
         case (true, true): "Only what Activities' filter shows, named with one of your name presets."

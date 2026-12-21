@@ -63,5 +63,8 @@ struct ActivityTotalsRowsTests {
         #expect(ActivityTotalsView.note(filtered: false, split: .none) == nil)
         #expect(ActivityTotalsView.note(filtered: false, split: .preset)?.contains("name presets") == true)
         #expect(ActivityTotalsView.note(filtered: true, split: .sport) == "Only what Activities' filter shows.")
+        // Empty by preset with the filter on: the filter may be what hides them, so it says so.
+        #expect(ActivityTotalsView.emptyMessage(filtered: true, split: .preset).contains("filter"))
+        #expect(ActivityTotalsView.emptyMessage(filtered: false, split: .preset) == "No activities named with one of your name presets.")
     }
 }
