@@ -39,7 +39,7 @@ server's made-up data (`make screenshots`).
   background when Strava is busy, and get them again once it has them. They're kept with the
   activity, so they show offline, with its calories, temperature and perceived exertion.
   A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
-  them too. Settings › Sync › Saved data shows how much is saved, and frees up space by removing the older part. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
+  them too. Settings › Sync › Saved data shows how much is saved and how big it is, and frees up space by removing the older part, once you confirm (it then doesn't show offline until it's read again). An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
   as the server's web app does.
 - **Route** (0.41.0): an activity recorded with GPS shows its route on Apple's map, or as its
   outline alone, north up, as the server's web app draws it, with its start and finish, and the

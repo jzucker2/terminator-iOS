@@ -13,8 +13,13 @@ struct SavedDataSummary: Equatable {
 extension AppModel {
     func savedData() async -> SavedDataSummary? {
         guard let engine, let saved = try? await engine.savedData(), let older = try? await engine.olderSavedData() else { return nil }
-        let inMemory = container.configurations.first?.isStoredInMemoryOnly ?? true
-        return SavedDataSummary(saved: saved, older: older, size: inMemory ? nil : TerminatorStore.sizeOnDisk(at: storeURL))
+        return SavedDataSummary(saved: saved, older: older, size: savedDataSize)
+    }
+
+    /// The saved data's size on disk, in bytes; nil while the app runs from memory.
+    var savedDataSize: Int64? {
+        guard container.configurations.first?.isStoredInMemoryOnly == false else { return nil }
+        return TerminatorStore.sizeOnDisk(at: storeURL)
     }
 
     /// Removes the older activities, measurements and days the list and the charts have read;

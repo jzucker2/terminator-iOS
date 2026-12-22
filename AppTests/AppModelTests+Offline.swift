@@ -110,7 +110,21 @@ extension AppModelTests {
         }
     }
 
+    /// A filter whose only matches were removed: the list reads on for them, rather than saying
+    /// there are none.
+    @Test func aFilterNothingCachedMatchesLooksFurtherWhileThereAreOlderOnes() {
+        for older in [OlderActivitiesState.unknown, .more, .loading, .failed("offline")] {
+            #expect(EmptyActivities(cached: 600, matching: 0, older: older) == .lookingFurther)
+        }
+        #expect(EmptyActivities(cached: 600, matching: 0, older: .none) == .nothingMatches)
+        #expect(EmptyActivities(cached: 0, matching: 0, older: .unknown) == .noActivities)
+        #expect(EmptyActivities(cached: 600, matching: 1, older: .more) == nil)
+    }
+
     @Test func whatFreeingUpSpaceRemovesInWords() {
         #expect(SavedDataView.words(SavedDataCounts(activities: 12, days: 1)) == "12 activities and 1 day")
+        #expect(SavedDataView.freed(from: 14_000_000, to: 5_000_000).hasPrefix("Freed up 9"))
+        #expect(SavedDataView.freed(from: 5_000_000, to: 5_000_000) == "Done.")
+        #expect(SavedDataView.freed(from: nil, to: nil) == "Done.")
     }
 }
