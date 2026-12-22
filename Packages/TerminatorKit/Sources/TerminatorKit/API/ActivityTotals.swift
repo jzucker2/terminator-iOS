@@ -4,7 +4,7 @@ import Foundation
 /// mean all. The same filter narrows the cached list (``matches(sportType:gearID:startDate:now:calendar:)``)
 /// and is sent with `GET /activities/totals` (as the server's list, count and totals share them),
 /// so the totals add up what the filter matches (the list's search narrows only the list).
-public struct ActivityFilter: Sendable, Equatable, Hashable {
+public struct ActivityFilter: Sendable, Equatable, Hashable, Codable {
     /// The server's word for an activity without a sport type.
     public static let noSport = "unknown"
     /// The server's word for an activity without gear.
@@ -35,6 +35,32 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
         Set(sports.flatMap { SportGroup.named($0)?.sportTypes ?? [$0] })
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case sportTypes, gearIDs, dates
+    }
+
+    /// As it was saved on the phone (``save(in:)``). A date range this version doesn't know is all.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            sportTypes: try container.decode(Set<String>.self, forKey: .sportTypes),
+            gearIDs: try container.decode(Set<String>.self, forKey: .gearIDs),
+            dates: DateRange(rawValue: try container.decode(String.self, forKey: .dates)) ?? .all
+        )
+    }
+
+    static let defaultsKey = "activities.filter"
+
+    /// The filter as it was left, or none.
+    public static func saved(in defaults: UserDefaults) -> ActivityFilter {
+        defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(ActivityFilter.self, from: $0) } ?? ActivityFilter()
+    }
+
+    /// Remembers it for the next launch; an empty one is forgotten.
+    public func save(in defaults: UserDefaults) {
+        defaults.set(isEmpty ? nil : try? JSONEncoder().encode(self), forKey: Self.defaultsKey)
+    }
+
     public var isEmpty: Bool { sportTypes.isEmpty && gearIDs.isEmpty && dates == .all }
 
     /// The filter's word for an activity's sport: ``noSport`` for none, or a blank one.
@@ -61,6 +87,13 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
         return true
     }
 
+    /// Whether an activity as old as `date`, or older, could match: not once `date` is before the
+    /// dates chosen. Sports and gear rule nothing out by age. `date` nil: not known, so one could.
+    public func mayMatch(asOldAs date: Date?, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard let date, let after = dates.after(now: now, calendar: calendar) else { return true }
+        return date >= after
+    }
+
     /// `sport_type`, `gear_id` (each repeated, sorted) and `after`, for the server's filters.
     func query(now: Date = .now, calendar: Calendar = .current) -> [URLQueryItem] {
         var items = matchedSportTypes.sorted().map { URLQueryItem(name: "sport_type", value: $0) }
@@ -73,7 +106,7 @@ public struct ActivityFilter: Sendable, Equatable, Hashable {
     }
 
     /// How far back Activities reaches.
-    public enum DateRange: String, Sendable, CaseIterable, Hashable {
+    public enum DateRange: String, Sendable, CaseIterable, Hashable, Codable {
         case all, last4Weeks, last3Months, last12Months, thisYear
 
         public var title: String {

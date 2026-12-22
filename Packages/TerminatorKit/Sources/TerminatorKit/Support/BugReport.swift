@@ -141,7 +141,7 @@ public enum Redaction {
     }
 
     /// Hides what a change was about in a message the app wrote about it: a quoted name
-    /// (“Morning Run”) and a day (2026-12-14). What went wrong stays. For sync problems and
+    /// (“Morning Run”), a day (2026-12-14) and a measurement's value. What went wrong stays. For sync problems and
     /// errors in bug reports, which say what failed, not what it was.
     public static func hideDetails(_ text: String) -> String {
         var text = text
@@ -149,6 +149,12 @@ public enum Redaction {
         text = text.replacing(try! Regex(#"“[^”]*”|"[^"]*""#)) { _ in "“…”" }
         // swiftlint:disable:next force_try
         text = text.replacing(try! Regex(#"\b\d{4}-\d{2}-\d{2}\b"#)) { _ in "<day>" }
+        // A refused measurement's message quotes its value ("Weight of 700 kg is outside…"):
+        // health information, so every number in it goes.
+        if text.contains("Couldn't add a measurement") {
+            // swiftlint:disable:next force_try
+            text = text.replacing(try! Regex(#"\d+([.,]\d+)*"#)) { _ in "<number>" }
+        }
         return text
     }
 

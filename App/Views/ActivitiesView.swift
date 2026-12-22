@@ -17,7 +17,7 @@ struct ActivitiesView: View {
     /// What a quick action in the context menu has to say (a refusal, or how a send went).
     @State private var quickMessage: String?
     /// What the list is narrowed to (sports, gear, dates), and what the totals add up.
-    @State private var filter = ActivityFilter()
+    private var filter: ActivityFilter { model.activityFilter }
 
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
 
@@ -34,6 +34,8 @@ struct ActivitiesView: View {
 
     var body: some View {
         @Bindable var model = model
+        let older = model.olderActivities(for: filter)
+        let empty = EmptyActivities(cached: activities.count, matching: filtered.count, older: older)
         // A list beside the selected activity on iPad; a stack on iPhone.
         NavigationSplitView {
             List(selection: $model.selectedActivityID) {
@@ -56,21 +58,28 @@ struct ActivitiesView: View {
                         )
                     }
                 }
-                if !filtered.isEmpty {
+                if empty == .lookingFurther {
+                    Text("Nothing saved on this phone matches.")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("activities.lookingFurther")
+                }
+                // Also when nothing matches: a match may be older than what's cached, unless they're
+                // all too old for the filter's dates.
+                if !activities.isEmpty, older != .none {
                     OlderActivitiesRow()
                 }
             }
             .task { await model.checkOlderActivities() }
             .accessibilityIdentifier("activities.list")
             .overlay {
-                if activities.isEmpty {
+                if empty == .noActivities {
                     ContentUnavailableView(
                         "No activities yet", systemImage: "figure.run",
                         description: Text("Link Strava on the server's Integrations page, then pull to refresh.")
                     )
-                } else if filtered.isEmpty, !search.isEmpty {
+                } else if empty == .nothingMatches, !search.isEmpty {
                     ContentUnavailableView.search(text: search)
-                } else if filtered.isEmpty {
+                } else if empty == .nothingMatches {
                     ContentUnavailableView(
                         "Nothing matches", systemImage: "line.3.horizontal.decrease.circle",
                         description: Text("No activities match the filter. Show everything from its menu.")
@@ -83,7 +92,7 @@ struct ActivitiesView: View {
                         .accessibilityIdentifier("activities.totals")
                     Button("Records", systemImage: "trophy") { model.showsRecords = true }
                         .accessibilityIdentifier("activities.records")
-                    ActivityFilterMenu(filter: $filter, activities: activities, gear: gear)
+                    ActivityFilterMenu(filter: $model.activityFilter, activities: activities, gear: gear)
                 }
             }
             .searchable(text: $search, prompt: "Name or sport")
@@ -136,7 +145,7 @@ private struct OlderActivitiesRow: View {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Try again") { Task { await model.loadOlderActivities() } }
+                Button("Try again") { Task { await model.loadOlderActivities(for: model.activityFilter) } }
                     .disabled(model.isOffline)
                     .accessibilityIdentifier("activities.older.retry")
             }
@@ -154,7 +163,7 @@ private struct OlderActivitiesRow: View {
             // this very change cancels.
             .task(id: model.olderActivities) {
                 guard model.olderActivities == .unknown || model.olderActivities == .more else { return }
-                Task { await model.loadOlderActivities() }
+                Task { await model.loadOlderActivities(for: model.activityFilter) }
             }
         }
     }

@@ -24,6 +24,9 @@ struct AppConfiguration {
     var widgetSnapshotURL: URL?
     /// Where Developer's "Break saved data" is asked for (``TerminatorStore/askToBreak(defaults:)``).
     var developerDefaults = UserDefaults.standard
+    /// Where Activities' filter is remembered, or nil to forget it (the fake server's runs, so a
+    /// UI test starts with every activity).
+    var filterDefaults: UserDefaults? = .standard
     /// MetricKit's reports and "Send crash reports": the phone's own, or a new one in a folder
     /// of its own for the fake server, so a test never sees the phone's.
     var diagnostics = DiagnosticsStore.shared
@@ -77,7 +80,7 @@ struct AppConfiguration {
     ) -> AppConfiguration {
         AppConfiguration(
             transport: server, credentials: InMemoryCredentialStore(credentials), inMemoryStore: true,
-            healthSource: nil, usesPush: false, changesCursors: .inMemory(),
+            healthSource: nil, usesPush: false, changesCursors: .inMemory(), filterDefaults: nil,
             diagnostics: DiagnosticsStore(folder: .temporaryDirectory.appending(path: "diagnostics-\(UUID().uuidString)"))
         )
     }

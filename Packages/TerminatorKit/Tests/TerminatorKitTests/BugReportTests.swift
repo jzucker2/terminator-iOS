@@ -60,7 +60,9 @@ struct BugReportTests {
     @Test(arguments: [
         ("Couldn't rename to “Lunch run”: Strava refused", "Couldn't rename to “…”: Strava refused"),
         ("Couldn't delete 2026-12-14: not found", "Couldn't delete <day>: not found"),
-        ("Couldn't delete a measurement: HTTP 500", "Couldn't delete a measurement: HTTP 500")
+        ("Couldn't delete a measurement: HTTP 500", "Couldn't delete a measurement: HTTP 500"),
+        ("Couldn't add a measurement: Weight of 71.5 kg is outside 1 to 650 kg.",
+         "Couldn't add a measurement: Weight of <number> kg is outside <number> to <number> kg.")
     ])
     func hidesWhatAChangeWasAbout(message: String, expected: String) {
         #expect(Redaction.hideDetails(message) == expected)

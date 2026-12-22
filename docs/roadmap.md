@@ -32,8 +32,30 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Clean up the UI throughout**: consistent spacing, headers and empty states, current
   SwiftUI styles, and the same look on iPhone and iPad.
 - [ ] **Toggles and filters on lists** (activities, measurements, devices): show or hide kinds,
-  sort, and filter, remembered between launches. Activities has a filter (0.21.0) but forgets it
-  on relaunch, and can't sort; measurements and devices have neither.
+  sort, and filter, remembered between launches. Activities has a filter (0.21.0), remembered
+  since 0.46.0, but can't sort; measurements and devices have neither.
+
+### Widgets
+
+- [ ] **Configurable, fully developed widgets**: today there's one (0.34.0), with today's steps
+  and the week's activities, in small and medium and on the Lock Screen (circular and
+  rectangular), and only its sports can be chosen (0.35.0). To build, as steps of their own:
+  - **More to show**, as a gallery of widgets or one that's told what to show in Edit Widget: steps
+    (today, the week, against the goal), the week's activities against last week's, the last
+    activity, the workout rotation's today and tomorrow, a measurement with its change and goal,
+    a current injury's pain and check-in, and what needs doing.
+  - **More settings in Edit Widget**: which measurement, which figures (count, distance, time), and
+    the period (this week, the last 4 weeks).
+  - **Every size**: large, extra large on iPad, and the inline Lock Screen one, each laid out for
+    its size, with small charts where they fit, in tinted and clear Home Screens and StandBy.
+  - **Taps that open what's shown** (the activity, Health, the injury), not only Home, and buttons
+    where they save opening the app (check in, name an activity), queued like any change.
+
+  To decide: one configurable widget or several (each `kind` stays for good once it's on a phone,
+  so the one there now must keep working), what goes in the snapshot (`WidgetSnapshot`; the widget
+  never calls the server or opens the store, so a button needs a way to queue its change), and
+  whether health values (a weight, an injury) show on a locked phone. Nothing needed from the
+  server: it's all in the cache.
 
 ### Activities
 
@@ -66,43 +88,26 @@ where it fails, how, since when, and what it covered. None at the moment.
   app, how long it may run, and what that costs in battery, then decide whether "Upload in the
   background" (0.30.0, HealthKit's background delivery and the background refresh) should turn
   more on.
-- [ ] **Add measurements by hand** (a waist measured with a tape), queued offline like
-  renames, with `POST /apple-health/measurements`. Send the measurement's local id as its
-  `client_id` (the server's 0.41.0, [terminator#48](https://github.com/jzucker2/terminator/issues/48)),
-  so one sent again after a lost answer isn't stored twice. The endpoint, its body and its fake
-  server route were taken out in 0.13.0 while nothing called them: add them back with it, and a
-  row in architecture.md's "Sending again safely".
-- [ ] **Write by-hand measurements to Health too**, once the app adds them, so they're in
-  both places.
+- [ ] **Write by-hand measurements to Health too** (the app adds them since 0.46.0), so they're in
+  both places. To decide: HealthKit's permission to write, and how one written there and then read
+  back by the Health sync isn't stored on the server twice.
 - [ ] **Workouts from Health** once the server keeps them (on its roadmap).
 
 ### Offline and sync
 
-- [ ] **Clear or prune the cache** (decided for 0.29.0: older activities and a chart's whole
-  history are kept once read). Since 0.29.0 the cache keeps every older page of activities the
-  list scrolls to, and a chart's whole history once "All" has read it, and nothing ever takes
-  them out again, so it only grows. To decide: by hand (Settings › Sync, "Free up space", with
-  what's kept and how big it is), on its own (older than a year, or past so many rows, at
-  launch or after a sync), or both; what's never dropped (anything with a change still queued,
-  the newest a pull brings, injuries' days); and what then shows offline. Nothing for the
-  server: what's dropped is read again as before.
-
-- [ ] **Tests for launching and resuming with no network** (airplane mode, no Wi-Fi). The parts
-  are tested on their own: changes queued offline and sent later (`SyncTests`), an unreachable
-  server reported as offline without ending the login
-  (`APIClientTests.offlineIsReportedAsOfflineAndKeepsTheLogin`), and the server's switches
-  holding while it can't be reached. Nothing tests the app as a whole:
-  - **Cold launch offline**, logged in, with a cache on disk: the app opens on its tabs (not
-    the login screen), shows what's cached, says it's offline, keeps queued changes, and sends
-    them once the network is back. An `AppModelTests` case with an on-disk store and the fake
-    server offline, then a second launch from the same store; and one UI test launching with
-    the fake server offline (a launch argument), kept as stable as AGENTS.md asks.
-  - **Resuming offline**: back to the foreground with no network, the refresh (`scenePhase`
-    `.active`) fails quietly, nothing is undone, and the network coming back syncs
-    (`NetworkMonitor`).
+- [ ] **Tests for launching and resuming with no network**, what's left after 0.46.0, which
+  tests the app as a whole launched offline from an earlier launch's cache, and refreshed
+  offline (`AppModelTests+Offline`):
+  - **A UI test launching with the fake server offline** (a launch argument, and a cache on disk
+    from an earlier launch), kept as stable as AGENTS.md asks, if the unit tests turn out not to
+    be enough.
   - **A cache that can't be opened**: handled since 0.9.0 (start over, or wait for the
     unlock); a UI test of two launches, the first leaving a store no version matches, would
     check the alert and Start Over through the screens.
+- [ ] **Prune the cache on its own** (0.46.0 does it by hand, Settings › Sync › Saved data): drop
+  what's older than a sync keeps without being asked, say what hasn't been looked at for a few
+  months, at launch or after a sync. To decide: whether it's worth it once people have seen how
+  big their saved data gets, and how old is old, since what's dropped no longer shows offline.
 
 ### Profile, settings and accounts
 
@@ -185,7 +190,8 @@ logs directly from the Collector.
   If iOS refuses it for want of a background mode, add the one it asks for in `project.yml`.
 - [ ] **Activities' filters and search reach only the cache** (0.29.0): older activities come
   into the list as it scrolls, so a filter or a search shows what's cached, and the list's last
-  row reads older pages while it's on screen (all of them, when few match). The server's
+  row reads older pages while it's on screen (all of them, when few match, or none do since 0.46.0; only as
+  far back as the filter's dates). The server's
   `GET /activities` takes the same filters: a filtered list could ask it for matches instead.
 
 - [ ] **Days uploaded under another calendar** (0.25.0): before 0.25.0 a phone set to a
@@ -213,12 +219,27 @@ logs directly from the Collector.
 - [ ] **A test that reproduces the gap between syncs** (a caller arriving as one sync ends and
   its follow-up starts). It's fixed, but `syncsNeverOverlap` only checks the rule under load;
   catching the exact moment needs a hook in `SyncEngine`.
-- [ ] **Remove what adding by hand left behind** if it isn't brought back: `MeasurementCreate`
-  and `API.addMeasurement`. (`SyncState.pendingCreate` is used again, by injuries and check-ins
-  made offline.)
 
 ## Done
 
+- [x] **Add measurements by hand** (0.46.0): + on Health adds a weight, waist, body fat, lean mass,
+  BMI or height, in the user's units, at any time up to now. It shows at once and is queued
+  offline like the rest, with its local id as its `client_id` (the server's 0.41.0,
+  [terminator#48](https://github.com/jzucker2/terminator/issues/48)), so one sent again after a
+  lost answer isn't stored twice. The server's ranges are checked as it's saved, and a bug report
+  hides the numbers in a refusal, which quotes the value.
+- [x] **Clear or prune the cache** (0.46.0): Settings › Sync › Saved data shows how much is saved
+  and how big it is, and "Free up space" removes what's older than a full pull keeps (the newest 600
+  activities, 500 measurements with at least 60 of each kind, and 366 days). By hand only. Never
+  removed: anything with a change still queued, injuries and check-ins. What's removed is read from
+  the server again as the list scrolls or a chart shows "All".
+- [x] **Activities' filter remembered** (0.46.0): the sports, gear and dates picked are there at
+  the next launch, until log out.
+- [x] **Launching and resuming with no network, tested** (0.46.0): the whole app launched offline
+  from an earlier launch's cache (it stays logged in, shows what's saved, and sends its queued change
+  once back online), and refreshed offline with nothing undone.
+- [x] **Home's UI test no longer fails on a Tuesday** (0.46.0): it waited for a row the list
+  hadn't made, depending on how much of the week had gone ([Testing](testing.md), "Known flakes").
 - [x] **The quick menu offers gear only for sports done in it** (0.45.0): an activity's quick
   menu offered every pair of shoes for any sport, a workout or yoga too. It now offers shoes for
   runs, walks and hikes, bikes for rides ("Bikes"), and nothing for the rest; Edit still offers

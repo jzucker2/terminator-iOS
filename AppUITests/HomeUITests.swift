@@ -12,12 +12,13 @@ final class HomeUITests: UITestCase {
         scrollTo(versus)
         XCTAssertTrue(versus.exists, "no comparison with last week")
         // The fake server's newest run is today's, so it's always in this week, just below (it's
-        // also under Needs doing, which opens Edit). A tap scrolls a row the list has made into
-        // view, where a whole swipe could go past it.
+        // also under Needs doing, which opens Edit). How far below depends on the weekday: with
+        // the comparison at the foot of the screen, the list hasn't made the run's row yet.
         let run = app.buttons.matching(
             NSPredicate(format: "identifier == 'home.week.activity' AND label CONTAINS 'Morning Run'")
         ).firstMatch
-        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        scrollUntilMade(run)
+        XCTAssertTrue(run.exists, "the week doesn't list today's run")
         run.tap()
         XCTAssertTrue(app.buttons["activity.edit"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.links["activity.strava"].firstMatch.waitForExistence(timeout: 5))

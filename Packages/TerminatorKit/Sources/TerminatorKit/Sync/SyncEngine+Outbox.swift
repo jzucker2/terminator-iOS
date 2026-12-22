@@ -108,13 +108,8 @@ extension SyncEngine {
             return .renamed(dto)
         case let .editActivity(id, edit):
             return .edited(try await api.send(API.editActivity(id, edit)))
-        case let .deleteMeasurement(localID, remoteID):
-            do {
-                _ = try await api.send(API.deleteMeasurement(remoteID))
-            } catch APIError.http(status: 404, _) {
-                // Already gone there: that's what we wanted.
-            }
-            return .deletedMeasurement(localID: localID)
+        case .addMeasurement, .deleteMeasurement:
+            return try await sendMeasurement(operation)
         case let .deleteDay(day):
             do {
                 _ = try await api.send(API.deleteDay(day))
@@ -124,6 +119,27 @@ extension SyncEngine {
             return try await sendSetting(operation)
         default:
             return try await sendInjury(operation)
+        }
+    }
+
+    private func sendMeasurement(_ operation: OutboxOperation) async throws -> OperationOutcome {
+        switch operation {
+        case let .addMeasurement(localID, measurement):
+            return .measurementAdded(localID: localID, try await api.send(API.addMeasurement(measurement, clientID: localID)))
+        case let .deleteMeasurement(localID, remoteID):
+            // Deleted while its add was being sent: that has its server id by now.
+            var remote = remoteID
+            if remote == nil { remote = try await store.measurementRemoteID(localID) }
+            if let remote {
+                do {
+                    _ = try await api.send(API.deleteMeasurement(remote))
+                } catch APIError.http(status: 404, _) {
+                    // Already gone there: that's what we wanted.
+                }
+            }
+            return .deletedMeasurement(localID: localID)
+        default:
+            return .skipped  // not a measurement: `send` passes only these here
         }
     }
 

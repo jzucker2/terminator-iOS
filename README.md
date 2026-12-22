@@ -38,7 +38,7 @@ Screen widget, and gets the server's push notifications for new activities.
   get their full details (best efforts, splits, laps) from Strava. **Records** has your fastest
   efforts at each distance.
 - **Health:** body measurements and daily step totals from Apple Health, charted, each against
-  your goal, and sent to your server in the background.
+  your goal, and sent to your server in the background. Add one by hand, too.
 - **Offline first:** everything is cached; changes made offline show at once and are sent when
   the server can be reached.
 - **Notifications:** new runs, workouts and yoga, with buttons to pick shoes, a preset or a name.

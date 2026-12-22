@@ -68,6 +68,37 @@ extension AppModelTests {
         #expect(model.olderActivities == .unknown)
     }
 
+    /// 600 cached go back about 600 days: a filter's dates within them have nothing older to read,
+    /// while a sport's or a gear's match could be older still.
+    @Test func aFilterReadsOnOnlyWhereAnOlderActivityCouldMatch() async throws {
+        olderOnes()
+        try await loggedIn()
+        await model.checkOlderActivities()
+        #expect(model.olderActivities == .more)
+        for dates in ActivityFilter.DateRange.allCases where dates != .all {
+            #expect(model.olderActivities(for: ActivityFilter(dates: dates)) == .none)
+            #expect(model.olderActivities(for: ActivityFilter(sportTypes: ["Swim"], dates: dates)) == .none)
+        }
+        #expect(model.olderActivities(for: ActivityFilter()) == .more)
+        #expect(model.olderActivities(for: ActivityFilter(sportTypes: ["Swim"])) == .more)
+        #expect(model.olderActivities(for: ActivityFilter(gearIDs: ["g1"])) == .more)
+
+        // Not known where they start (space just freed): it reads only the pages the dates reach
+        // (200 activities to a page, one a day), and brings nothing older back.
+        for (dates, pages) in [(ActivityFilter.DateRange.last4Weeks, 1), (.last12Months, 2)] {
+            try await model.freeUpSpace()
+            let filter = ActivityFilter(sportTypes: ["Swim"], dates: dates)
+            #expect(model.olderActivities(for: filter) == .unknown)
+            let before = server.requests.count { $0 == "GET activities" }
+            while model.olderActivities(for: filter) != .none { await model.loadOlderActivities(for: filter) }
+            #expect(server.requests.count { $0 == "GET activities" } - before == pages)
+            #expect(try activities() == 600)
+        }
+        // All time goes on from there to the end.
+        while model.olderActivities(for: ActivityFilter()) != .none { await model.loadOlderActivities() }
+        #expect(try activities() == 604)
+    }
+
     /// A page the syncs' stop cut off (for a log out, reset or start over) isn't tried again until
     /// the cache is wiped: tried at once, it would be refused over and over while they stop, and
     /// could then write into the cache about to go.

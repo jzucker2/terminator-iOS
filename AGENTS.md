@@ -28,7 +28,8 @@ working (the oldest supported is below). A change to its notifications also mean
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
 sport labels (`app/services/labels.py`, `static/icons.svg`), or to which sport types it groups
 or does in each kind of gear (`app/services/sports.py`), means copying its
-tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
+tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to a measurement's
+sensible range (`KINDS` in `app/models/apple_health.py`), into `storedRange` and `MeasurementEntryTests`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its
 `tests/measurement_change_cases.json` likewise, and a change to its web app's "Open in the app"
@@ -312,6 +313,34 @@ way, hold it at the fake server (`server.gate.hold`, `await server.gate.arrival(
 `server.gate.release`) rather than guessing how long it takes: a sleep long enough on a Mac
 can be too short on CI. UI elements tests use get an
 `accessibilityIdentifier` (`"login.email"`, `"settings.logout"`).
+
+**Test the edges and the wrong inputs, not only the path that works.** Before calling a change
+done, list what could go in or already be there, and test each that could behave differently
+(0.46.0's review found two that weren't: a limit an error named and then refused, and a fix for
+one kind of filter that made another read the whole history):
+
+- **Each kind, not one example.** When code handles several kinds (each filter, sport, unit
+  system, measurement, sync state), test every one, with `@Test(arguments:)` over `allCases`
+  where there is one, and those that mix. When fixing a reported case, ask which other cases the
+  fix now also changes, and whether it's right for each: the report's example is only one.
+- **Boundaries.** The value just inside, exactly at and just outside each limit; none, one and
+  many; a full page and one short of it; two rows with the same time; the first and last day of a
+  range, midnight, another time zone or calendar. A value the app shows (a limit, a rounded or
+  converted number) must be one it takes back.
+- **Invalid input.** Empty, only spaces, too long, not a number, negative, NaN or infinite, the
+  other language's decimal comma, another script's digits; and from the server, a missing or null
+  value, one it doesn't know yet, and each refusal. Test that it's refused with words to show, and
+  that nothing was stored or queued.
+- **What's already there.** An empty cache, one with gaps, a row with a change queued, something
+  saved by an earlier version, a value not known yet (nil), offline, and the same thing asked for
+  twice or while another is under way.
+- **What it costs, and when it stops.** For anything that repeats (paging, polling, retrying),
+  test that it stops, and doesn't ask for what can't help: count the fake server's `requests`.
+
+These are nearly always unit tests, which cost little: put the decision in a function a test can
+call, rather than in a view. A test that only restates what the code does proves nothing, so write
+what should happen before looking at what does. A side effect noticed and left (in a comment, a
+pull request, a review's concerns) is a question to answer first: is it right in every case?
 
 **Keep the tests fast.** CI's app job once crept from 11 minutes to 19 without anyone deciding
 it should; don't let that happen again. `docs/testing.md` is the reference: where the time goes,

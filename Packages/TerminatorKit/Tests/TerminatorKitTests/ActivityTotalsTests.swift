@@ -30,6 +30,40 @@ struct ActivityTotalsTests {
         try #require(DayKey(rawValue: raw)?.date(calendar: calendar))
     }
 
+    /// Whether older activities could match, for each kind of filter: only dates rule them out.
+    @Test(arguments: ActivityFilter.DateRange.allCases)
+    func onlyDatesRuleOutOlderActivities(dates: ActivityFilter.DateRange) {
+        let now = Date.now
+        for filter in [
+            ActivityFilter(dates: dates), ActivityFilter(sportTypes: ["Swim"], dates: dates), ActivityFilter(gearIDs: ["g1"], dates: dates)
+        ] {
+            #expect(filter.mayMatch(asOldAs: nil, now: now))  // not known yet
+            #expect(filter.mayMatch(asOldAs: now, now: now))
+            guard let first = dates.after(now: now) else {
+                #expect(filter.mayMatch(asOldAs: .distantPast, now: now))  // all time
+                continue
+            }
+            #expect(filter.mayMatch(asOldAs: first, now: now))  // one more could share that very time
+            #expect(!filter.mayMatch(asOldAs: first - 1, now: now))
+            #expect(!filter.mayMatch(asOldAs: .distantPast, now: now))
+        }
+    }
+
+    @Test func theFilterIsRememberedUntilItsEmpty() throws {
+        let suite = "filter-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(ActivityFilter.saved(in: defaults).isEmpty)
+        let filter = ActivityFilter(sportTypes: ["Running", "Yoga"], gearIDs: ["g1"], dates: .thisYear)
+        filter.save(in: defaults)
+        #expect(ActivityFilter.saved(in: defaults) == filter)  // with the group's sports worked out again
+        // A date range from a later version is all.
+        defaults.set(Data(#"{"sportTypes":["Run"],"gearIDs":[],"dates":"lastCentury"}"#.utf8), forKey: ActivityFilter.defaultsKey)
+        #expect(ActivityFilter.saved(in: defaults) == ActivityFilter(sportTypes: ["Run"]))
+        ActivityFilter().save(in: defaults)
+        #expect(defaults.data(forKey: ActivityFilter.defaultsKey) == nil)
+    }
+
     @Test func dateRangesStartOnTheirFirstDay() throws {
         #expect(ActivityFilter.DateRange.all.after(now: now, calendar: calendar) == nil)
         #expect(ActivityFilter.DateRange.last4Weeks.after(now: now, calendar: calendar) == (try day("2026-11-20")))

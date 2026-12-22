@@ -123,6 +123,7 @@ struct SettingsView: View {
                 }
             }
             .disabled(model.isSyncing)
+            SavedDataRow()
             if AppModel.mayStartFullStravaSync(profile) {
                 StravaFullSyncRows()
             }

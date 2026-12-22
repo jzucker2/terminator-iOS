@@ -119,6 +119,24 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"Expectation failed: try gear("g1002")?.running == false"**
+  (`ProfileSyncTests.aGearSettingTheServerRefusesIsUndoneByThePull`, on 2026-12-22, locally, with the
+  app's tests running beside it). `SyncEngine`'s changes start a sync of their own, and on a busy Mac
+  its refusal undid the change before the test's next line looked at it, as the app should. A half
+  second's delay there failed it every time. Fixed in 0.46.0: the request is held at the fake
+  server (`server.gate`) until the change has been checked, there and in the refused check-in's test,
+  which had the same race.
+- **"XCTAssertTrue failed" waiting 10 seconds for the week's run**
+  (`HomeUITests.testHomeShowsTheWeekAndOpensAnActivity`, on 2026-12-22, a Tuesday, locally). The
+  day again (the entry below is the same test on a Monday), not a flake: with two activities in the
+  week, "vs last week" is at the foot of the screen as Home opens, so scrolling to it does nothing,
+  and the list hasn't made the run's row just under it. Fixed in 0.46.0: `scrollUntilMade` drags a
+  third of a screen at a time until the row is there, which can't go past it as a whole swipe did
+  on the Monday.
+- **"Test crashed with signal term" in a unit test** (locally, 0.46.0): two `xcodebuild`s at once
+  on the same simulator, the unit tests and the UI tests with `PARALLEL=1`, whose clones need the
+  simulator shut down. Run them one after the other, or give each a simulator of its own.
+
 - **"XCTAssertTrue failed - no comparison with last week"**
   (`HomeUITests.testHomeShowsTheWeekAndOpensAnActivity`, on 2026-12-21 just after midnight, a
   Monday, locally; master failed it the same way, so not 0.43.0's). Not a flake but a failure

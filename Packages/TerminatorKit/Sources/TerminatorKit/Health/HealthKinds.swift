@@ -54,6 +54,31 @@ public enum HealthMeasurementKind: String, CaseIterable, Sendable, Codable, Iden
         }
     }
 
+    /// The sensible range, in the stored unit: the server refuses anything outside it, which
+    /// catches a number typed in the wrong unit. The server's `KINDS` (its `low` and `high`),
+    /// checked in `MeasurementEntryTests`.
+    public var storedRange: ClosedRange<Double> {
+        switch self {
+        case .weight: 1...650
+        case .waist: 0.2...3
+        case .bodyFat: 0.01...0.8
+        case .leanBodyMass: 1...400
+        case .bmi: 5...150
+        case .height: 0.3...2.8
+        }
+    }
+
+    /// The sensible range in `unit`, to a tenth and never outside the real one, so that either end,
+    /// typed as it's shown, is taken: 1 kg is 2.2046 lb, and 2.2 would be refused.
+    public func enterableRange(in unit: String) -> ClosedRange<Double> {
+        func tenth(_ bound: Double, inward step: Double) -> Double {
+            let tenths = (fromStoredUnit(value: bound, to: unit) * 10).rounded()
+            let taken = storedRange.contains(toStoredUnit(value: tenths / 10, from: unit))
+            return (taken ? tenths : tenths + step) / 10
+        }
+        return tenth(storedRange.lowerBound, inward: 1)...tenth(storedRange.upperBound, inward: -1)
+    }
+
     /// The unit to type it in (and to show it in), for a unit system.
     public func entryUnit(for system: UnitSystem) -> String {
         switch (self, system) {

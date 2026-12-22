@@ -4,7 +4,7 @@ import SwiftData
 /// What's older than a pull brings: activities past the newest the pull keeps, a page at a time
 /// as the list scrolls, and a Health chart's whole history for "All" (the server's 0.73.0 pages
 /// them). Kept in the cache like the rest, so they show offline too, and changed by `/changes`
-/// as the rest are. Nothing prunes them yet (on the roadmap).
+/// as the rest are. They stay until the user frees up space (`SyncStore+SavedData`).
 extension SyncStore {
     /// Stores an older page of activities (from the cursor a pull or an earlier page left). Only
     /// the stretch the page covers is checked for rows deleted on the server: a synced row
