@@ -349,12 +349,15 @@ public struct MeasurementDTO: Codable, Sendable, Equatable, Identifiable {
     public var source: String
     public var sourceName: String?
     public var sampleID: String?
+    /// The phone's id for one added here (its local id), to find it again by.
+    public var clientID: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, value, unit, source
         case measuredAt = "measured_at"
         case sourceName = "source_name"
         case sampleID = "sample_id"
+        case clientID = "client_id"
     }
 }
 

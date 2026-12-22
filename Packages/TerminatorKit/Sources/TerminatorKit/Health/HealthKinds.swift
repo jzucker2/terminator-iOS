@@ -54,6 +54,20 @@ public enum HealthMeasurementKind: String, CaseIterable, Sendable, Codable, Iden
         }
     }
 
+    /// The sensible range, in the stored unit: the server refuses anything outside it, which
+    /// catches a number typed in the wrong unit. The server's `KINDS` (its `low` and `high`),
+    /// checked in `MeasurementEntryTests`.
+    public var storedRange: ClosedRange<Double> {
+        switch self {
+        case .weight: 1...650
+        case .waist: 0.2...3
+        case .bodyFat: 0.01...0.8
+        case .leanBodyMass: 1...400
+        case .bmi: 5...150
+        case .height: 0.3...2.8
+        }
+    }
+
     /// The unit to type it in (and to show it in), for a unit system.
     public func entryUnit(for system: UnitSystem) -> String {
         switch (self, system) {

@@ -28,7 +28,8 @@ working (the oldest supported is below). A change to its notifications also mean
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
 sport labels (`app/services/labels.py`, `static/icons.svg`), or to which sport types it groups
 or does in each kind of gear (`app/services/sports.py`), means copying its
-tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
+tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to a measurement's
+sensible range (`KINDS` in `app/models/apple_health.py`), into `storedRange` and `MeasurementEntryTests`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its
 `tests/measurement_change_cases.json` likewise, and a change to its web app's "Open in the app"

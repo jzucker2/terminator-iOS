@@ -101,7 +101,7 @@ final class ActivityUITests: UITestCase {
         XCTAssertFalse(missing.exists)
     }
 
-    func testDeleteAMeasurement() throws {
+    func testAddAndDeleteAMeasurement() throws {
         waitForHome()
         openTab("Health")
         let weight = app.staticTexts["74.8 kg"]
@@ -119,5 +119,14 @@ final class ActivityUITests: UITestCase {
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: weight)
         waitForExpectations(timeout: 10)
+
+        // One added by hand takes its place in the list.
+        let value = app.textFields["addMeasurement.value"]
+        tap(app.buttons["health.add"].firstMatch, until: value)
+        let save = app.buttons["addMeasurement.save"]
+        XCTAssertFalse(save.isEnabled)
+        type("73", into: value)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["73 kg"].waitForExistence(timeout: 10), "the new weight isn't listed")
     }
 }

@@ -35,6 +35,9 @@ public actor SyncEngine {
         public var measurements = 500
         public var days = 366
         public var historyPageSize = 5000
+        /// Of each kind of measurement, how many of the newest ``SyncEngine/freeUpSpace()`` keeps
+        /// whatever the others' number: enough for the list, and its changes over a month.
+        public var measurementsKeptPerKind = 60
         /// Tries at a queued change that keeps failing (5xx, 429) before giving up on it. Being
         /// offline doesn't count.
         public var maxAttempts = 5
@@ -111,6 +114,13 @@ public actor SyncEngine {
     public func editActivity(_ id: UUID, _ edit: ActivityEdit) async throws {
         try await store.editActivity(id, edit)
         kick()
+    }
+
+    @discardableResult
+    public func addMeasurement(_ measurement: NewMeasurement) async throws -> UUID {
+        let localID = try await store.addMeasurement(measurement, now: now())
+        kick()
+        return localID
     }
 
     public func deleteMeasurement(localID: UUID) async throws {
@@ -261,22 +271,28 @@ public actor SyncEngine {
         // stopped and waited for, also one that started during a wait here.
         stoppingReads += 1
         defer { stoppingReads -= 1 }
-        historyReads.values.forEach { $0.cancel() }
+        historyReads.values.forEach { $0.cancel() }  // before waiting for the syncs
         for task in tasks {
             task.cancel()
         }
         for task in tasks {
             _ = await task.value
         }
+        await stopHistoryReads()
+        // A sync cancelled after sending may have scheduled a try before it ended.
+        retry?.cancel()
+        retry = nil
+    }
+
+    /// Stops every history read under way and waits for it. The caller holds ``stoppingReads``
+    /// up, so none starts meanwhile.
+    func stopHistoryReads() async {
         var waited: Set<UUID> = []
         while let (id, read) = historyReads.first(where: { !waited.contains($0.key) }) {
             read.cancel()
             await read.done.value
             waited.insert(id)
         }
-        // A sync cancelled after sending may have scheduled a try before it ended.
-        retry?.cancel()
-        retry = nil
     }
 
     private func syncOnce(pull: Pull) async -> SyncReport {

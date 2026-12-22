@@ -9,7 +9,11 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     /// Sport type, gear, description, commute or trainer, changed on Strava. Two edits queued
     /// for one activity are merged into one (``ActivityEdit/merged(with:)``), not replaced.
     case editActivity(activityID: UUID, edit: ActivityEdit)
-    case deleteMeasurement(localID: UUID, remoteID: UUID)
+    /// One typed in. Its local id is its client id, so it's safe to send again.
+    case addMeasurement(localID: UUID, measurement: NewMeasurement)
+    /// `remoteID`: nil for one deleted while its add was being sent; it's looked up once it's
+    /// this one's turn.
+    case deleteMeasurement(localID: UUID, remoteID: UUID?)
     case deleteDay(day: DayKey)
     /// One of the user's settings for an item of gear: one queued per setting.
     case updateGear(gearID: String, change: GearChange)
@@ -36,6 +40,8 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             Self.renameKey(activityID: id)
         case let .editActivity(id, _):
             Self.editKey(activityID: id)
+        case let .addMeasurement(localID, _):
+            Self.addMeasurementKey(localID: localID)
         case let .deleteMeasurement(localID, _):
             Self.measurementKey(localID: localID)
         case let .deleteDay(day):
@@ -66,6 +72,7 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         switch self {
         case .renameActivity: "rename an activity"
         case .editActivity: "change an activity"
+        case .addMeasurement: "add a measurement"
         case .deleteMeasurement: "delete a measurement"
         case .deleteDay: "delete a day's totals"
         case .updateGear: "change gear"
@@ -91,6 +98,14 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     static func renameKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):rename" }
     static func editKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):edit" }
     static func measurementKey(localID: UUID) -> String { "measurement:\(localID.uuidString)" }
+    static func addMeasurementKey(localID: UUID) -> String { measurementKey(localID: localID) + ":add" }
+
+    var isMeasurement: Bool {
+        switch self {
+        case .addMeasurement, .deleteMeasurement: true
+        default: false
+        }
+    }
 }
 
 /// A queued operation, as read for sending (the model objects themselves stay on their actor).
@@ -113,6 +128,7 @@ public struct QueuedOperation: Sendable, Equatable {
 public enum OperationOutcome: Sendable {
     case renamed(ActivityDTO)
     case edited(ActivityDTO)
+    case measurementAdded(localID: UUID, MeasurementDTO)
     case deletedMeasurement(localID: UUID)
     case deletedDay(DayKey)
     case gearUpdated(GearDTO)

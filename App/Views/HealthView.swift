@@ -11,6 +11,7 @@ struct HealthView: View {
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
     @State private var error: String?
+    @State private var isAdding = false
 
     private var profile: CachedProfile? { profiles.first }
     private var units: UnitSystem { profile?.unitSystem ?? .metric }
@@ -84,7 +85,7 @@ struct HealthView: View {
                 if measurements.isEmpty && days.isEmpty {
                     ContentUnavailableView(
                         "No health data yet", systemImage: "heart.text.square",
-                        description: Text("Connect Apple Health to send your measurements and daily totals.")
+                        description: Text("Connect Apple Health to send your measurements and daily totals, or add a measurement with +.")
                     )
                 }
             }
@@ -97,7 +98,12 @@ struct HealthView: View {
                 await model.refresh(everything: true)
             }
             .navigationTitle("Health")
-            .toolbar { OpenOnServerLink(page: .measurements) }
+            .toolbar {
+                OpenOnServerLink(page: .measurements)
+                Button("Add a measurement", systemImage: "plus") { isAdding = true }
+                    .accessibilityIdentifier("health.add")
+            }
+            .sheet(isPresented: $isAdding) { AddMeasurementSheet(units: units) }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
         }
     }

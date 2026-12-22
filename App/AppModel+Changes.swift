@@ -23,6 +23,10 @@ extension AppModel {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
+    func addMeasurement(_ measurement: NewMeasurement) async throws {
+        try await engine?.addMeasurement(measurement)
+    }
+
     func deleteMeasurement(localID: UUID) async throws {
         try await engine?.deleteMeasurement(localID: localID)
     }

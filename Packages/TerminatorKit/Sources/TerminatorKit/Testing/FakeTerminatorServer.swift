@@ -334,11 +334,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeNamePresets(method: method, parts: parts, body: body, state: &state)
         case ("GET", "apple-health/kinds"):
             return (200, try encoder.encode(State.measurementKinds))
-        case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/measurements/"):
-            let id = last
-            let before = state.measurements.count
-            state.measurements.removeAll { $0.id.uuidString.lowercased() == id }
-            return (state.measurements.count < before ? 204 : 404, nil)
+        case (_, _) where route.hasPrefix("apple-health/measurements"):
+            return try routeMeasurement(method: method, parts: parts, body: body, state: &state)
         case ("GET", "apple-health/daily"):
             return try routeDays(url: url, state: &state)
         case ("DELETE", _) where parts.count == 3 && route.hasPrefix("apple-health/daily/"):

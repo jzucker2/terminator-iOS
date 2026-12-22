@@ -89,35 +89,6 @@ public actor SyncStore {
         return byID
     }
 
-    public func applyMeasurements(_ dtos: [MeasurementDTO], complete: Bool) throws {
-        let byRemoteID = try upsertMeasurements(dtos)
-        let oldest = dtos.map(\.measuredAt).min()
-        for row in byRemoteID.values where row.syncState == .synced {
-            if complete || Self.isWithinWindow(row.measuredAt, oldest: oldest) {
-                modelContext.delete(row)
-            }
-        }
-        try modelContext.save()
-    }
-
-    func upsertMeasurements(_ dtos: [MeasurementDTO]) throws -> [UUID: CachedMeasurement] {
-        let existing = try modelContext.fetch(FetchDescriptor<CachedMeasurement>())
-        var byRemoteID: [UUID: CachedMeasurement] = [:]
-        for row in existing {
-            if let remoteID = row.remoteID { byRemoteID[remoteID] = row }
-        }
-        for dto in dtos {
-            if let row = byRemoteID.removeValue(forKey: dto.id) {
-                if row.syncState == .synced {
-                    row.update(from: dto)
-                }
-            } else {
-                modelContext.insert(CachedMeasurement(dto: dto))
-            }
-        }
-        return byRemoteID
-    }
-
     public func applyDays(_ dtos: [DayDTO], complete: Bool) throws {
         let byKey = try upsertDays(dtos)
         let oldest = dtos.map(\.day).min()
@@ -190,7 +161,7 @@ public actor SyncStore {
 
     /// Newer than the oldest a pull sent. One as old may share its time and sort after it, on a
     /// page the pull didn't read (one the list or a chart read since), so it stays.
-    nonisolated private static func isWithinWindow(_ date: Date?, oldest: Date?) -> Bool {
+    nonisolated static func isWithinWindow(_ date: Date?, oldest: Date?) -> Bool {
         guard let date, let oldest else { return false }
         return date > oldest
     }
@@ -281,16 +252,6 @@ public actor SyncStore {
     }
 
     /// Hides it at once, and queues the delete.
-    public func deleteMeasurement(localID: UUID) throws {
-        let target = localID
-        guard let row = try modelContext.fetch(
-            FetchDescriptor<CachedMeasurement>(predicate: #Predicate { $0.localID == target })
-        ).first, let remoteID = row.remoteID else { return }
-        row.syncState = .pendingDelete
-        try enqueue(.deleteMeasurement(localID: localID, remoteID: remoteID))
-        try modelContext.save()
-    }
-
     public func deleteDay(_ day: DayKey) throws {
         let key = day.rawValue
         guard let row = try modelContext.fetch(
@@ -374,10 +335,8 @@ public actor SyncStore {
                 row.update(from: dto)
                 Self.show(try queuedActivityChanges()[dto.id] ?? [], on: row)
             }
-        case let .deletedMeasurement(localID):
-            if let row = try measurement(localID: localID) {
-                modelContext.delete(row)
-            }
+        case .measurementAdded, .deletedMeasurement:
+            try completeMeasurement(outcome)
         case let .deletedDay(day):
             let key = day.rawValue
             for row in try modelContext.fetch(FetchDescriptor<CachedDay>(predicate: #Predicate { $0.dayKey == key })) {
@@ -416,11 +375,8 @@ public actor SyncStore {
             let issue = "Couldn't change an activity: \(message)"
             modelContext.insert(SyncIssue(message: issue))
             refusedActivityChanges.append(RefusedActivityChange(activityID: activityID, message: issue, at: .now))
-        case let .deleteMeasurement(localID, _):
-            if let measurement = try measurement(localID: localID) {
-                measurement.syncState = .synced
-            }
-            modelContext.insert(SyncIssue(message: "Couldn't delete a measurement: \(message)"))
+        case let .some(operation) where operation.isMeasurement:
+            modelContext.insert(SyncIssue(message: try failMeasurement(operation) + ": \(message)"))
         case let .deleteDay(day):
             let key = day.rawValue
             for cached in try modelContext.fetch(FetchDescriptor<CachedDay>(predicate: #Predicate { $0.dayKey == key })) {
@@ -482,12 +438,5 @@ public actor SyncStore {
         for row in try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })) {
             modelContext.delete(row)
         }
-    }
-
-    private func measurement(localID: UUID) throws -> CachedMeasurement? {
-        let target = localID
-        return try modelContext.fetch(
-            FetchDescriptor<CachedMeasurement>(predicate: #Predicate { $0.localID == target })
-        ).first
     }
 }
