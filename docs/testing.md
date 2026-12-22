@@ -119,6 +119,17 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"XCTAssertTrue failed" waiting 10 seconds for the week's run**
+  (`HomeUITests.testHomeShowsTheWeekAndOpensAnActivity`, on 2026-12-22, a Tuesday, locally). The
+  day again (the entry below is the same test on a Monday), not a flake: with two activities in the
+  week, "vs last week" is at the foot of the screen as Home opens, so scrolling to it does nothing,
+  and the list hasn't made the run's row just under it. Fixed in 0.46.0: `scrollUntilMade` drags a
+  third of a screen at a time until the row is there, which can't go past it as a whole swipe did
+  on the Monday.
+- **"Test crashed with signal term" in a unit test** (locally, 0.46.0): two `xcodebuild`s at once
+  on the same simulator, the unit tests and the UI tests with `PARALLEL=1`, whose clones need the
+  simulator shut down. Run them one after the other, or give each a simulator of its own.
+
 - **"XCTAssertTrue failed - no comparison with last week"**
   (`HomeUITests.testHomeShowsTheWeekAndOpensAnActivity`, on 2026-12-21 just after midnight, a
   Monday, locally; master failed it the same way, so not 0.43.0's). Not a flake but a failure

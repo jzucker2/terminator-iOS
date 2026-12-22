@@ -375,7 +375,7 @@ come twice or go missing, as an offset would.
 
 What's older than a full pull is read as the screens ask for it and kept in the cache like the
 rest (`SyncEngine+History`, `SyncStore+History`), so it shows offline afterwards; reading it
-needs the network. Nothing prunes it yet (a roadmap item).
+needs the network. It stays until the user frees up space (below).
 
 - **Activities**, as the list scrolls: its last row reads the next page of 200 while it's on
   screen. It goes on from the cursor the pull's last page gave, kept beside the `/changes`
@@ -395,6 +395,16 @@ needs the network. Nothing prunes it yet (a roadmap item).
   or every day's totals, a page of days at a time back with `until`. They replace that kind's,
   or every day's, cached rows. `APIClient.sendPage` follows a `Link` only on the logged-in
   server's own host, so the token never goes anywhere else.
+
+- **Freeing up space** (Settings › Sync › Saved data, 0.46.0; `SyncEngine.freeUpSpace`,
+  `SyncStore+SavedData`) drops what's older than a full pull brings, by hand only: all but the
+  newest 600 activities, 500 measurements (and the newest 60 of each kind, so daily weights don't
+  crowd out a waist taken now and then) and 366 days. A row with a change queued stays, and
+  injuries, check-ins and gear aren't touched. First it stops any history read and forgets where
+  older pages went on from and which charts were read whole: a page stored after those before it
+  were dropped, or a cursor whose activity stayed for its queued change, would leave a gap in the
+  list. The list then reads from the newest again, past what it has. SQLite gives the space back
+  at once, so the size shown goes down.
 
 Both kinds of read check for deleted rows only among those cached before they asked, so what a
 sync stores meanwhile is never taken for deleted. They run as tasks `cancelSyncs` stops and waits
@@ -439,6 +449,7 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | Request | Sent again |
 | --- | --- |
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
+| `POST /apple-health/measurements` (0.46.0) | Safe: each sends its local id as `client_id` (the server's 0.41.0), and is answered with the one stored (`200`). A pull that brings it before then matches it by the same id. One deleted here after its answer was lost, before it's sent again, comes back with the next pull, to delete again (injuries too) |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
 | `POST /admin/invites` (0.38.0) | Safe: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. |

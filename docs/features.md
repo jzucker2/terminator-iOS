@@ -32,14 +32,14 @@ server's made-up data (`make screenshots`).
   Touch and hold one in the list to rename it with a preset, pick its shoes (a run, walk or hike)
   or bike (a ride), or send its notifications again, without opening it; a workout or yoga has no
   gear to pick there, though Edit still offers all of it. Filter the list by sport (or "Running, every kind"),
-  gear and date, and see
+  gear and date, which it remembers between launches, and see
   totals of what the filter matches per week, month or year, charted by sport or by name preset
   (0.41.0; only activities named with a preset count there), which need the network. An activity's page can have the server get its full details from Strava, which a
   sync leaves out (the description, laps, splits and best efforts among them), or in the
   background when Strava is busy, and get them again once it has them. They're kept with the
   activity, so they show offline, with its calories, temperature and perceived exertion.
   A sync keeps the newest 600; scrolling past them reads older ones from the server, and keeps
-  them too. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
+  them too. Settings › Sync › Saved data shows how much is saved, and frees up space by removing the older part. An activity's page shows its best efforts (with Strava's PR rank), splits and laps,
   as the server's web app does.
 - **Route** (0.41.0): an activity recorded with GPS shows its route on Apple's map, or as its
   outline alone, north up, as the server's web app draws it, with its start and finish, and the
@@ -75,7 +75,8 @@ server's made-up data (`make screenshots`).
   the history from the server once, and keeps it. Each measurement
   shows its change since the one before, green toward your goal for it and red away (goals are
   picked in Settings, lose, gain or keep), and its change over about a week and a month, as the
-  server's web app has them, for daily weigh-ins. Swipe to delete.
+  server's web app has them, for daily weigh-ins. Add one by hand with + (a waist measured with
+  a tape), offline too. Swipe to delete.
 - **Widget:** today's steps toward your goal and this week's activities, on the Home Screen
   (each sport's totals on the medium one) and the Lock Screen, as Home shows them, or only the
   sports you choose in Edit Widget. Up to date after each sync; a tap opens Home.
