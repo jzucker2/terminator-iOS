@@ -93,8 +93,17 @@ server's made-up data (`make screenshots`).
   workouts paused for a while, and whether Home shows it.
   See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
   own), make it your default, retire it, or mark it for runs. All of it works offline.
+- **Exercises:** the server's library of 897 exercises and 290 yoga poses (0.47.0), opened from
+  Profile. Search by name (a pose's Sanskrit name too) and filter by kind, muscle, equipment,
+  category and level. Each has a page: what it works, how it's done, and for a pose its cues,
+  easier ways and when to avoid it, with the credit its licence asks for. Add your own, or change
+  one of the library's (your notes, how long you hold it), which only you see and can undo. The
+  library is saved on the phone the first time it's opened; after that it all works offline.
+
+  <img src="images/exercises.png" alt="Exercises: the library, with search, the filter and +" width="240">
+  <img src="images/exercise.png" alt="A yoga pose's page: its names, what it works and how it's done" width="240">
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  edits, deletes, gear settings, injuries and check-ins, the rotation, preferences, name presets
+  edits, deletes, gear settings, injuries and check-ins, exercises, the rotation, preferences, name presets
   and notification switches) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
   refresh pulls everything). See [Architecture](architecture.md#offline-mode).

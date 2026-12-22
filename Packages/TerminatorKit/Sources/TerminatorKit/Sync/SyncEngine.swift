@@ -35,6 +35,8 @@ public actor SyncEngine {
         public var measurements = 500
         public var days = 366
         public var historyPageSize = 5000
+        /// The most the server sends at once.
+        public var exercisePageSize = 500
         /// Of each kind of measurement, how many of the newest ``SyncEngine/freeUpSpace()`` keeps
         /// whatever the others' number: enough for the list, and its changes over a month.
         public var measurementsKeptPerKind = 60
@@ -83,6 +85,10 @@ public actor SyncEngine {
     /// too, so an answer arriving after logging out isn't stored in the wiped cache.
     private var resetting: Task<Void, any Error>?
     private var followUpPull = Pull.none
+    /// The next sync also reads the exercises (``refreshExercises()``), and how it last went.
+    var exercisesWanted = false
+    var exerciseReads = 0
+    var exercisesError: (any Error)?
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
     var historyRead: [String: String] = [:]
@@ -203,7 +209,7 @@ public actor SyncEngine {
     }
 
     /// Sends queued changes soon, without the caller waiting.
-    private func kick() {
+    func kick() {
         Task(priority: .utility) { await self.sync(pull: false) }
     }
 
@@ -309,6 +315,7 @@ public actor SyncEngine {
                 // overwrites a change still queued, and the app should show fresh data.
                 outcome = .failed(stuck.localizedDescription)
             }
+            try await pullExercisesIfWanted()
             if pull != .none {
                 try await pullAll(everything: pull == .everything)
             }

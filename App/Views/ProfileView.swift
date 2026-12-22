@@ -26,6 +26,7 @@ struct ProfileView: View {
                 injuriesSection
                 rotationSection
                 gearSection
+                exercisesSection
                 recordsSection
             }
             .accessibilityIdentifier("profile.list")
@@ -150,6 +151,24 @@ struct ProfileView: View {
                 }
             }
             .accessibilityIdentifier("profile.gear")
+        }
+    }
+
+    private var exercisesSection: some View {
+        Section {
+            NavigationLink {
+                ExercisesView()
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Exercises")
+                        Text("Exercises and yoga poses, and your own").font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    ServerIconImage(ExerciseWords.icon(of: ExerciseWords.exercise))
+                }
+            }
+            .accessibilityIdentifier("profile.exercises")
         }
     }
 

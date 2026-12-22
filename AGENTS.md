@@ -28,7 +28,9 @@ working (the oldest supported is below). A change to its notifications also mean
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
 sport labels (`app/services/labels.py`, `static/icons.svg`), or to which sport types it groups
 or does in each kind of gear (`app/services/sports.py`), means copying its
-tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to a measurement's
+tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to exercises' words, categories
+or limits (`app/models/exercise.py`, `app/services/exercises.py`), into `ExerciseWords`,
+`ExerciseRules` and their tests; a change to a measurement's
 sensible range (`KINDS` in `app/models/apple_health.py`), into `storedRange` and `MeasurementEntryTests`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its
@@ -55,11 +57,12 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.88.0**
-(following "Look up missing" until its lookups are done, `GET /activities/conditions/lookup-missing`,
-and each activity's `conditions_summary`; with what 0.76.0 to 0.86.0 brought: signing up in the
-app, invites' `link`, Records' `years`, crash reports' `source` and `signature`, weather and air
-quality from every source, and which sources it offers, `conditions` in `GET /client-config`).
+The app supports the server's current version only; the oldest it supports is **0.91.0**
+(the library of exercises and yoga poses, `/exercises`; with what 0.76.0 to 0.88.0 brought:
+signing up in the app, invites' `link`, Records' `years`, crash reports' `source` and `signature`,
+weather and air quality from every source, and which sources it offers, `conditions` in
+`GET /client-config`, following "Look up missing" until its lookups are done, and each activity's
+`conditions_summary`).
 `docs/getting-started.md`'s "Which server each release needs" lists the oldest server for each
 of the app's releases; keep it true. Keep what the app calls matched to what the server has:
 

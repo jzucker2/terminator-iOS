@@ -57,6 +57,13 @@ where it fails, how, since when, and what it covered. None at the moment.
   whether health values (a weight, an injury) show on a locked phone. Nothing needed from the
   server: it's all in the cache.
 
+### Exercises and yoga poses
+
+- [ ] **Log what you did, and routines** (sets, reps, weight, holds): the server's next two steps,
+  each with an issue here when it's built. Both will refer to an exercise by the `id` it's cached with.
+- [ ] **Exercises in "Open in the app" and "Open on the server"**, once the server has the links' cases
+  (`tests/app_link_cases.json`).
+
 ### Activities
 
 - [ ] **Revisit: Home's last weeks from the cache or from `GET /home`** (decided for 0.28.0: the
@@ -222,6 +229,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Browse the exercise library, change it and add your own** (0.47.0;
+  [#83](https://github.com/jzucker2/terminator-iOS/issues/83)): Exercises, from Profile, has the
+  server's 897 exercises and 290 yoga poses, searched and filtered on the phone, each with a page and
+  the credit the poses' licence asks for. Adding, changing, deleting and "Undo my changes" work
+  offline. The library is read when the screen first opens and again after a server update. The oldest
+  server supported is now 0.91.0. The words are copied from `GET /labels` into tests, as the others are.
 - [x] **Add measurements by hand** (0.46.0): + on Health adds a weight, waist, body fat, lean mass,
   BMI or height, in the user's units, at any time up to now. It shows at once and is queued
   offline like the rest, with its local id as its `client_id` (the server's 0.41.0,

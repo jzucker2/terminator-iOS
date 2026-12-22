@@ -401,11 +401,11 @@ extension SyncStore {
 
     /// Queued operations whose key starts with `prefix`, oldest first.
     /// Rows not sent yet by the client id their add sends (their local id).
-    private static func byClientID<Row>(_ rows: [Row], _ localID: KeyPath<Row, UUID>) -> [String: Row] {
+    static func byClientID<Row>(_ rows: [Row], _ localID: KeyPath<Row, UUID>) -> [String: Row] {
         Dictionary(rows.map { ($0[keyPath: localID].uuidString, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private func operations(withPrefix prefix: String) throws -> [PendingOperation] {
+    func operations(withPrefix prefix: String) throws -> [PendingOperation] {
         let descriptor = FetchDescriptor<PendingOperation>(
             predicate: #Predicate { $0.entityKey.starts(with: prefix) }, sortBy: [SortDescriptor(\.createdAt)]
         )
