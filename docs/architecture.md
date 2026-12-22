@@ -233,7 +233,9 @@ other than the one kept (`CachedExerciseLibrary`), that's everything, 500 to a p
 only what the user added or changed (`source=own` and `customized`), and any changed one no
 longer there is read by its id, since it was undone elsewhere. Pages go by offset, so each
 begins with the last row of the one before, unchanged: when it doesn't, or the total has changed, the list moved
-as it was read, and it's read again rather than missing one. All this runs inside a sync, after the queue is sent, so an answer read before a change was
+as it was read, and it's read again rather than missing one. That can't catch every move, so the
+library's rows are counted too, after reading it and at each refresh: a server version always has
+the same number (`source=library` and `customized` together), and having fewer reads it all again. All this runs inside a sync, after the queue is sent, so an answer read before a change was
 sent can't undo it; an error is the screen's to show and doesn't stop the sync. What a row shows
 is always the server's with the queue on top (`SyncStore.showQueued`): the server's is kept
 beside it only while something is queued (`serverData`), so a refused change goes back without the

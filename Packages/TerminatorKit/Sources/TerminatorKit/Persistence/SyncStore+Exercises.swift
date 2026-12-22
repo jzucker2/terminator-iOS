@@ -12,6 +12,12 @@ extension SyncStore {
         try modelContext.fetch(FetchDescriptor<CachedExerciseLibrary>()).first?.version
     }
 
+    /// How many of the library's are cached, those the user changed included.
+    public func builtInExerciseCount() throws -> Int {
+        let own = ExerciseWords.own
+        return try modelContext.fetchCount(FetchDescriptor<CachedExercise>(predicate: #Predicate { $0.source != own }))
+    }
+
     /// Stores the whole library with the user's own in it: anything else synced goes.
     public func applyExerciseLibrary(_ dtos: [ExerciseDTO], version: String) throws {
         let missing = try store(dtos, isNewLibrary: true)

@@ -74,22 +74,46 @@ extension SyncEngine {
     private func pullExercises() async throws {
         let version = try await api.send(API.serverVersion()).version
         if try await store.exerciseLibraryVersion() == version {
-            let own = try await allExercises(source: ExerciseWords.own)
-            let changed = try await allExercises(source: ExerciseWords.customized)
+            try await pullOwnExercises()
+            // One missing is the library's, so what's just been read wouldn't bring it.
+            if try await store.builtInExerciseCount() == builtInExercisesOnServer() { return }
+        }
+        try await pullExerciseLibrary(version: version)
+    }
+
+    private func pullOwnExercises() async throws {
+        let own = try await allExercises(source: ExerciseWords.own)
+        let changed = try await allExercises(source: ExerciseWords.customized)
+        try Task.checkCancellation()
+        for id in try await store.applyOwnExercises(own + changed) {
             try Task.checkCancellation()
-            for id in try await store.applyOwnExercises(own + changed) {
-                try Task.checkCancellation()
-                var item: ExerciseDTO?
-                do { item = try await api.send(API.exercise(id)) } catch APIError.http(status: 404, _) {}
-                try Task.checkCancellation()
-                try await store.applyExercise(id, item)
-            }
-        } else {
-            let everything = try await allExercises(source: nil)
+            var item: ExerciseDTO?
+            do { item = try await api.send(API.exercise(id)) } catch APIError.http(status: 404, _) {}
             try Task.checkCancellation()
-            try await store.applyExerciseLibrary(everything, version: version)
+            try await store.applyExercise(id, item)
         }
     }
+
+    private func pullExerciseLibrary(version: String) async throws {
+        for _ in 0..<3 {
+            let everything = try await allExercises(source: nil)
+            let builtIn = everything.count { $0.source != ExerciseWords.own }
+            guard try await builtInExercisesOnServer() == builtIn else { continue }
+            try Task.checkCancellation()
+            return try await store.applyExerciseLibrary(everything, version: version)
+        }
+        throw Self.exercisesKeptMoving
+    }
+
+    /// How many the library has, those the user changed included: always the same for a server's
+    /// version. So having as many is having them all, whatever moved while they were read. (One
+    /// changed between these two requests makes it wrong this once; the next refresh counts again.)
+    private func builtInExercisesOnServer() async throws -> Int {
+        let asItCame = try await api.send(API.exercises(source: ExerciseWords.library, limit: 1, offset: 0)).total
+        return try await asItCame + api.send(API.exercises(source: ExerciseWords.customized, limit: 1, offset: 0)).total
+    }
+
+    private static let exercisesKeptMoving = APIError.transport("The exercises changed while they were being read. Try again.")
 
     /// Every page. They go by number, so one added or deleted on the web meanwhile moves the rest,
     /// and one could be missed, which would then be deleted here, or never be read. So each page
@@ -100,7 +124,7 @@ extension SyncEngine {
         for _ in 0..<3 {
             if let items = try await exercisesReadOnce(source: source) { return items }
         }
-        throw APIError.transport("The exercises changed while they were being read. Try again.")
+        throw Self.exercisesKeptMoving
     }
 
     /// Nil when they moved while they were read.
