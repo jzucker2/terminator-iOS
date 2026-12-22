@@ -94,7 +94,8 @@ extension SyncEngine {
     /// Every page. They go by number, so one added or deleted on the web meanwhile moves the rest,
     /// and one could be missed, which would then be deleted here, or never be read. So each page
     /// begins with the last of the one before: when it doesn't, or the total isn't the same, it
-    /// starts again, a few times.
+    /// starts again, a few times. It has to be just as it was, not only the same one: they're in
+    /// order of name, so one renamed can stay in its place while another goes past it.
     private func allExercises(source: String?) async throws -> [ExerciseDTO] {
         for _ in 0..<3 {
             if let items = try await exercisesReadOnce(source: source) { return items }
@@ -111,7 +112,7 @@ extension SyncEngine {
             let page = try await api.send(
                 API.exercises(source: source, limit: limits.exercisePageSize, offset: items.count - 1)
             )
-            guard page.total == first.total, page.items.first?.id == last.id, page.items.count > 1 else { return nil }
+            guard page.total == first.total, page.items.first == last, page.items.count > 1 else { return nil }
             items += page.items.dropFirst()
         }
         try Task.checkCancellation()

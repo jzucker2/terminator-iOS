@@ -125,23 +125,31 @@ extension StoreSuites {
             #expect(try rows().count == 8)
         }
 
-        /// The list moves between two pages: with one fewer, and with as many as before (one of the
-        /// user's own deleted before what's next, another added after), when no count shows it.
-        @Test(arguments: [false, true]) func aListThatMovesWhileItsReadIsReadAgain(sameTotal: Bool) async throws {
-            addOnTheWeb("Aaa")  // the first of the list
+        /// What's done on the web between two pages, to the user's own two (first in the list).
+        enum Move: CaseIterable {
+            case oneDeleted
+            /// As many as before, so no count shows it.
+            case oneDeletedAndOneAdded
+            /// And the last of the page read is in the same place, by a new name: one of the
+            /// library's has gone past it.
+            case theLastReadRenamedToo
+        }
+
+        @Test(arguments: Move.allCases, [2, 3, 4]) func aListThatMovesWhileItsReadIsReadAgain(move: Move, size: Int) async throws {
+            let (first, second) = (addOnTheWeb("Aaa"), addOnTheWeb("Aab"))
             server.withState { state in
                 state.exercises.afterPage = { exercises in
                     exercises.afterPage = nil  // once
-                    exercises.theirs = [:]
-                    if sameTotal {
-                        let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Zzz"))
-                        exercises.theirs[added.id] = added
-                    }
+                    exercises.theirs[first] = nil
+                    if move == .oneDeleted { return }
+                    let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Zzz"))
+                    exercises.theirs[added.id] = added
+                    if move == .theLastReadRenamedToo { exercises.theirs[second]?.fields.name = "Bb" }
                 }
             }
-            _ = try await makeEngine(pageSize: 4)
-            let expected = FakeTerminatorServer.sampleExercises.map(\.fields.name) + (sameTotal ? ["Zzz"] : [])
-            #expect(Set(try rows().map(\.name)) == Set(expected))
+            _ = try await makeEngine(pageSize: size)
+            let expected = server.withState { $0.exercises.all.map(\.fields.name) }
+            #expect(try rows().map(\.name).sorted() == expected.sorted())
         }
 
         @Test func aListThatNeverHoldsStillIsGivenUpAndKeepsWhatsThere() async throws {
