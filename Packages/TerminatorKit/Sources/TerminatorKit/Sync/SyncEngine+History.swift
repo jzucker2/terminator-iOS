@@ -81,7 +81,7 @@ extension SyncEngine {
         return kept
     }
 
-    private func account() async throws -> (URL, UUID)? {
+    func account() async throws -> (URL, UUID)? {
         guard let server = await api.currentCredentials?.serverURL, let user = try await store.profileUserID() else { return nil }
         return (server, user)
     }

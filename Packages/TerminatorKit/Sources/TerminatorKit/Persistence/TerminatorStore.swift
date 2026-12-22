@@ -30,6 +30,16 @@ public enum TerminatorStore {
         ModelConfiguration("Terminator", schema: Schema(versionedSchema: CurrentSchema.self)).url
     }
 
+    /// How big the store at `url` (the app's, by default) is on disk, in bytes.
+    public static func sizeOnDisk(at url: URL? = nil) -> Int64 {
+        let path = (url ?? storeURL).path(percentEncoded: false)
+        // SQLite keeps a store in up to three files.
+        return ["", "-wal", "-shm"].reduce(0) { total, suffix in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path + suffix)
+            return total + ((attributes?[.size] as? NSNumber)?.int64Value ?? 0)
+        }
+    }
+
     /// The app's container. If the store on disk can't be opened the container is in memory
     /// (nothing kept this launch), the file is left as it is, and `problem` says why. `url` is
     /// for tests.
