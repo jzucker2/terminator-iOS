@@ -35,6 +35,28 @@ where it fails, how, since when, and what it covered. None at the moment.
   sort, and filter, remembered between launches. Activities has a filter (0.21.0), remembered
   since 0.46.0, but can't sort; measurements and devices have neither.
 
+### Widgets
+
+- [ ] **Configurable, fully developed widgets**: today there's one (0.34.0), with today's steps
+  and the week's activities, in small and medium and on the Lock Screen (circular and
+  rectangular), and only its sports can be chosen (0.35.0). To build, as steps of their own:
+  - **More to show**, as a gallery of widgets or one that's told what to show in Edit Widget: steps
+    (today, the week, against the goal), the week's activities against last week's, the last
+    activity, the workout rotation's today and tomorrow, a measurement with its change and goal,
+    a current injury's pain and check-in, and what needs doing.
+  - **More settings in Edit Widget**: which measurement, which figures (count, distance, time), and
+    the period (this week, the last 4 weeks).
+  - **Every size**: large, extra large on iPad, and the inline Lock Screen one, each laid out for
+    its size, with small charts where they fit, in tinted and clear Home Screens and StandBy.
+  - **Taps that open what's shown** (the activity, Health, the injury), not only Home, and buttons
+    where they save opening the app (check in, name an activity), queued like any change.
+
+  To decide: one configurable widget or several (each `kind` stays for good once it's on a phone,
+  so the one there now must keep working), what goes in the snapshot (`WidgetSnapshot`; the widget
+  never calls the server or opens the store, so a button needs a way to queue its change), and
+  whether health values (a weight, an injury) show on a locked phone. Nothing needed from the
+  server: it's all in the cache.
+
 ### Activities
 
 - [ ] **Revisit: Home's last weeks from the cache or from `GET /home`** (decided for 0.28.0: the
@@ -168,7 +190,7 @@ logs directly from the Collector.
   If iOS refuses it for want of a background mode, add the one it asks for in `project.yml`.
 - [ ] **Activities' filters and search reach only the cache** (0.29.0): older activities come
   into the list as it scrolls, so a filter or a search shows what's cached, and the list's last
-  row reads older pages while it's on screen (all of them, when few match). The server's
+  row reads older pages while it's on screen (all of them, when few match, or none do since 0.46.0). The server's
   `GET /activities` takes the same filters: a filtered list could ask it for matches instead.
 
 - [ ] **Days uploaded under another calendar** (0.25.0): before 0.25.0 a phone set to a
