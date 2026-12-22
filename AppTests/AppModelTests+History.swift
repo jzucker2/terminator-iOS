@@ -83,11 +83,20 @@ extension AppModelTests {
         #expect(model.olderActivities(for: ActivityFilter(sportTypes: ["Swim"])) == .more)
         #expect(model.olderActivities(for: ActivityFilter(gearIDs: ["g1"])) == .more)
 
-        // Not known where they start (space just freed): it reads one page to find out.
-        try await model.freeUpSpace()
-        #expect(model.olderActivities(for: ActivityFilter(dates: .last4Weeks)) == .unknown)
-        await model.loadOlderActivities()
-        #expect(model.olderActivities(for: ActivityFilter(dates: .last4Weeks)) == .none)
+        // Not known where they start (space just freed): it reads only the pages the dates reach
+        // (200 activities to a page, one a day), and brings nothing older back.
+        for (dates, pages) in [(ActivityFilter.DateRange.last4Weeks, 1), (.last12Months, 2)] {
+            try await model.freeUpSpace()
+            let filter = ActivityFilter(sportTypes: ["Swim"], dates: dates)
+            #expect(model.olderActivities(for: filter) == .unknown)
+            let before = server.requests.count { $0 == "GET activities" }
+            while model.olderActivities(for: filter) != .none { await model.loadOlderActivities(for: filter) }
+            #expect(server.requests.count { $0 == "GET activities" } - before == pages)
+            #expect(try activities() == 600)
+        }
+        // All time goes on from there to the end.
+        while model.olderActivities(for: ActivityFilter()) != .none { await model.loadOlderActivities() }
+        #expect(try activities() == 604)
     }
 
     /// A page the syncs' stop cut off (for a log out, reset or start over) isn't tried again until

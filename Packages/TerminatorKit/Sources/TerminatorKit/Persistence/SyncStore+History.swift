@@ -78,13 +78,6 @@ extension SyncStore {
         return Set(rows.map(\.remoteID))
     }
 
-    /// When this activity started: the distant past without a start time, nil if it isn't cached.
-    func activityStart(_ id: UUID) throws -> Date? {
-        let target = id
-        let row = try modelContext.fetch(FetchDescriptor<CachedActivity>(predicate: #Predicate { $0.remoteID == target })).first
-        return row.map { $0.startDate ?? .distantPast }
-    }
-
     /// Whether the measurement with this server id is cached.
     public func hasMeasurement(_ id: UUID) throws -> Bool {
         let target: UUID? = id

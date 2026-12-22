@@ -39,14 +39,15 @@ extension AppModel {
         olderActivities = remain.map { $0 ? .more : .none } ?? .unknown
     }
 
-    /// Reads the next older page of activities into the cache, as the list's last row shows.
-    func loadOlderActivities() async {
+    /// Reads the next older page of activities into the cache, as the list's last row shows, and no
+    /// further back than the filter's dates.
+    func loadOlderActivities(for filter: ActivityFilter = ActivityFilter()) async {
         guard let engine, olderActivities != .loading, olderActivities != .none else { return }
         let epoch = historyEpoch
         olderActivities = .loading
         let next: OlderActivitiesState
         do {
-            next = try await engine.loadOlderActivities() ? .more : .none
+            next = try await engine.loadOlderActivities(since: filter.dates.after()) ? .more : .none
         } catch APIError.offline {
             next = .failed("Older activities show once you're online.")
         } catch is CancellationError {

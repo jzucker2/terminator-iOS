@@ -145,7 +145,7 @@ private struct OlderActivitiesRow: View {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Try again") { Task { await model.loadOlderActivities() } }
+                Button("Try again") { Task { await model.loadOlderActivities(for: model.activityFilter) } }
                     .disabled(model.isOffline)
                     .accessibilityIdentifier("activities.older.retry")
             }
@@ -163,7 +163,7 @@ private struct OlderActivitiesRow: View {
             // this very change cancels.
             .task(id: model.olderActivities) {
                 guard model.olderActivities == .unknown || model.olderActivities == .more else { return }
-                Task { await model.loadOlderActivities() }
+                Task { await model.loadOlderActivities(for: model.activityFilter) }
             }
         }
     }

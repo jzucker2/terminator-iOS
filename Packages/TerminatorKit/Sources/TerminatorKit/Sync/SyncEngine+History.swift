@@ -7,21 +7,33 @@ import Foundation
 struct OlderActivities: Equatable {
     var next: String?
     var after: UUID
+    /// When that activity started as its page was read, which is what the cursor goes on from: every
+    /// one still to read is as old, or older. Kept here, not read from the cached row, whose time a
+    /// change can move without moving the cursor. The distant past for one without a start time,
+    /// since those come last; nil when kept by a version before 0.46.0, which didn't say.
+    var start: Date?
 
-    /// As kept beside the `/changes` cursor: the activity's id, then the cursor.
+    /// As kept beside the `/changes` cursor: the activity's id (with `|` and its start), then the
+    /// cursor.
     init?(kept: String) {
         let parts = kept.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
-        guard let id = parts.first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
+        let place = (parts.first ?? "").split(separator: "|", maxSplits: 1)
+        guard let id = place.first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
         after = id
+        start = place.count > 1 ? Double(place[1]).map(Date.init(timeIntervalSinceReferenceDate:)) : nil
         next = parts.count > 1 && !parts[1].isEmpty ? String(parts[1]) : nil
     }
 
-    init(next: String?, after: UUID) {
+    /// `last`: the page's last activity.
+    init(next: String?, last: ActivityDTO) {
         self.next = next
-        self.after = after
+        after = last.id
+        start = last.startDate ?? .distantPast
     }
 
-    var kept: String { "\(after.uuidString) \(next ?? "")" }
+    var kept: String {
+        "\(after.uuidString)\(start.map { "|\($0.timeIntervalSinceReferenceDate)" } ?? "") \(next ?? "")"
+    }
 }
 
 /// What's older than a pull brings (the server's 0.73.0 pages it all): activities past the
@@ -38,26 +50,27 @@ extension SyncEngine {
         return kept.next != nil
     }
 
-    /// When the activity older pages go on after started: every one still to read is as old, or
-    /// older. (Not the oldest cached: one opened from a link, or kept for its queued change, can
-    /// be far older than what's been read.) Nil when unknown, as above; the distant past when
-    /// it has no start time, since those come last.
+    /// How far back the pages read go (``OlderActivities/start``): every activity still to read is
+    /// as old, or older. (Not the oldest cached: one opened from a link, or kept for its queued
+    /// change, can be far older than what's been read.) Nil when unknown, as above.
     public func olderActivitiesStart() async -> Date? {
-        guard let kept = try? await keptOlderActivities() else { return nil }
-        return try? await store.activityStart(kept.after)
+        (try? await keptOlderActivities())?.start
     }
 
     /// Reads the next older page of activities into the cache, and says whether there are more.
     /// It goes on from where the last pull or page ended. When that isn't known, it starts again
     /// from the newest, past the pages already cached, to the first that brings any new.
+    /// `since`: only those that started then or later are wanted (a filter's dates), so it stops
+    /// at the first page that goes back past it.
     @discardableResult
-    public func loadOlderActivities() async throws -> Bool {
-        try await untilCancelled { try await self.readOlderActivities() }
+    public func loadOlderActivities(since: Date? = nil) async throws -> Bool {
+        try await untilCancelled { try await self.readOlderActivities(since: since) }
     }
 
-    private func readOlderActivities() async throws -> Bool {
+    private func readOlderActivities(since: Date?) async throws -> Bool {
         let kept = try await keptOlderActivities()
         if let kept, kept.next == nil { return false }
+        if let since, let start = kept?.start, start < since { return true }
         var cursor = kept?.next
         while true {
             // Before asking: what a sync stores meanwhile isn't the page's to drop.
@@ -67,7 +80,9 @@ extension SyncEngine {
             try await store.applyOlderActivities(page.items, last: page.nextCursor == nil, cached: cached)
             cursor = page.nextCursor
             guard let last = page.items.last else { return false }
-            try await keepOlderActivities(OlderActivities(next: cursor, after: last.id), unlessFurther: false)
+            let older = OlderActivities(next: cursor, last: last)
+            try await keepOlderActivities(older, unlessFurther: false)
+            if let since, let start = older.start, start < since { return cursor != nil }
             // Pages are newest first: one whose last activity wasn't cached went past the cache.
             if cursor == nil || !cached.contains(last.id) { return cursor != nil }
         }
@@ -77,7 +92,8 @@ extension SyncEngine {
     /// that older pages read since have taken further back.
     func keepOlderActivities(_ older: OlderActivities, unlessFurther: Bool) async throws {
         guard let (server, user) = try await account() else { return }
-        if unlessFurther, let kept = try await keptOlderActivities(), kept != older { return }
+        if unlessFurther, let kept = try await keptOlderActivities(),
+           kept.after != older.after || kept.next != older.next { return }
         cursors.set(older.kept, name: Self.olderActivitiesName, server: server, user: user)
     }
 

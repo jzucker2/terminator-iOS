@@ -38,6 +38,65 @@ extension StoreSuites.HistoryPagingTests {
         #expect(await engine.olderActivitiesStart() == nil)
     }
 
+    /// The activity the pages end at is moved on the server between two pages (its time put right):
+    /// the cursor still goes on from where it was, so that's what says what's left.
+    @Test func anActivityMovedBetweenPagesDoesntHideTheNext() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let start = try #require(await engine.olderActivitiesStart())
+        for days in [40.0, -1] {  // far older, then newer than them all
+            server.withState { state in
+                let index = state.activities.firstIndex { $0.name == "Run 3" }
+                if let index { state.activities[index].startDate = .now - Self.day * days }
+            }
+            await engine.sync()
+            #expect(await engine.olderActivitiesStart() == start)
+        }
+        try await engine.loadOlderActivities(since: start - Self.day * 1.5)
+        #expect(try cachedNames().contains("Run 4"))
+    }
+
+    /// With space just freed, reading starts at the newest again: it stops at the page that goes
+    /// back past the date, not once past the cache. One exactly as old could share its time.
+    @Test func readingStopsAtTheDateWantedAndGoesOnLater() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        while try await engine.loadOlderActivities() {}
+        try await engine.freeUpSpace()
+        let second = try #require(server.withState { $0.activities[1].startDate })
+        let before = requests("GET activities")
+        #expect(try await engine.loadOlderActivities(since: second + 60))
+        #expect(requests("GET activities") - before == 1)
+        #expect(try await engine.loadOlderActivities(since: second + 60))  // known now: not asked
+        #expect(requests("GET activities") - before == 1)
+        #expect(try cachedNames().count == 4)
+        let end = try #require(await engine.olderActivitiesStart())
+        #expect(try await engine.loadOlderActivities(since: end))  // exactly as old: reads on
+        #expect(requests("GET activities") - before == 2)
+        while try await engine.loadOlderActivities() {}
+        #expect(try cachedNames() == (0..<7).map { "Run \($0)" })
+    }
+
+    @Test func whereOlderPagesStartIsKeptWithItsTime() throws {
+        var activity = ActivityDTO.sample(name: "Run", sport: "Run", start: .now, meters: 1, seconds: 1)
+        for next in ["abc", nil] {
+            let older = OlderActivities(next: next, last: activity)
+            #expect(older.start == activity.startDate)
+            #expect(OlderActivities(kept: older.kept) == older)
+        }
+        activity.startDate = nil  // undated ones come last: everything dated has been read
+        let undated = OlderActivities(next: "abc", last: activity)
+        #expect(OlderActivities(kept: undated.kept) == undated)
+        #expect(undated.start == .distantPast)
+        // As versions before 0.46.0 kept it, without the time.
+        let earlier = try #require(OlderActivities(kept: "\(activity.id.uuidString) abc"))
+        #expect(earlier.after == activity.id)
+        #expect(earlier.next == "abc")
+        #expect(earlier.start == nil)
+        #expect(OlderActivities(kept: "\(activity.id.uuidString) ")?.next == nil)
+        for wrong in ["", " ", "abc", "|1 abc"] { #expect(OlderActivities(kept: wrong) == nil) }
+    }
+
     /// The oldest activity stays for its queued change, and it's the one older pages went on
     /// from: the list must still read those between again.
     @Test func anOldActivityWithAChangeQueuedStaysAndLeavesNoGap() async throws {

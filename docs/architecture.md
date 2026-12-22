@@ -405,8 +405,10 @@ needs the network. It stays until the user frees up space (below).
   were dropped, or a cursor whose activity stayed for its queued change, would leave a gap in the
   list. The list then reads from the newest again, past what it has, also when a filter or
   search matches nothing cached: a match may be among what was dropped. A filter's dates stop it
-  once the pages read go back past them (`AppModel.olderActivities(for:)`), judged by where those
-  pages end, not by the oldest activity cached, which may be there on its own. SQLite gives the space back
+  once the pages read go back past them (`AppModel.olderActivities(for:)`), checked after each
+  page, and judged by when the last page's last activity started as it was read, kept with the cursor:
+  not by the oldest activity cached, which may be there on its own, nor by that activity's time
+  now, which a change can move. SQLite gives the space back
   at once, so the size shown goes down.
 
 Both kinds of read check for deleted rows only among those cached before they asked, so what a

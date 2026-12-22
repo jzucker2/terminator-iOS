@@ -433,7 +433,7 @@ public actor SyncEngine {
         try Task.checkCancellation()
         try await store.applyActivities(activities, complete: cursor == nil)
         if let last = activities.last {
-            try await keepOlderActivities(OlderActivities(next: cursor, after: last.id), unlessFurther: !fresh && cursor != nil)
+            try await keepOlderActivities(OlderActivities(next: cursor, last: last), unlessFurther: !fresh && cursor != nil)
         }
     }
 
