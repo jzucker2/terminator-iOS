@@ -403,7 +403,8 @@ needs the network. It stays until the user frees up space (below).
   injuries, check-ins and gear aren't touched. First it stops any history read and forgets where
   older pages went on from and which charts were read whole: a page stored after those before it
   were dropped, or a cursor whose activity stayed for its queued change, would leave a gap in the
-  list. The list then reads from the newest again, past what it has. SQLite gives the space back
+  list. The list then reads from the newest again, past what it has, also when a filter or
+  search matches nothing cached: a match may be among what was dropped. SQLite gives the space back
   at once, so the size shown goes down.
 
 Both kinds of read check for deleted rows only among those cached before they asked, so what a
