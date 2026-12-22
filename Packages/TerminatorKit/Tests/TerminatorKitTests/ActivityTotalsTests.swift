@@ -30,6 +30,21 @@ struct ActivityTotalsTests {
         try #require(DayKey(rawValue: raw)?.date(calendar: calendar))
     }
 
+    @Test func theFilterIsRememberedUntilItsEmpty() throws {
+        let suite = "filter-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(ActivityFilter.saved(in: defaults).isEmpty)
+        let filter = ActivityFilter(sportTypes: ["Running", "Yoga"], gearIDs: ["g1"], dates: .thisYear)
+        filter.save(in: defaults)
+        #expect(ActivityFilter.saved(in: defaults) == filter)  // with the group's sports worked out again
+        // A date range from a later version is all.
+        defaults.set(Data(#"{"sportTypes":["Run"],"gearIDs":[],"dates":"lastCentury"}"#.utf8), forKey: ActivityFilter.defaultsKey)
+        #expect(ActivityFilter.saved(in: defaults) == ActivityFilter(sportTypes: ["Run"]))
+        ActivityFilter().save(in: defaults)
+        #expect(defaults.data(forKey: ActivityFilter.defaultsKey) == nil)
+    }
+
     @Test func dateRangesStartOnTheirFirstDay() throws {
         #expect(ActivityFilter.DateRange.all.after(now: now, calendar: calendar) == nil)
         #expect(ActivityFilter.DateRange.last4Weeks.after(now: now, calendar: calendar) == (try day("2026-11-20")))

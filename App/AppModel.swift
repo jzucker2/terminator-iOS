@@ -76,6 +76,11 @@ final class AppModel {
     /// A piece of gear's page open on the Profile tab, by Strava's id for it: set by an "Open in
     /// the app" link (``openAppLink(_:)``).
     var openedGearID: String?
+    /// What Activities is narrowed to, and what its totals add up. Remembered between launches,
+    /// until log out: its gear is the account's.
+    var activityFilter = ActivityFilter() {
+        didSet { configuration.filterDefaults.map(activityFilter.save(in:)) }
+    }
     /// Totals is open, over Activities.
     var showsTotals = false
     /// Records is open (from Activities or Profile): a sheet over every tab, like Totals.
@@ -221,6 +226,7 @@ final class AppModel {
         // server as having its web app.
         readHealthState()
         serverHasWebApp = UserDefaults.standard.object(forKey: Self.webAppKey) as? Bool ?? true
+        if let saved = configuration.filterDefaults.map(ActivityFilter.saved(in:)) { activityFilter = saved }
         let store = await SyncStore.make(container: container)
         engine = SyncEngine(api: api, store: store, cursors: changesCursors)
         network.start { [weak self] in
@@ -403,6 +409,7 @@ final class AppModel {
         openedInjuryID = nil
         openedGearID = nil
         openingActivityID = nil
+        activityFilter = ActivityFilter()
         showsTotals = false
         showsRecords = false
         selectedTab = .home
@@ -430,24 +437,6 @@ final class AppModel {
         applyFeatureSwitches()
         phase = .loggedOut
         Log.app.info("Logged out")
-    }
-
-    func deviceInfo() -> DeviceInfo {
-        DeviceInfo(
-            name: UIDevice.current.name, appVersion: Self.appVersion,
-            pushToken: PushRegistrar.lastToken, pushSandbox: PushRegistrar.isSandbox,
-            // This install's id, so a login retried after a lost answer gets the same device back.
-            // Apple's own: kept while any of the developer's apps stays installed. Nil only
-            // briefly after a restart, before the first unlock, when a login then goes without.
-            clientID: UIDevice.current.identifierForVendor?.uuidString
-        )
-    }
-
-    static var appVersion: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "0"
-        let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "\(version) (\(build))"
     }
 
     // MARK: Syncing

@@ -17,7 +17,7 @@ struct ActivitiesView: View {
     /// What a quick action in the context menu has to say (a refusal, or how a send went).
     @State private var quickMessage: String?
     /// What the list is narrowed to (sports, gear, dates), and what the totals add up.
-    @State private var filter = ActivityFilter()
+    private var filter: ActivityFilter { model.activityFilter }
 
     private var units: UnitSystem { profiles.first?.unitSystem ?? .metric }
 
@@ -83,7 +83,7 @@ struct ActivitiesView: View {
                         .accessibilityIdentifier("activities.totals")
                     Button("Records", systemImage: "trophy") { model.showsRecords = true }
                         .accessibilityIdentifier("activities.records")
-                    ActivityFilterMenu(filter: $filter, activities: activities, gear: gear)
+                    ActivityFilterMenu(filter: $model.activityFilter, activities: activities, gear: gear)
                 }
             }
             .searchable(text: $search, prompt: "Name or sport")
