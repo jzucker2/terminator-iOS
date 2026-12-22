@@ -117,6 +117,8 @@ extension SyncEngine {
             return .deletedDay(day)
         case .updateGear, .setRotation, .updatePreferences, .changeNamePresets:
             return try await sendSetting(operation)
+        case .addExercise, .updateExercise, .deleteExercise:
+            return try await sendExercise(operation)
         default:
             return try await sendInjury(operation)
         }

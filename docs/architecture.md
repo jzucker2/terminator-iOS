@@ -226,6 +226,27 @@ outbox lines say what kind of change it was, never what it was about. An injury'
 cached: its activities can reach back further than the cached ones. One made here and not sent
 yet has none to read.
 
+Exercises and yoga poses (`CachedExercise`, 0.47.0) aren't part of a pull: the library is about
+860 KB and `GET /changes` doesn't list them, so they're read when their screen opens
+(`SyncEngine.refreshExercises`). The first time, and whenever `GET /version` answers a version
+other than the one kept (`CachedExerciseLibrary`), that's everything, 500 to a page; otherwise
+only what the user added or changed (`source=own` and `customized`), and any changed one no
+longer there is read by its id, since it was undone elsewhere. Pages go by offset, so each
+begins with the last row of the one before, unchanged: when it doesn't, or the total has changed, the list moved
+as it was read, and it's read again rather than missing one. That can't catch every move, so the
+library's rows are counted too, after reading it and at each refresh: a server version always has
+the same number (`source=library` and `customized` together), and having fewer reads it all again. All this runs inside a sync, after the queue is sent, so an answer read before a change was
+sent can't undo it; an error is the screen's to show and doesn't stop the sync. What a row shows
+is always the server's with the queue on top (`SyncStore.showQueued`): the server's is kept
+beside it only while something is queued (`serverData`), so a refused change goes back without the
+network, and the library's own is kept under the user's version of it (`libraryData`), so "Undo my
+changes" shows it at once. When it isn't known (changed on the web before the library was
+read here, or kept from an older server's library), the row waits for the server's answer, and can't be changed until then. A change
+sends only the fields edited in the form (`ExerciseChange`), so one made on the web to another
+field stays, and only those are checked, since a newer server may allow what this version
+doesn't. Changes queued for the same one are merged, the newest winning, but never across an undo. The search and its order are the
+server's (`ExerciseFilter`).
+
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
 activities as the server's filters would match them (`unknown` for no sport, `none` for no
 gear), so it works offline. Its totals (`GET /activities/totals`) send the same filter and are
@@ -456,6 +477,8 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
 | `POST /apple-health/measurements` (0.46.0) | Safe: each sends its local id as `client_id` (the server's 0.41.0), and is answered with the one stored (`200`). A pull that brings it before then matches it by the same id. One deleted here after its answer was lost, before it's sent again, comes back with the next pull, to delete again (injuries too) |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
+| `POST /exercises` (0.47.0) | Safe: each sends its local id as `client_id` (the server's 0.91.0); a refresh that brings it before its answer matches it by the same id |
+| `PATCH /exercises/{id}`, `DELETE /exercises/{id}` | Safe: they set the fields given, or delete what may be gone. Undoing changes then reads the library's again (`GET`), and both are sent again if that answer is lost |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
 | `POST /admin/invites` (0.38.0) | Safe: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |

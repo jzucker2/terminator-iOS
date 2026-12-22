@@ -49,6 +49,16 @@ final class ScreenshotUITests: UITestCase {
             from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
             save("activity-conditions")
         }
+
+        openTab("Profile")
+        let exercises = app.buttons["profile.exercises"]
+        scrollTo(exercises)
+        tap(exercises, until: app.navigationBars["Exercises"])
+        let tree = app.staticTexts["Tree Pose"]
+        XCTAssertTrue(tree.waitForExistence(timeout: 15))
+        save("exercises")
+        tap(tree, until: app.navigationBars["Tree Pose"])
+        save("exercise")
     }
 
     private func save(_ name: String) {

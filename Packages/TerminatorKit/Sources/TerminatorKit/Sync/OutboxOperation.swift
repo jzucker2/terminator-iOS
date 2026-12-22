@@ -32,6 +32,11 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     /// One sport type's name presets: one queued per sport, so a newer change to it replaces one
     /// queued before.
     case changeNamePresets(NamePresetChange)
+    /// Exercises and poses go by their local ids, as injuries do. Changes queued for one are merged.
+    case addExercise(localID: UUID, kind: String, fields: ExerciseFields)
+    case updateExercise(localID: UUID, change: ExerciseChange)
+    /// `undoes`: the user's changes to one of the library's, which stays.
+    case deleteExercise(localID: UUID, undoes: Bool)
 
     /// What it changes. A later change to the same thing replaces (or cancels) it.
     public var entityKey: String {
@@ -64,6 +69,12 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             PreferenceGroup.keyPrefix + update.fieldNames
         case let .changeNamePresets(change):
             Self.namePresetsKeyPrefix + change.sport
+        case let .addExercise(id, _, _):
+            Self.exerciseKey(id) + "add"
+        case let .updateExercise(id, _):
+            Self.exerciseKey(id) + "update"
+        case let .deleteExercise(id, _):
+            Self.exerciseKey(id) + "delete"
         }
     }
 
@@ -84,6 +95,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         case .setRotation: "change the workout rotation"
         case .updatePreferences: "change a setting"
         case .changeNamePresets: "change name presets"
+        case .addExercise: "add an exercise"
+        case .updateExercise: "change an exercise"
+        case let .deleteExercise(_, undoes): undoes ? "undo changes to an exercise" : "delete an exercise"
         }
     }
 
@@ -92,6 +106,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     /// What every operation on a check-in starts its key with.
     static func checkInKey(injury: UUID, _ id: UUID) -> String { injuryKey(injury) + "checkin:\(id.uuidString):" }
 
+    /// What every operation on an exercise starts its key with.
+    static func exerciseKey(_ id: UUID) -> String { "exercise:\(id.uuidString):" }
+
     /// What every name preset change starts its key with.
     static let namePresetsKeyPrefix = "namePresets:"
 
@@ -99,6 +116,13 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     static func editKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):edit" }
     static func measurementKey(localID: UUID) -> String { "measurement:\(localID.uuidString)" }
     static func addMeasurementKey(localID: UUID) -> String { measurementKey(localID: localID) + ":add" }
+
+    var isExercise: Bool {
+        switch self {
+        case .addExercise, .updateExercise, .deleteExercise: true
+        default: false
+        }
+    }
 
     var isMeasurement: Bool {
         switch self {
@@ -140,6 +164,9 @@ public enum OperationOutcome: Sendable {
     case rotationSet(RotationRules)
     case preferencesUpdated(UserDTO)
     case namePresetsChanged(NamePresets)
+    /// Added, changed, or back to the library's.
+    case exerciseSaved(localID: UUID, ExerciseDTO)
+    case exerciseDeleted(localID: UUID)
     /// Nothing to send any more (a change to an injury that was never added): just drop it.
     case skipped
 }
