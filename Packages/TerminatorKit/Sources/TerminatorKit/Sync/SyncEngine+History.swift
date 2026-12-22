@@ -38,6 +38,15 @@ extension SyncEngine {
         return kept.next != nil
     }
 
+    /// When the activity older pages go on after started: every one still to read is as old, or
+    /// older. (Not the oldest cached: one opened from a link, or kept for its queued change, can
+    /// be far older than what's been read.) Nil when unknown, as above; the distant past when
+    /// it has no start time, since those come last.
+    public func olderActivitiesStart() async -> Date? {
+        guard let kept = try? await keptOlderActivities() else { return nil }
+        return try? await store.activityStart(kept.after)
+    }
+
     /// Reads the next older page of activities into the cache, and says whether there are more.
     /// It goes on from where the last pull or page ended. When that isn't known, it starts again
     /// from the newest, past the pages already cached, to the first that brings any new.

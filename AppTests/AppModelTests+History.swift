@@ -68,6 +68,28 @@ extension AppModelTests {
         #expect(model.olderActivities == .unknown)
     }
 
+    /// 600 cached go back about 600 days: a filter's dates within them have nothing older to read,
+    /// while a sport's or a gear's match could be older still.
+    @Test func aFilterReadsOnOnlyWhereAnOlderActivityCouldMatch() async throws {
+        olderOnes()
+        try await loggedIn()
+        await model.checkOlderActivities()
+        #expect(model.olderActivities == .more)
+        for dates in ActivityFilter.DateRange.allCases where dates != .all {
+            #expect(model.olderActivities(for: ActivityFilter(dates: dates)) == .none)
+            #expect(model.olderActivities(for: ActivityFilter(sportTypes: ["Swim"], dates: dates)) == .none)
+        }
+        #expect(model.olderActivities(for: ActivityFilter()) == .more)
+        #expect(model.olderActivities(for: ActivityFilter(sportTypes: ["Swim"])) == .more)
+        #expect(model.olderActivities(for: ActivityFilter(gearIDs: ["g1"])) == .more)
+
+        // Not known where they start (space just freed): it reads one page to find out.
+        try await model.freeUpSpace()
+        #expect(model.olderActivities(for: ActivityFilter(dates: .last4Weeks)) == .unknown)
+        await model.loadOlderActivities()
+        #expect(model.olderActivities(for: ActivityFilter(dates: .last4Weeks)) == .none)
+    }
+
     /// A page the syncs' stop cut off (for a log out, reset or start over) isn't tried again until
     /// the cache is wiped: tried at once, it would be refused over and over while they stop, and
     /// could then write into the cache about to go.

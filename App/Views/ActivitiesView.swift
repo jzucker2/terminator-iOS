@@ -34,7 +34,8 @@ struct ActivitiesView: View {
 
     var body: some View {
         @Bindable var model = model
-        let empty = EmptyActivities(cached: activities.count, matching: filtered.count, older: model.olderActivities)
+        let older = model.olderActivities(for: filter)
+        let empty = EmptyActivities(cached: activities.count, matching: filtered.count, older: older)
         // A list beside the selected activity on iPad; a stack on iPhone.
         NavigationSplitView {
             List(selection: $model.selectedActivityID) {
@@ -62,8 +63,9 @@ struct ActivitiesView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("activities.lookingFurther")
                 }
-                // Also when nothing matches: a match may be older than what's cached.
-                if !activities.isEmpty {
+                // Also when nothing matches: a match may be older than what's cached, unless they're
+                // all too old for the filter's dates.
+                if !activities.isEmpty, older != .none {
                     OlderActivitiesRow()
                 }
             }
@@ -125,24 +127,6 @@ struct ActivitiesView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(quickMessage ?? "")
-        }
-    }
-}
-
-/// Why the list has nothing to show, or nil when it has something.
-enum EmptyActivities: Equatable {
-    case noActivities
-    /// None cached match, and the server has older ones (or may): the list reads on to find one.
-    case lookingFurther
-    /// None match, and there are no older ones.
-    case nothingMatches
-
-    init?(cached: Int, matching: Int, older: OlderActivitiesState) {
-        guard matching == 0 else { return nil }
-        if cached == 0 {
-            self = .noActivities
-        } else {
-            self = older == .none ? .nothingMatches : .lookingFurther
         }
     }
 }

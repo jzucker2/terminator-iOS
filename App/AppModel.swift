@@ -152,6 +152,8 @@ final class AppModel {
     /// Whether there are activities older than the cache, and a page of them being read, for
     /// the list's last row (`AppModel+History`).
     var olderActivities = OlderActivitiesState.unknown
+    /// Those still to read are as old as this, or older; nil until known.
+    var olderActivitiesStart: Date?
     /// A chart's "All" reading its whole history, by chart (`days`, a kind), and what came of it.
     var historyReads: [String: HistoryRead] = [:]
     /// Goes up each time the cache is wiped, so a history read cut off by it says nothing after.

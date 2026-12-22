@@ -404,7 +404,9 @@ needs the network. It stays until the user frees up space (below).
   older pages went on from and which charts were read whole: a page stored after those before it
   were dropped, or a cursor whose activity stayed for its queued change, would leave a gap in the
   list. The list then reads from the newest again, past what it has, also when a filter or
-  search matches nothing cached: a match may be among what was dropped. SQLite gives the space back
+  search matches nothing cached: a match may be among what was dropped. A filter's dates stop it
+  once the pages read go back past them (`AppModel.olderActivities(for:)`), judged by where those
+  pages end, not by the oldest activity cached, which may be there on its own. SQLite gives the space back
   at once, so the size shown goes down.
 
 Both kinds of read check for deleted rows only among those cached before they asked, so what a

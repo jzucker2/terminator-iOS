@@ -21,6 +21,23 @@ extension StoreSuites.HistoryPagingTests {
         #expect(try cachedNames() == (0..<7).map { "Run \($0)" })
     }
 
+    /// Where the pages read end, not the oldest cached: one far older can be there on its own.
+    @Test func whereOlderActivitiesStartIsWhereThePagesReadEnd() async throws {
+        let engine = try await makeEngine()
+        #expect(await engine.olderActivitiesStart() == nil)
+        await engine.sync()
+        let all = server.withState { $0.activities }
+        try await engine.store.storeActivity(all[6])  // opened from a link
+        func name(at date: Date?) -> String? {
+            all.first { abs(($0.startDate ?? .distantPast).timeIntervalSince(date ?? .distantFuture)) < 1 }?.name
+        }
+        #expect(name(at: await engine.olderActivitiesStart()) == "Run 3")
+        try await engine.loadOlderActivities()
+        #expect(name(at: await engine.olderActivitiesStart()) == "Run 5")
+        try await engine.freeUpSpace()
+        #expect(await engine.olderActivitiesStart() == nil)
+    }
+
     /// The oldest activity stays for its queued change, and it's the one older pages went on
     /// from: the list must still read those between again.
     @Test func anOldActivityWithAChangeQueuedStaysAndLeavesNoGap() async throws {

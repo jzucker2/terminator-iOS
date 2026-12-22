@@ -190,7 +190,8 @@ logs directly from the Collector.
   If iOS refuses it for want of a background mode, add the one it asks for in `project.yml`.
 - [ ] **Activities' filters and search reach only the cache** (0.29.0): older activities come
   into the list as it scrolls, so a filter or a search shows what's cached, and the list's last
-  row reads older pages while it's on screen (all of them, when few match, or none do since 0.46.0). The server's
+  row reads older pages while it's on screen (all of them, when few match, or none do since 0.46.0; only as
+  far back as the filter's dates). The server's
   `GET /activities` takes the same filters: a filtered list could ask it for matches instead.
 
 - [ ] **Days uploaded under another calendar** (0.25.0): before 0.25.0 a phone set to a

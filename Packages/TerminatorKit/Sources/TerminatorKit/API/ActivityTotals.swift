@@ -87,6 +87,13 @@ public struct ActivityFilter: Sendable, Equatable, Hashable, Codable {
         return true
     }
 
+    /// Whether an activity as old as `date`, or older, could match: not once `date` is before the
+    /// dates chosen. Sports and gear rule nothing out by age. `date` nil: not known, so one could.
+    public func mayMatch(asOldAs date: Date?, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard let date, let after = dates.after(now: now, calendar: calendar) else { return true }
+        return date >= after
+    }
+
     /// `sport_type`, `gear_id` (each repeated, sorted) and `after`, for the server's filters.
     func query(now: Date = .now, calendar: Calendar = .current) -> [URLQueryItem] {
         var items = matchedSportTypes.sorted().map { URLQueryItem(name: "sport_type", value: $0) }

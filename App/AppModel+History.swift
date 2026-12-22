@@ -12,6 +12,7 @@ extension AppModel {
     func forgetHistoryReads() {
         historyEpoch += 1
         olderActivities = .unknown
+        olderActivitiesStart = nil
         historyReads = [:]
     }
 
@@ -19,7 +20,10 @@ extension AppModel {
     func checkOlderActivities() async {
         guard olderActivities == .unknown, let engine else { return }
         let epoch = historyEpoch
-        guard let remain = await engine.olderActivitiesRemain(), epoch == historyEpoch else { return }  // wiped meanwhile
+        guard let remain = await engine.olderActivitiesRemain() else { return }
+        let start = await engine.olderActivitiesStart()
+        guard epoch == historyEpoch else { return }  // wiped meanwhile
+        olderActivitiesStart = start
         if olderActivities == .unknown { olderActivities = remain ? .more : .none }
     }
 
@@ -29,7 +33,9 @@ extension AppModel {
         guard olderActivities == .none || olderActivities == .more, let engine else { return }
         let epoch = historyEpoch
         let remain = await engine.olderActivitiesRemain()
+        let start = await engine.olderActivitiesStart()
         guard epoch == historyEpoch, olderActivities == .none || olderActivities == .more else { return }
+        olderActivitiesStart = start
         olderActivities = remain.map { $0 ? .more : .none } ?? .unknown
     }
 
@@ -52,8 +58,16 @@ extension AppModel {
         } catch {
             next = .failed(error.localizedDescription)
         }
+        let start = await engine.olderActivitiesStart()
         guard epoch == historyEpoch else { return }  // the cache was wiped meanwhile
+        olderActivitiesStart = start
         olderActivities = next
+    }
+
+    /// Older activities as a filtered list has them: none once those still to read are all too
+    /// old for its dates, so it doesn't read the whole history for nothing.
+    func olderActivities(for filter: ActivityFilter) -> OlderActivitiesState {
+        filter.mayMatch(asOldAs: olderActivitiesStart) ? olderActivities : .none
     }
 
     /// Reads a chart's whole history into the cache, for "All": every measurement of `kind`, or
@@ -94,6 +108,24 @@ enum OlderActivitiesState: Equatable {
     case none
     /// Couldn't read the next page, and why: the row offers to try again.
     case failed(String)
+}
+
+/// Why the list has nothing to show, or nil when it has something.
+enum EmptyActivities: Equatable {
+    case noActivities
+    /// None cached match, and the server has older ones that might (or may have): the list reads on.
+    case lookingFurther
+    /// None match, and no older one could.
+    case nothingMatches
+
+    init?(cached: Int, matching: Int, older: OlderActivitiesState) {
+        guard matching == 0 else { return nil }
+        if cached == 0 {
+            self = .noActivities
+        } else {
+            self = older == .none ? .nothingMatches : .lookingFurther
+        }
+    }
 }
 
 /// A chart's "All" reading its whole history.
