@@ -90,6 +90,17 @@ class UITestCase: XCTestCase {
         }
     }
 
+    /// Scrolls a list a third of a screen at a time until it has made the row, for one just below
+    /// what's shown that a whole swipe could go past. A tap then brings the row into view.
+    func scrollUntilMade(_ row: XCUIElement) {
+        for _ in 0..<8 {
+            if row.exists { return }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.1)
+        }
+    }
+
     /// Scrolls back up until the element is on screen, after checking something lower down.
     func scrollBackTo(_ element: XCUIElement) {
         for _ in 0..<8 {
