@@ -187,6 +187,18 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **A second tap on Save never does it twice** (found reviewing 0.47.0): a form that adds
+  something makes a new id each time it saves, so two quick taps while the first is still being
+  stored add two, and the server can't tell they're one. Adding a measurement and an exercise guard
+  against it (`isSaving`: the button is disabled, and a second save returns at once); **adding an
+  injury and a check-in don't** (`InjuryViews.swift`), so start there. Then go through every other
+  button that starts a `Task`: those that only set a value (renaming, editing an activity, the
+  rotation) are safe to repeat but may show an error or close twice, and those that ask the server
+  for something need checking one by one (an invite is guarded in `makeInvite`, and a bug report is
+  sent with one `client_id` until it changes: both are safe). To decide: one shared save button that guards itself, so a new form can't forget it,
+  rather than a flag in each; and how to test it (a unit test of the shared part, holding the store, not a UI test's
+  double tap, which would be flaky). An alternative that also covers a repeat from anywhere: the form
+  makes the id once, as it opens, and the store ignores an add it already has.
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
