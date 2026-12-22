@@ -68,6 +68,17 @@ public enum HealthMeasurementKind: String, CaseIterable, Sendable, Codable, Iden
         }
     }
 
+    /// The sensible range in `unit`, to a tenth and never outside the real one, so that either end,
+    /// typed as it's shown, is taken: 1 kg is 2.2046 lb, and 2.2 would be refused.
+    public func enterableRange(in unit: String) -> ClosedRange<Double> {
+        func tenth(_ bound: Double, inward step: Double) -> Double {
+            let tenths = (fromStoredUnit(value: bound, to: unit) * 10).rounded()
+            let taken = storedRange.contains(toStoredUnit(value: tenths / 10, from: unit))
+            return (taken ? tenths : tenths + step) / 10
+        }
+        return tenth(storedRange.lowerBound, inward: 1)...tenth(storedRange.upperBound, inward: -1)
+    }
+
     /// The unit to type it in (and to show it in), for a unit system.
     public func entryUnit(for system: UnitSystem) -> String {
         switch (self, system) {

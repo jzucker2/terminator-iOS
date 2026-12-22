@@ -36,11 +36,11 @@ public struct NewMeasurement: Codable, Sendable, Equatable {
     /// rather than refused later.
     public func validate(now: Date = .now) throws(Problem) {
         guard value.isFinite, kind.storedRange.contains(storedValue) else {
-            let low = kind.fromStoredUnit(value: kind.storedRange.lowerBound, to: unit)
-            let high = kind.fromStoredUnit(value: kind.storedRange.upperBound, to: unit)
+            let range = kind.enterableRange(in: unit)
             let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
             let suffix = unit == "count" ? "" : " \(unit)"
-            throw Problem(message: "\(kind.label) must be from \(low.formatted(style)) to \(high.formatted(style))\(suffix).")
+            let low = range.lowerBound.formatted(style), high = range.upperBound.formatted(style)
+            throw Problem(message: "\(kind.label) must be from \(low) to \(high)\(suffix).")
         }
         // The server allows a day, for a phone whose clock is ahead of its own.
         guard measuredAt <= now + 86400 else { throw Problem(message: "It can't be measured in the future.") }

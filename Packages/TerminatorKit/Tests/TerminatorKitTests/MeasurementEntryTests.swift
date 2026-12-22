@@ -43,6 +43,17 @@ struct MeasurementEntryTests {
         #expect(throws: NewMeasurement.Problem.self) { try measurement(.weight, 70, "kg", at: .now + 2 * 86400).validate() }
     }
 
+    /// The limits an error names are ones it takes, in either system's units.
+    @Test(arguments: HealthMeasurementKind.allCases, UnitSystem.allCases)
+    func theLimitsNamedAreTaken(kind: HealthMeasurementKind, system: UnitSystem) throws {
+        let unit = kind.entryUnit(for: system)
+        let range = kind.enterableRange(in: unit)
+        try measurement(kind, range.lowerBound, unit).validate()
+        try measurement(kind, range.upperBound, unit).validate()
+        #expect(throws: NewMeasurement.Problem.self) { try measurement(kind, range.lowerBound - 0.1, unit).validate() }
+        #expect(throws: NewMeasurement.Problem.self) { try measurement(kind, range.upperBound + 0.1, unit).validate() }
+    }
+
     @Test func isSentAsTypedWithItsClientID() throws {
         let id = try #require(UUID(uuidString: "3F2B8C1D-6E4A-4F0B-9A7C-2D5E8F1A3B6C"))
         let at = Date(timeIntervalSince1970: 1_765_000_000)
