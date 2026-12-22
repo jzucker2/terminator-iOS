@@ -105,8 +105,11 @@ extension StoreSuites {
             let engine = try await makeEngine()
             await engine.sync()
             server.withState { $0.failingRoutes["PATCH gear/"] = 422 }
+            // Held: the change starts a sync of its own, whose refusal could undo it before it's looked at.
+            server.gate.hold("PATCH gear/g1002")
             try await engine.changeGear("g1002", .running(false))
             #expect(try gear("g1002")?.running == false)
+            server.gate.release("PATCH gear/g1002")
             await engine.sync()
             #expect(try gear("g1002")?.running == true)
             #expect(try fetch(SyncIssue.self).map(\.message).first?.hasPrefix("Couldn't change your gear") == true)
@@ -196,8 +199,10 @@ extension StoreSuites {
             try await engine.checkIn(calf.localID, CheckInFields(checkedOn: today, pain: 9))
             var renamed = calf.fields
             renamed.name = "Calf strain"
+            server.gate.hold("PATCH injuries/")  // as above: looked at before it's refused
             try await engine.updateInjury(calf.localID, renamed)
             #expect(try injury("Calf strain") != nil)
+            server.gate.release("PATCH injuries/")
             await engine.sync()
             #expect(try checkIns(of: injury("Sore calf")).map(\.pain) == [3])
             #expect(try injury("Sore calf")?.syncState == .synced)

@@ -119,6 +119,13 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"Expectation failed: try gear("g1002")?.running == false"**
+  (`ProfileSyncTests.aGearSettingTheServerRefusesIsUndoneByThePull`, on 2026-12-22, locally, with the
+  app's tests running beside it). `SyncEngine`'s changes start a sync of their own, and on a busy Mac
+  its refusal undid the change before the test's next line looked at it, as the app should. A half
+  second's delay there failed it every time. Fixed in 0.46.0: the request is held at the fake
+  server (`server.gate`) until the change has been checked, there and in the refused check-in's test,
+  which had the same race.
 - **"XCTAssertTrue failed" waiting 10 seconds for the week's run**
   (`HomeUITests.testHomeShowsTheWeekAndOpensAnActivity`, on 2026-12-22, a Tuesday, locally). The
   day again (the entry below is the same test on a Monday), not a flake: with two activities in the
