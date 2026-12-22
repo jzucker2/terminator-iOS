@@ -26,7 +26,8 @@ When the server changes (a new payload version, a split category, a new field), 
 to match it and support only the current version, unless a change is meant to keep old ones
 working (the oldest supported is below). A change to its notifications also means copying its
 docs' new examples into `ServerPayloadTests`, as they are; a change to its web app's icons or
-sport labels (`app/services/labels.py`, `static/icons.svg`) means copying its
+sport labels (`app/services/labels.py`, `static/icons.svg`), or to which sport types it groups
+or does in each kind of gear (`app/services/sports.py`), means copying its
 tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its

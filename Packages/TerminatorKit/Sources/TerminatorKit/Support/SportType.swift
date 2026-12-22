@@ -10,6 +10,20 @@ public enum SportType {
 
     public static func isRun(_ sport: String?) -> Bool { runs.contains(sport ?? "") }
 
+    /// The sport types done in each kind of gear, as the server's `GEAR_SPORTS` (its 0.90.0, sent
+    /// as each gear kind's `sport_types` in `GET /labels`; copied in `ServerIconTests`). A sport type
+    /// in none is done without gear (a workout, yoga).
+    public static let gearSports: [String: Set<String>] = [
+        "shoe": ["Run", "TrailRun", "VirtualRun", "Walk", "Hike"],
+        "bike": ["Ride", "GravelRide", "MountainBikeRide", "EBikeRide", "EMountainBikeRide", "VirtualRide", "Handcycle", "Velomobile"]
+    ]
+
+    /// The kind of gear a sport is done in, or nil for none: the quick menu offers only that kind.
+    /// The edit sheet offers everything, as the server's edit form does, since the sport can change there.
+    public static func gearKind(_ sport: String?) -> String? {
+        gearSports.first { $0.value.contains(sport ?? "") }?.key
+    }
+
     public static let all: [String] = [
         "AlpineSki", "BackcountrySki", "Badminton", "Basketball", "Canoeing", "Cricket", "Crossfit", "Dance",
         "EBikeRide", "EMountainBikeRide", "Elliptical", "Golf", "GravelRide", "Handcycle",

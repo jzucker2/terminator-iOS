@@ -136,6 +136,20 @@ logs directly from the Collector.
 
 ### Project
 
+- [ ] **Go through `GET /labels`**, never done yet (the route is the server's 0.60.0; gear's
+  `sport_types` its 0.90.0): go through every list it sends
+  (`sports`, `gear_kinds` with their `sport_types`, `presets`, `sport_groups`,
+  `notification_kinds`, `generic_icon`) against what the app has built in, and see what else
+  should use it. Today the app never calls it: `ServerIconTests` holds copies of the icon tables,
+  the sport groups and, from 0.45.0, which sports take which gear, and `ServerWordingTests` the
+  notification kinds' labels (which agree with Settings' since the server took the app's two,
+  [terminator#80](https://github.com/jzucker2/terminator/issues/80), in its 0.61.0). To decide:
+  keep copying its lists into tests, or read it at launch (cached) so new words and tables arrive
+  without a release; and which of the app's own lists (`SportType.runs`, the gear labels, the
+  presets' icons) should come from it. Update AGENTS.md's rules on what to copy (the list of
+  server files in "Sources of truth") to match whatever's decided. Measurement and daily total
+  labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`, which agree with the
+  app's today.
 - [ ] **TestFlight builds** for each release, from CI (fastlane or `xcodebuild archive` with an
   App Store Connect API key, signed with the team's certificate in the repo's secrets).
 - [ ] **Snapshot tests** of the main screens in light, dark and large text.
@@ -193,15 +207,6 @@ logs directly from the Collector.
   retries a launch failure once (`scripts/retry-launch-failures.sh`), so these no longer fail CI. Watch
   the shards' warnings: if forgiven retries pass about one run in five, find the cause (each
   costs a few minutes).
-- [ ] **The server's words from `GET /labels`** (its 0.60.0): the web app's sport types, gear
-  kinds, default presets' icons and kinds of notification, with their labels and icon names.
-  The app's are built in, and `ServerIconTests` holds a copy of the icon tables; to decide:
-  copy `GET /labels`' lists into a test the same way, or read it at launch (cached) so new
-  words arrive without a release. Its notification kinds' labels now agree with Settings' (the
-  server took the app's two, [terminator#80](https://github.com/jzucker2/terminator/issues/80),
-  in its 0.61.0), and `ServerWordingTests` checks them against its "Wording" table.
-  Measurement and daily total labels are its `/apple-health/kinds` and `/apple-health/daily/kinds`,
-  which agree with the app's today.
 - [ ] **Test running steps from workouts**: `HealthKitSource.dailyTotals` (the steps inside
   each running workout, 0 on days without a run) is HealthKit's side, so it isn't covered by
   `HealthSyncTests`; it would need HealthKit's own data, on a simulator with Health permission.
@@ -214,6 +219,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **The quick menu offers gear only for sports done in it** (0.45.0): an activity's quick
+  menu offered every pair of shoes for any sport, a workout or yoga too. It now offers shoes for
+  runs, walks and hikes, bikes for rides ("Bikes"), and nothing for the rest; Edit still offers
+  all gear, as the server's edit form does. Which sport types each kind is for is the server's
+  (its 0.90.0, each gear kind's `sport_types` in `GET /labels`, asked for in
+  [terminator#131](https://github.com/jzucker2/terminator/issues/131)), copied into
+  `SportType.gearSports` and checked in `ServerIconTests`, so Handcycle and Velomobile are rides.
+- [x] **The test shards rebalanced for shard 3** (0.45.0): `QuietDayUITests` moved to shard 2, as
+  shard 3 passed 5 minutes on two of 0.44.0's three runs (up to 6.9, most of it the unit tests on a
+  slow runner) and is where new tests land; from the class times, each shard about 4.5 to 5.5
+  minutes now, apart from that slow run ([Testing](testing.md)).
 - [x] **The test shards rebalanced again** (0.44.0): `HomeUITests` moved to shard 1, as shard 2's
   testing passed 5 minutes on all three of 0.43.0's runs (up to 6.8) while shard 1 took 3.5 to
   3.9; its first two runs took 5.7, 4.8, 4.9 and 4.5, 4.2, 5.7 minutes, so shard 2 is under 5

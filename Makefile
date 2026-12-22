@@ -18,7 +18,7 @@ PARALLEL_UI = $(if $(PARALLEL),-parallel-testing-enabled YES -parallel-testing-w
 # other UI classes), so a new class runs in shard 3 without being listed. Keep the three about
 # even in time (docs/testing.md); a class listed that doesn't exist, or listed twice, fails the run.
 SHARD_1_CLASSES := SettingsUITests HomeUITests
-SHARD_2_CLASSES := LoginUITests PreferencesUITests InjuryUITests
+SHARD_2_CLASSES := LoginUITests PreferencesUITests InjuryUITests QuietDayUITests
 SHARD_LISTED    = $(SHARD_1_CLASSES) $(SHARD_2_CLASSES)
 SHARD_ARGS = $(strip \
 	$(if $(filter 1,$(SHARD)),$(SHARD_1_CLASSES:%=-only-testing:TerminatorUITests/%)) \

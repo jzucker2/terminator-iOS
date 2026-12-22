@@ -38,7 +38,8 @@ struct ActivityQuickMenu: View {
         }
         let choices = Self.gearChoices(gear, for: activity)
         if !choices.isEmpty {
-            Menu(SportType.isRun(activity.sportType) ? "Shoes" : "Gear", systemImage: "shoeprints.fill") {
+            let bike = SportType.gearKind(activity.sportType) == "bike"
+            Menu(bike ? "Bikes" : "Shoes", systemImage: bike ? "bicycle" : "shoeprints.fill") {
                 ForEach(choices, id: \.gearID) { item in
                     Button {
                         setGear(item.gearID)
@@ -61,12 +62,12 @@ struct ActivityQuickMenu: View {
         }
     }
 
-    /// Gear in use, plus the activity's own even if it's retired, in the edit sheet's order
-    /// (for a run, gear for runs first; then defaults; then the most recently used). A run's are
-    /// shoes only, as its menu says; the edit sheet still offers everything.
+    /// The gear of the kind the sport is done in (`SportType.gearKind`), so a workout or yoga gets
+    /// no gear item; in use, or the activity's own even if it's retired; in the edit sheet's order.
+    /// The edit sheet still offers everything.
     static func gearChoices(_ gear: [CachedGear], for activity: CachedActivity) -> [CachedGear] {
-        let run = SportType.isRun(activity.sportType)
-        let usable = gear.filter { ($0.active || $0.gearID == activity.gearID) && (!run || $0.kind == "shoe") }
+        guard let kind = SportType.gearKind(activity.sportType) else { return [] }
+        let usable = gear.filter { $0.kind == kind && ($0.active || $0.gearID == activity.gearID) }
         return EditGearOrder.sorted(usable, sportType: activity.sportType)
     }
 
