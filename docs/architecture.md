@@ -239,9 +239,10 @@ is always the server's with the queue on top (`SyncStore.showQueued`): the serve
 beside it only while something is queued (`serverData`), so a refused change goes back without the
 network, and the library's own is kept under the user's version of it (`libraryData`), so "Undo my
 changes" shows it at once. When it isn't known (changed on the web before the library was
-read here), the row waits for the server's answer, and can't be changed until then. A change
+read here, or kept from an older server's library), the row waits for the server's answer, and can't be changed until then. A change
 sends only the fields edited in the form (`ExerciseChange`), so one made on the web to another
-field stays, and changes queued for the same one are merged. The search and its order are the
+field stays, and only those are checked, since a newer server may allow what this version
+doesn't. Changes queued for the same one are merged, the newest winning, but never across an undo. The search and its order are the
 server's (`ExerciseFilter`).
 
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached

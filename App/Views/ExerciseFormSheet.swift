@@ -18,6 +18,7 @@ struct ExerciseFormSheet: View {
     @State private var avoidIf = ""
     @State private var hold = ""
     @State private var loaded = false
+    @State private var isSaving = false
     @State private var error: String?
 
     private var isPose: Bool { kind == ExerciseWords.pose }
@@ -61,12 +62,13 @@ struct ExerciseFormSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
-                        .disabled(ActivityName.tidy(fields.name).isEmpty)
+                        .disabled(ActivityName.tidy(fields.name).isEmpty || isSaving)
                         .accessibilityIdentifier("exercise.save")
                 }
             }
             .onAppear(perform: load)
             .onChange(of: kind) {
+                guard exercise == nil else { return }  // only loaded: a category this version doesn't know stays
                 if let category = fields.category, !ExerciseWords.categories(of: kind).contains(category) { fields.category = nil }
             }
         }
@@ -135,6 +137,9 @@ struct ExerciseFormSheet: View {
     }
 
     private func save() async {
+        guard !isSaving else { return }
+        isSaving = true  // a second tap while it's stored would add it twice
+        defer { isSaving = false }
         do {
             var edited = fields
             edited.altNames = ExerciseRules.lines(from: altNames)

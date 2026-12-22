@@ -24,11 +24,23 @@ extension SyncEngine {
     /// Brings the cached exercises up to date: the whole library the first time and once the
     /// server's version has changed, else only what the user added or changed. It's done within a
     /// sync, after what's queued is sent, so an answer read before a change was sent can't undo it.
+    /// Asked for again while it's under way (the screen opening, and a pull), both get its answer.
     public func refreshExercises() async throws {
+        if let exercisesRefresh { return try await exercisesRefresh.value }
+        let task = Task {
+            defer { exercisesRefresh = nil }
+            try await readExercisesInASync()
+        }
+        exercisesRefresh = task
+        try await task.value
+    }
+
+    /// Only one at a time (``refreshExercises()``), so how it went is this one's.
+    private func readExercisesInASync() async throws {
         exercisesWanted = true
-        let before = exerciseReads
+        exercisesError = nil
         let report = await sync(pull: false)
-        if exerciseReads == before {  // the sync ended before it got to them
+        if exercisesWanted {  // the sync ended before it got to them
             exercisesWanted = false
             switch report.outcome {
             case .offline: throw APIError.offline("You're offline.")
@@ -45,8 +57,6 @@ extension SyncEngine {
     func pullExercisesIfWanted() async throws {
         guard exercisesWanted else { return }
         exercisesWanted = false
-        exerciseReads += 1
-        exercisesError = nil
         do {
             try await pullExercises()
         } catch {

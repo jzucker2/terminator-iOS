@@ -14,7 +14,7 @@ extension SyncStore {
 
     /// Stores the whole library with the user's own in it: anything else synced goes.
     public func applyExerciseLibrary(_ dtos: [ExerciseDTO], version: String) throws {
-        let missing = try store(dtos)
+        let missing = try store(dtos, isNewLibrary: true)
         for row in missing { modelContext.delete(row) }
         try modelContext.delete(model: CachedExerciseLibrary.self)
         modelContext.insert(CachedExerciseLibrary(version: version))
@@ -51,8 +51,9 @@ extension SyncStore {
         try modelContext.save()
     }
 
-    /// Updates or adds each, and returns the synced rows that weren't there.
-    private func store(_ dtos: [ExerciseDTO]) throws -> [CachedExercise] {
+    /// Updates or adds each, and returns the synced rows that weren't there. A new library may
+    /// have changed what the user's versions were made from, which it doesn't send.
+    private func store(_ dtos: [ExerciseDTO], isNewLibrary: Bool = false) throws -> [CachedExercise] {
         let rows = try modelContext.fetch(FetchDescriptor<CachedExercise>())
         var byRemoteID: [UUID: CachedExercise] = [:]
         for row in rows {
@@ -63,7 +64,7 @@ extension SyncStore {
             // Added here, stored, and its answer lost: it's this one, its add still queued.
             let made = dto.clientID.flatMap { unsent[$0] }
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
-                try row.setServer(dto)
+                try row.setServer(dto, keepingOriginal: !isNewLibrary)
                 try showQueued(on: row)
             } else {
                 let row = try CachedExercise(dto: dto)
@@ -119,16 +120,13 @@ extension SyncStore {
         }
         // Only what was edited in the form: the row may have changed under it.
         let edit = ExerciseChange(from: old, to: new)
-        let tidy = try ExerciseRules.validated(edit.applied(to: row.fields), kind: row.kind)
-        var change = ExerciseChange(from: row.fields, to: tidy)
+        let tidy = try ExerciseRules.validated(edit, on: row.fields, kind: row.kind)
+        let change = ExerciseChange(from: row.fields, to: tidy)
         guard !change.changed.isEmpty else { return }
         if row.source == ExerciseWords.library { try checkRoomForExercise() }
         try keepServer(of: row)
-        let key = OutboxOperation.updateExercise(localID: localID, change: change).entityKey
-        for queued in try operations(withPrefix: key) where queued.id != sending {
-            if case let .updateExercise(_, earlier) = queued.operation { change = earlier.merged(with: change) }
-        }
-        try enqueue(.updateExercise(localID: localID, change: change))
+        let waiting = try waitingChange(to: localID)
+        try enqueue(.updateExercise(localID: localID, change: waiting?.merged(with: change) ?? change))
         try showQueued(on: row)
         try modelContext.save()
     }
@@ -200,6 +198,23 @@ extension SyncStore {
     private func removeExercise(_ localID: UUID) throws {
         for queued in try operations(withPrefix: OutboxOperation.exerciseKey(localID)) { modelContext.delete(queued) }
         if let row = try exercise(localID) { modelContext.delete(row) }
+    }
+
+    /// The changes queued for it as one, the newest winning: there can be more than one when a
+    /// send failed after another was made. What was changed before an undo stays undone.
+    private func waitingChange(to localID: UUID) throws -> ExerciseChange? {
+        var waiting: ExerciseChange?
+        for queued in try operations(withPrefix: OutboxOperation.exerciseKey(localID)) {
+            switch queued.operation {
+            case let .updateExercise(_, change) where queued.id != sending:
+                waiting = waiting?.merged(with: change) ?? change
+            case .deleteExercise:
+                waiting = nil
+            default:
+                break
+            }
+        }
+        return waiting
     }
 
     /// Before the first change is shown on it.

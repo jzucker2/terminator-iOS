@@ -91,6 +91,15 @@ public enum ExerciseRules {
         return tidy
     }
 
+    /// An edit made to one, tidied. Only what's edited is checked, since only that is sent: the rest
+    /// is the server's, and a newer one may allow what this version doesn't.
+    static func validated(_ edit: ExerciseChange, on current: ExerciseFields, kind: String) throws(Problem) -> ExerciseFields {
+        var checked = edit.changed
+        if !checked.isDisjoint(with: [.muscles, .secondaryMuscles]) { checked.formUnion([.muscles, .secondaryMuscles]) }
+        let edited = ExerciseFields(name: "Not edited").taking(checked, from: edit.applied(to: current))
+        return current.taking(checked, from: try validated(edited, kind: kind))
+    }
+
     /// A number of seconds as it's typed: nil when blank. Any script's digits; nothing else.
     public static func hold(from typed: String) throws(Problem) -> Int? {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)

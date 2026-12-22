@@ -101,8 +101,9 @@ public final class CachedExercise {
     }
 
     /// Keeps the server's answer (``SyncStore`` then shows it, with what's queued on top).
-    func setServer(_ dto: ExerciseDTO) throws {
-        let came = dto.source == ExerciseWords.customized ? original : nil
+    /// `keepingOriginal`: the library is still the one the cached original came from.
+    func setServer(_ dto: ExerciseDTO, keepingOriginal: Bool = true) throws {
+        let came = keepingOriginal && dto.source == ExerciseWords.customized ? original : nil
         libraryData = try came.map { try JSONCoding.makeEncoder().encode($0) }
         remoteID = dto.id
         serverData = try JSONCoding.makeEncoder().encode(dto)

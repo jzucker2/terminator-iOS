@@ -130,7 +130,7 @@ extension StoreSuites {
             server.gate.hold("GET exercises")
             let reading = Task { try await engine.refreshExercises() }
             await server.gate.arrival(of: "GET exercises")
-            server.withState { state in state.exercises.library.removeLast() }
+            server.withState { state in _ = state.exercises.library.removeLast() }
             server.gate.release("GET exercises")
             try await reading.value
             #expect(try rows().count == 7)

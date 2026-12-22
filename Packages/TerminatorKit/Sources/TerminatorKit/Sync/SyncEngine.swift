@@ -87,7 +87,7 @@ public actor SyncEngine {
     private var followUpPull = Pull.none
     /// The next sync also reads the exercises (``refreshExercises()``), and how it last went.
     var exercisesWanted = false
-    var exerciseReads = 0
+    var exercisesRefresh: Task<Void, any Error>?
     var exercisesError: (any Error)?
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
