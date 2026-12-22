@@ -122,9 +122,14 @@ struct ExerciseDetailView: View {
 
     private func delete() {
         let id = exercise.localID
-        if isOwn { dismiss() }
+        let closes = isOwn
         Task {
-            do { try await model.deleteExercise(id) } catch { message = error.localizedDescription }
+            do {
+                try await model.deleteExercise(id)
+                if closes { dismiss() }  // not before: a failure is said here
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 }

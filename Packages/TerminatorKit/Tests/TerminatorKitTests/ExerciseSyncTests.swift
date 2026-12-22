@@ -55,10 +55,11 @@ extension StoreSuites {
 
         // MARK: Reading
 
-        @Test(arguments: [1, 3, 4, 8, 9, 500]) func theLibraryIsReadWholeInPages(of size: Int) async throws {
+        @Test(arguments: [(2, 7), (3, 4), (4, 3), (7, 2), (8, 1), (9, 1), (500, 1)])
+        func theLibraryIsReadWholeInPages(of size: Int, pages: Int) async throws {
             _ = try await makeEngine(pageSize: size)
             #expect(Set(try rows().map(\.name)) == Set(FakeTerminatorServer.sampleExercises.map(\.fields.name)))
-            #expect(asked("GET exercises") == (8 + size - 1) / size)
+            #expect(asked("GET exercises") == pages)  // each but the first begins with the last before it
             #expect(try rows().allSatisfy { $0.syncState == .synced && $0.serverData == nil })
             for item in FakeTerminatorServer.sampleExercises { #expect(try row(item.fields.name)?.fields == item.fields) }
         }
@@ -72,9 +73,9 @@ extension StoreSuites {
 
         @Test func theLibraryIsReadAgainOnlyForANewServerVersion() async throws {
             let engine = try await makeEngine(pageSize: 3)
-            #expect(asked("GET exercises") == 3)
+            #expect(asked("GET exercises") == 4)
             try await engine.refreshExercises()
-            #expect(asked("GET exercises") == 5)  // the user's own, and those they changed
+            #expect(asked("GET exercises") == 6)  // the user's own, and those they changed
             server.withState {
                 $0.serverVersion = "0.92.0"
                 $0.exercises.library.removeAll { $0.fields.name == "Plank" }
@@ -124,16 +125,39 @@ extension StoreSuites {
             #expect(try rows().count == 8)
         }
 
-        /// One added on the web between two pages moves the rest along: read again, none missed.
-        @Test func aListThatMovesWhileItsReadIsReadAgain() async throws {
-            let engine = try await makeEngine(pageSize: 7, read: false)
-            server.gate.hold("GET exercises")
-            let reading = Task { try await engine.refreshExercises() }
-            await server.gate.arrival(of: "GET exercises")
-            server.withState { state in _ = state.exercises.library.removeLast() }
-            server.gate.release("GET exercises")
-            try await reading.value
-            #expect(try rows().count == 7)
+        /// The list moves between two pages: with one fewer, and with as many as before (one of the
+        /// user's own deleted before what's next, another added after), when no count shows it.
+        @Test(arguments: [false, true]) func aListThatMovesWhileItsReadIsReadAgain(sameTotal: Bool) async throws {
+            addOnTheWeb("Aaa")  // the first of the list
+            server.withState { state in
+                state.exercises.afterPage = { exercises in
+                    exercises.afterPage = nil  // once
+                    exercises.theirs = [:]
+                    if sameTotal {
+                        let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Zzz"))
+                        exercises.theirs[added.id] = added
+                    }
+                }
+            }
+            _ = try await makeEngine(pageSize: 4)
+            let expected = FakeTerminatorServer.sampleExercises.map(\.fields.name) + (sameTotal ? ["Zzz"] : [])
+            #expect(Set(try rows().map(\.name)) == Set(expected))
+        }
+
+        @Test func aListThatNeverHoldsStillIsGivenUpAndKeepsWhatsThere() async throws {
+            let engine = try await makeEngine(pageSize: 4)
+            server.withState { state in
+                state.serverVersion = "0.92.0"
+                state.exercises.afterPage = { exercises in
+                    let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Aaa"))
+                    exercises.theirs[added.id] = added
+                }
+            }
+            let before = asked("GET exercises")
+            await #expect(throws: APIError.self) { try await engine.refreshExercises() }
+            #expect(asked("GET exercises") == before + 6)  // two pages, three times
+            #expect(try rows().count == 8)
+            #expect(try await engine.store.exerciseLibraryVersion() != "0.92.0")
         }
 
         @Test func loggingOutForgetsThem() async throws {
@@ -177,6 +201,19 @@ extension StoreSuites {
             #expect(server.withState { $0.exercises.theirs.count } == 1)
             #expect(try rows().count { $0.name == "My pose" } == 1)
             #expect(try row("My pose")?.syncState == .synced)
+        }
+
+        /// Save tapped twice, before or after the first was sent.
+        @Test(arguments: [false, true]) func oneSavedTwiceIsAddedOnce(sentBetween: Bool) async throws {
+            let engine = try await makeEngine()
+            let id = UUID()
+            try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"), localID: id)
+            if sentBetween { await engine.sync() }
+            try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"), localID: id)
+            #expect(try queued() == (sentBetween ? 0 : 1))
+            await engine.sync()
+            #expect(try rows().count { $0.name == "Mine" } == 1)
+            #expect(server.withState { $0.exercises.theirs.count } == 1)
         }
 
         @Test func aRefusedAddGoesWithItsChanges() async throws {

@@ -4,8 +4,8 @@ import Foundation
 // is about 860 KB, and `/changes` doesn't list them), and changed through the outbox.
 extension SyncEngine {
     @discardableResult
-    public func addExercise(kind: String, _ fields: ExerciseFields) async throws -> UUID {
-        let id = try await store.addExercise(kind: kind, fields)
+    public func addExercise(kind: String, _ fields: ExerciseFields, localID: UUID = UUID()) async throws -> UUID {
+        let id = try await store.addExercise(kind: kind, fields, localID: localID)
         kick()
         return id
     }
@@ -91,24 +91,31 @@ extension SyncEngine {
         }
     }
 
-    /// Every page. They go by number, so one added or deleted on the web meanwhile can make one
-    /// come twice or not at all, which would then be deleted here: it starts again, a few times.
+    /// Every page. They go by number, so one added or deleted on the web meanwhile moves the rest,
+    /// and one could be missed, which would then be deleted here, or never be read. So each page
+    /// begins with the last of the one before: when it doesn't, or the total isn't the same, it
+    /// starts again, a few times.
     private func allExercises(source: String?) async throws -> [ExerciseDTO] {
         for _ in 0..<3 {
-            var items: [ExerciseDTO] = []
-            var total = 0
-            var isSteady = true
-            repeat {
-                let page = try await api.send(API.exercises(source: source, limit: limits.exercisePageSize, offset: items.count))
-                try Task.checkCancellation()
-                if !items.isEmpty, page.total != total { isSteady = false }
-                total = page.total
-                items += page.items
-                if page.items.isEmpty { break }
-            } while isSteady && items.count < total
-            if isSteady, items.count == total, Set(items.map(\.id)).count == total { return items }
+            if let items = try await exercisesReadOnce(source: source) { return items }
         }
         throw APIError.transport("The exercises changed while they were being read. Try again.")
+    }
+
+    /// Nil when they moved while they were read.
+    private func exercisesReadOnce(source: String?) async throws -> [ExerciseDTO]? {
+        let first = try await api.send(API.exercises(source: source, limit: limits.exercisePageSize, offset: 0))
+        var items = first.items
+        while items.count < first.total, let last = items.last {
+            try Task.checkCancellation()
+            let page = try await api.send(
+                API.exercises(source: source, limit: limits.exercisePageSize, offset: items.count - 1)
+            )
+            guard page.total == first.total, page.items.first?.id == last.id, page.items.count > 1 else { return nil }
+            items += page.items.dropFirst()
+        }
+        try Task.checkCancellation()
+        return items.count == first.total && Set(items.map(\.id)).count == items.count ? items : nil
     }
 
     func sendExercise(_ operation: OutboxOperation) async throws -> OperationOutcome {

@@ -36,7 +36,7 @@ public actor SyncEngine {
         public var days = 366
         public var historyPageSize = 5000
         /// The most the server sends at once.
-        public var exercisePageSize = 500
+        public var exercisePageSize = 500  // at least 2: each page repeats one
         /// Of each kind of measurement, how many of the newest ``SyncEngine/freeUpSpace()`` keeps
         /// whatever the others' number: enough for the list, and its changes over a month.
         public var measurementsKeptPerKind = 60

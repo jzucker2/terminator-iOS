@@ -19,6 +19,8 @@ struct ExerciseFormSheet: View {
     @State private var hold = ""
     @State private var loaded = false
     @State private var isSaving = false
+    /// A new one's id, for as long as the form is open: saved twice, it's still one.
+    @State private var newID = UUID()
     @State private var error: String?
 
     private var isPose: Bool { kind == ExerciseWords.pose }
@@ -53,6 +55,9 @@ struct ExerciseFormSheet: View {
                     lines("Other names", $altNames)
                 } footer: {
                     Text("One on each line. Only you see what you add or change.")
+                }
+                if let credit = exercise?.attribution {
+                    Section { Text(ExerciseCredit.linked(credit)).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("exercise.error") }
             }
@@ -138,8 +143,7 @@ struct ExerciseFormSheet: View {
 
     private func save() async {
         guard !isSaving else { return }
-        isSaving = true  // a second tap while it's stored would add it twice
-        defer { isSaving = false }
+        isSaving = true  // until it closes, or there's something to put right
         do {
             var edited = fields
             edited.altNames = ExerciseRules.lines(from: altNames)
@@ -151,11 +155,12 @@ struct ExerciseFormSheet: View {
                 try await model.updateExercise(exercise.localID, from: original, to: edited)
             } else {
                 if !isPose { (edited.sanskrit, edited.breath, edited.gaze) = (nil, nil, nil) }  // typed before the kind changed
-                try await model.addExercise(kind: kind, edited)
+                try await model.addExercise(kind: kind, edited, localID: newID)
             }
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            isSaving = false
         }
     }
 }

@@ -231,9 +231,9 @@ Exercises and yoga poses (`CachedExercise`, 0.47.0) aren't part of a pull: the l
 (`SyncEngine.refreshExercises`). The first time, and whenever `GET /version` answers a version
 other than the one kept (`CachedExerciseLibrary`), that's everything, 500 to a page; otherwise
 only what the user added or changed (`source=own` and `customized`), and any changed one no
-longer there is read by its id, since it was undone elsewhere. Pages go by offset, so a list whose
-total changes as it's read, or that brings one twice, is read again rather than deleting what it
-missed. All this runs inside a sync, after the queue is sent, so an answer read before a change was
+longer there is read by its id, since it was undone elsewhere. Pages go by offset, so each
+begins with the last row of the one before: when it doesn't, or the total has changed, the list moved
+as it was read, and it's read again rather than missing one. All this runs inside a sync, after the queue is sent, so an answer read before a change was
 sent can't undo it; an error is the screen's to show and doesn't stop the sync. What a row shows
 is always the server's with the queue on top (`SyncStore.showQueued`): the server's is kept
 beside it only while something is queued (`serverData`), so a refused change goes back without the

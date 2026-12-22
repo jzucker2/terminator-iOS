@@ -6,6 +6,8 @@ public struct FakeExercises: Sendable {
     public var library: [ExerciseDTO] = FakeTerminatorServer.sampleExercises
     public var theirs: [UUID: ExerciseDTO] = [:]
     public var limitPerUser = ExerciseRules.maxPerUser
+    /// Run after each page of a list is answered: what's changed on the web before the next.
+    public var afterPage: (@Sendable (inout FakeExercises) -> Void)?
 
     /// As the user sees them, by name.
     public var all: [ExerciseDTO] {
@@ -19,7 +21,7 @@ extension FakeTerminatorServer {
     func routeExercises(method: String, parts: [String], url: URL, body: Data?, state: inout State) throws -> (Int, Data?) {
         if parts.count == 1 {
             switch method {
-            case "GET": return try listExercises(url: url, state: state)
+            case "GET": return try listExercises(url: url, state: &state)
             case "POST": return try addExercise(body: body, state: &state)
             default: return (405, nil)
             }
@@ -40,13 +42,14 @@ extension FakeTerminatorServer {
         }
     }
 
-    private func listExercises(url: URL, state: State) throws -> (Int, Data?) {
+    private func listExercises(url: URL, state: inout State) throws -> (Int, Data?) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
         let limit = value("limit").flatMap(Int.init) ?? 50
         let offset = value("offset").flatMap(Int.init) ?? 0
         guard (1...500).contains(limit), offset >= 0 else { return (422, nil) }
         let found = state.exercises.all.filter { value("source") == nil || $0.source == value("source") }
+        state.exercises.afterPage?(&state.exercises)
         return (200, try encoder.encode(ExerciseListDTO(total: found.count, items: Array(found.dropFirst(offset).prefix(limit)))))
     }
 

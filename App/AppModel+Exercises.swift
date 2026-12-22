@@ -8,8 +8,9 @@ extension AppModel {
         try await engine?.refreshExercises()
     }
 
-    func addExercise(kind: String, _ fields: ExerciseFields) async throws {
-        try await engine?.addExercise(kind: kind, fields)
+    /// `localID`: the form's, the same each time it saves, so it's added once.
+    func addExercise(kind: String, _ fields: ExerciseFields, localID: UUID) async throws {
+        try await engine?.addExercise(kind: kind, fields, localID: localID)
     }
 
     /// `old`: what the form opened with.
