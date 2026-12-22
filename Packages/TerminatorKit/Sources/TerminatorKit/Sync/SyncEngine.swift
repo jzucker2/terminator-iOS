@@ -88,6 +88,8 @@ public actor SyncEngine {
     /// The next sync also reads the exercises (``refreshExercises()``), and how it last went.
     var exercisesWanted = false
     var exercisesRefresh: Task<Void, any Error>?
+    /// More than 0 while ``cancelSyncs()`` runs: no exercises refresh starts then.
+    var stoppingSyncs = 0
     var exercisesError: (any Error)?
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
@@ -266,6 +268,10 @@ public actor SyncEngine {
     /// Stops any sync that's running or waiting, and returns once they've ended. Before wiping
     /// the cache (log out), so a pull that was under way can't write the old data back.
     public func cancelSyncs() async {
+        stoppingSyncs += 1
+        defer { stoppingSyncs -= 1 }
+        // Before any wait here: one asked for whose sync hasn't started isn't among those below.
+        exercisesRefresh?.cancel()
         retry?.cancel()
         retry = nil
         if let resetting {
@@ -284,6 +290,7 @@ public actor SyncEngine {
         for task in tasks {
             _ = await task.value
         }
+        _ = await exercisesRefresh?.result
         await stopHistoryReads()
         // A sync cancelled after sending may have scheduled a try before it ended.
         retry?.cancel()

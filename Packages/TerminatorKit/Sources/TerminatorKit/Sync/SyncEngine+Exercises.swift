@@ -26,17 +26,23 @@ extension SyncEngine {
     /// sync, after what's queued is sent, so an answer read before a change was sent can't undo it.
     /// Asked for again while it's under way (the screen opening, and a pull), both get its answer.
     public func refreshExercises() async throws {
-        if let exercisesRefresh { return try await exercisesRefresh.value }
+        try await startExercisesRefresh().value
+    }
+
+    func startExercisesRefresh() throws -> Task<Void, any Error> {
+        guard stoppingSyncs == 0 else { throw CancellationError() }
+        if let exercisesRefresh { return exercisesRefresh }
         let task = Task {
             defer { exercisesRefresh = nil }
             try await readExercisesInASync()
         }
         exercisesRefresh = task
-        try await task.value
+        return task
     }
 
     /// Only one at a time (``refreshExercises()``), so how it went is this one's.
     private func readExercisesInASync() async throws {
+        try Task.checkCancellation()  // stopped before it began (``cancelSyncs()``)
         exercisesWanted = true
         exercisesError = nil
         let report = await sync(pull: false)

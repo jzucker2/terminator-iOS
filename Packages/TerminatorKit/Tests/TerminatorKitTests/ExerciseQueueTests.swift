@@ -150,6 +150,29 @@ extension StoreSuites {
             #expect(server.requests.count { $0 == "GET /version" } == before + 1)
         }
 
+        /// Stopped between being asked for and its sync starting: clearing the cache would else
+        /// send the changes it's discarding, and fill it again.
+        @Test func aRefreshStoppedBeforeItsSyncStartsSendsAndReadsNothing() async throws {
+            let engine = try await makeEngine()
+            try await edit(engine) { $0.holdSeconds = 45 }
+            let before = server.requests
+            let result = try await engine.startRefreshThenStop()
+            #expect(throws: CancellationError.self) { try result.get() }
+            #expect(await engine.exercisesRefresh == nil)
+            #expect(server.requests == before)
+            #expect(try await engine.store.pendingCount() == 1)
+            try await engine.refreshExercises()  // and one after it goes as usual
+            #expect(try theirs()?.holdSeconds == 45)
+        }
+
+        @Test func noRefreshStartsWhileTheyreBeingStopped() async throws {
+            let engine = try await makeEngine()
+            let before = server.requests
+            let result = await engine.refreshWhileStopping()
+            #expect(throws: CancellationError.self) { try result.get() }
+            #expect(server.requests == before)
+        }
+
         @Test func aRefreshStoppedByLoggingOutEndsAndTheNextOneReads() async throws {
             let engine = try await makeEngine()
             server.gate.hold("GET /version")
@@ -166,6 +189,19 @@ extension StoreSuites {
 }
 
 private extension SyncEngine {
+    /// With nothing in between: its task can't have begun.
+    func startRefreshThenStop() async throws -> Result<Void, any Error> {
+        let task = try startExercisesRefresh()
+        await cancelSyncs()
+        return await task.result
+    }
+
+    func refreshWhileStopping() async -> Result<Void, any Error> {
+        stoppingSyncs += 1
+        defer { stoppingSyncs -= 1 }
+        return await Task { try await refreshExercises() }.result
+    }
+
     /// Asks this many times at once, the first held at the server until all have asked.
     func refreshAtOnce(_ count: Int, releasing gate: RequestGate) async -> [Result<Void, any Error>] {
         let tasks = (0..<count).map { _ in Task { try await refreshExercises() } }
