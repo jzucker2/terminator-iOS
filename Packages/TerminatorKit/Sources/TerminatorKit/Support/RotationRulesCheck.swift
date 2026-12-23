@@ -99,6 +99,15 @@ public enum RotationRulesCheck {
         return try validated(RotationRules(days: days, showOnHome: showOnHome, paused: paused, routines: routines))
     }
 
+    /// Each preset's routine in the editor, by ``NamePresets/key(_:)``: as they are in `current`, which
+    /// a sync may have changed since it opened, but for those the user picked (`edits`, nil: none).
+    public static func picked(current: RotationRules, edits: [String: UUID?]) -> [String: UUID] {
+        var picked: [String: UUID] = [:]
+        for (name, id) in current.routines ?? [:] { picked[NamePresets.key(name)] = id }
+        for (key, id) in edits { picked[key] = id }
+        return picked
+    }
+
     /// The routines picked in the editor (`picked`, by ``NamePresets/key(_:)``), under the names
     /// they had in `current`, so one where nothing changed makes `current`'s again. Only name presets
     /// are picked for: what else is tied stays.

@@ -45,7 +45,7 @@ struct ExercisesView: View {
             Button("Add", systemImage: "plus") { adding = true }
                 .accessibilityIdentifier("exercises.add")
         }
-        .task { if !hasRead { await read() } }  // not again on coming back from one's page
+        .task { if !hasRead { await read(again: false) } }  // not again on coming back from one's page
         .refreshable { await read() }
         .sheet(isPresented: $adding) { ExerciseFormSheet(exercise: nil) }
     }
@@ -74,11 +74,12 @@ struct ExercisesView: View {
         }
     }
 
-    private func read() async {
+    /// `again`: also when the library is here already, which each sync keeps up to date.
+    private func read(again: Bool = true) async {
         isReading = true
         defer { isReading = false }
         do {
-            try await model.refreshExercises()
+            if again { try await model.refreshExercises() } else { try await model.readExerciseLibraryIfMissing() }
             hasRead = true
             problem = nil
         } catch is CancellationError {

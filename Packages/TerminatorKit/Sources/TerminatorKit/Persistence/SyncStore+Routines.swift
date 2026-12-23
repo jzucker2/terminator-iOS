@@ -3,6 +3,8 @@ import SwiftData
 
 // Routines, as workouts are kept: what a row shows is the server's, then what's queued for it.
 extension SyncStore {
+    public func hasRoutines() throws -> Bool { try modelContext.fetchCount(FetchDescriptor<CachedRoutine>()) > 0 }
+
     /// Stores the whole list. Synced ones that aren't in it were deleted elsewhere.
     public func applyRoutines(_ dtos: [RoutineDTO]) throws {
         let rows = try modelContext.fetch(FetchDescriptor<CachedRoutine>())
@@ -62,8 +64,14 @@ extension SyncStore {
             predicate: #Predicate { $0.source != library && $0.syncStateRaw != deleted }
         ))
         if theirs >= RoutineRules.maxPerUser { throw RoutineRules.tooMany }
-        modelContext.insert(try CachedRoutine(localID: localID, fields: tidy))
         let copied = try hasDeletedExercise(tidy.entries) ? workoutID : nil
+        // The server checks the whole workout as it copies it, before it's made what was saved here.
+        if let copied, let workout = try modelContext.fetch(
+            FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.localID == copied })
+        ).first {
+            try RoutineRules.checkCanCopy(workout.fields.entries)
+        }
+        modelContext.insert(try CachedRoutine(localID: localID, fields: tidy))
         try enqueue(.addRoutine(localID: localID, fields: tidy, workoutID: copied))
         // Copied as the server has the workout, then made what was saved here.
         if copied != nil { try enqueue(.updateRoutine(localID: localID, change: RoutineChange(tidy, changed: [.entries]))) }

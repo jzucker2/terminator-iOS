@@ -12,7 +12,7 @@ public struct FakeExercises: Sendable {
     /// As the user sees them, by name.
     public var all: [ExerciseDTO] {
         (library.map { theirs[$0.id] ?? $0 } + theirs.values.filter { $0.source == ExerciseWords.own })
-            .sorted { ($0.fields.name.lowercased(), $0.id.uuidString) < ($1.fields.name.lowercased(), $1.id.uuidString) }
+            .sorted { $0.listKey < $1.listKey }
     }
 }
 
@@ -48,11 +48,13 @@ extension FakeTerminatorServer {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
         let limit = value("limit").flatMap(Int.init) ?? 50
-        let offset = value("offset").flatMap(Int.init) ?? 0
-        guard (1...500).contains(limit), offset >= 0 else { return (422, nil) }
+        guard (1...500).contains(limit) else { return (422, nil) }
         let found = state.exercises.all.filter { value("source") == nil || $0.source == value("source") }
+        guard let (page, next) = Self.page(of: found, limit: limit, after: value("cursor"), key: \.listKey, isBefore: <) else {
+            return (422, try encoder.encode(["detail": "Not a cursor this server gave"]))
+        }
         state.exercises.afterPage?(&state.exercises)
-        return (200, try encoder.encode(ExerciseListDTO(total: found.count, items: Array(found.dropFirst(offset).prefix(limit)))))
+        return (200, try encoder.encode(ExerciseListDTO(total: found.count, items: page, nextCursor: next)))
     }
 
     /// With a `client_id` sent before, the one stored then (`200`).

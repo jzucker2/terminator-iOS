@@ -102,6 +102,44 @@ extension StoreSuites {
             #expect(try issues() == (refused ? 1 : 0))
         }
 
+        /// Picked in place of another, then its add is refused: the user never chose none.
+        @Test func aReplacementThatsRefusedLeavesTheOneBefore() async throws {
+            let engine = try await makeEngine()
+            server.withState { $0.failingRoutes["POST routines"] = 422 }
+            let id = try await engine.store.addRoutine(RoutineFields(name: "Mine"))
+            var rules = try shown()
+            rules.routines = ["Upper body": id]
+            try await engine.store.setRotation(rules)
+            await engine.sync()
+            #expect(onServer().routines == ["Upper body": push])
+            #expect(try shown().routines == ["Upper body": push])
+        }
+
+        /// Changed on the web, and pulled, with the editor open: only what's picked in it is sent.
+        @Test func oneChangedElsewhereWithTheEditorOpenStays() async throws {
+            let engine = try await makeEngine()
+            server.withState { $0.rotationRules.routines = ["Upper body": legs] }
+            await engine.sync()
+            var rules = try shown()
+            let choices = [
+                RotationRulesCheck.Choice(name: "Upper body", sport: "WeightTraining"),
+                RotationRulesCheck.Choice(name: "Leg day", sport: "WeightTraining")
+            ]
+            func save(_ edits: [String: UUID?]) async throws {
+                let picked = RotationRulesCheck.picked(current: rules, edits: edits)
+                rules.routines = RotationRulesCheck.routines(choices: choices, current: rules, picked: picked)
+                try await engine.setRotation(rules)
+                await engine.sync()
+            }
+            rules.showOnHome = false
+            try await save([:])
+            #expect(onServer().routines == ["Upper body": legs] && !onServer().showOnHome)
+            try await save(["leg day": push])
+            #expect(onServer().routines == ["Upper body": legs, "Leg day": push])
+            try await save(["upper body": UUID?.none])
+            #expect(onServer().routines == ["Leg day": push])
+        }
+
         @Test func todaysAreOfferedTillTheyreDone() throws {
             var today = RotationDayDTO(date: DayKey(date: .now), rotationDay: 1, workouts: ["A", "B"])
             #expect(today.routinesToStart.isEmpty)

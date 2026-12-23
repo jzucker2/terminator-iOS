@@ -94,6 +94,9 @@ public struct WorkoutFields: Codable, Sendable, Equatable {
     /// The activity it was, if any: one has at most one workout.
     public var activityID: UUID?
     public var entries: [WorkoutEntry]
+    /// The local id of the routine it's logged from: never sent, and kept until the server has it
+    /// as it was saved here. (What the server answers has none.)
+    var startedFrom: UUID?
 
     public init(name: String? = nil, doneOn: DayKey, note: String? = nil, activityID: UUID? = nil, entries: [WorkoutEntry] = []) {
         self.name = name
@@ -266,12 +269,22 @@ public struct WorkoutListDTO: Codable, Sendable {
     /// How many match, on every page.
     public var total: Int
     public var items: [WorkoutDTO]
+    /// Sent back as `cursor`, with the same filters, for the next page; nil on the last.
+    public var nextCursor: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case total, items
+        case nextCursor = "next_cursor"
+    }
 }
 
 extension API {
     /// Latest day first, at most 100. `last`: done on that day or before.
-    static func workouts(last: DayKey? = nil, activityID: UUID? = nil, limit: Int, offset: Int = 0) -> Endpoint<WorkoutListDTO> {
-        var query = [URLQueryItem(name: "limit", value: String(limit)), URLQueryItem(name: "offset", value: String(offset))]
+    static func workouts(
+        last: DayKey? = nil, activityID: UUID? = nil, limit: Int, cursor: String? = nil
+    ) -> Endpoint<WorkoutListDTO> {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         if let last { query.append(URLQueryItem(name: "last", value: last.rawValue)) }
         if let activityID { query.append(URLQueryItem(name: "activity_id", value: activityID.uuidString.lowercased())) }
         return Endpoint(.get, "workouts", query: query)

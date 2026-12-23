@@ -80,8 +80,8 @@ extension SyncStore {
         }
     }
 
-    /// Its routines by the server's ids: one added here had only a local one when it was picked. One
-    /// that's gone since (its add refused, or deleted) is left out, unless it's as the server had it.
+    /// Its routines by the server's ids: one added here had only a local one when it was picked. For
+    /// one that's gone since (its add refused, or deleted), the workout keeps the one it had.
     func rotationToSend(_ rules: RotationRules) throws -> RotationRules {
         guard let routines = rules.routines else { return rules }
         let known = try modelContext.fetch(FetchDescriptor<CachedRoutine>())
@@ -89,7 +89,7 @@ extension SyncStore {
         var sent = rules
         sent.routines = [:]
         for (workout, id) in routines {
-            sent.routines?[workout] = known.first { $0.isKnown(as: id) }?.remoteID ?? (server?.routine(for: workout) == id ? id : nil)
+            sent.routines?[workout] = known.first { $0.isKnown(as: id) }?.remoteID ?? server?.routine(for: workout)
         }
         return sent
     }

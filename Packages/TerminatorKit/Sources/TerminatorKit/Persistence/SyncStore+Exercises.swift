@@ -12,15 +12,9 @@ extension SyncStore {
         try modelContext.fetch(FetchDescriptor<CachedExerciseLibrary>()).first?.version
     }
 
-    /// How many of the library's are cached, those the user changed included.
-    public func builtInExerciseCount() throws -> Int {
-        let own = ExerciseWords.own
-        return try modelContext.fetchCount(FetchDescriptor<CachedExercise>(predicate: #Predicate { $0.source != own }))
-    }
-
     /// Stores the whole library with the user's own in it: anything else synced goes.
     public func applyExerciseLibrary(_ dtos: [ExerciseDTO], version: String) throws {
-        let missing = try store(dtos, isNewLibrary: true)
+        let missing = try storeExercises(dtos, isNewLibrary: true)
         for row in missing { modelContext.delete(row) }
         try modelContext.delete(model: CachedExerciseLibrary.self)
         modelContext.insert(CachedExerciseLibrary(version: version))
@@ -31,7 +25,7 @@ extension SyncStore {
     /// not there was undone elsewhere, and its id is returned, for the library's to be read.
     public func applyOwnExercises(_ dtos: [ExerciseDTO]) throws -> [UUID] {
         var undone: [UUID] = []
-        for row in try store(dtos) {
+        for row in try storeExercises(dtos) {
             if row.source == ExerciseWords.own {
                 modelContext.delete(row)
             } else if row.source == ExerciseWords.customized, let id = row.remoteID {
@@ -59,7 +53,7 @@ extension SyncStore {
 
     /// Updates or adds each, and returns the synced rows that weren't there. A new library may
     /// have changed what the user's versions were made from, which it doesn't send.
-    private func store(_ dtos: [ExerciseDTO], isNewLibrary: Bool = false) throws -> [CachedExercise] {
+    func storeExercises(_ dtos: [ExerciseDTO], isNewLibrary: Bool = false) throws -> [CachedExercise] {
         let rows = try modelContext.fetch(FetchDescriptor<CachedExercise>())
         var byRemoteID: [UUID: CachedExercise] = [:]
         for row in rows {

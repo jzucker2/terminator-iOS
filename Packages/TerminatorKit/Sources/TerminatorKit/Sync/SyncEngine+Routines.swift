@@ -1,6 +1,6 @@
 import Foundation
 
-// Routines: read as the screens that use them open (`/changes` doesn't list them), and changed
+// Routines: kept up to date by each sync (`/changes` has them whole when any changed), and changed
 // through the outbox.
 extension SyncEngine {
     /// `fromWorkout`: the local id of the workout it's saved from.
@@ -24,6 +24,11 @@ extension SyncEngine {
 
     /// Reads them all: there are at most a hundred of the user's, and a few built in.
     public func refreshRoutines() async throws { try await startRead(.routines).value }
+
+    /// For a screen that opens before a sync has brought them: there are always some built in.
+    public func readRoutinesIfMissing() async throws {
+        if try await !store.hasRoutines() { try await refreshRoutines() }
+    }
 
     func pullRoutines() async throws {
         let items = try await api.send(API.routines()).items

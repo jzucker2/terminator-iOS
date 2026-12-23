@@ -31,7 +31,7 @@ extension SyncStore {
             FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.remoteID == target })
         ).first else { return }
         if let dto {
-            try row.setServer(dto)
+            try row.takeServer(dto)
             try showQueued(on: row)
         } else if row.syncState == .synced {
             modelContext.delete(row)
@@ -40,7 +40,7 @@ extension SyncStore {
     }
 
     /// Updates or adds each, and returns the synced rows that weren't there.
-    private func storeWorkouts(_ dtos: [WorkoutDTO]) throws -> [CachedWorkout] {
+    func storeWorkouts(_ dtos: [WorkoutDTO]) throws -> [CachedWorkout] {
         let rows = try modelContext.fetch(FetchDescriptor<CachedWorkout>())
         var byRemoteID: [UUID: CachedWorkout] = [:]
         for row in rows {
@@ -53,8 +53,8 @@ extension SyncStore {
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
                 // One given up on that was stored after all: what's been changed here since is
                 // sent, rather than undone by what the server has.
-                let edit = row.refusal == nil ? nil : row.editSinceStored
-                try row.setServer(dto)
+                let edit = row.refusal == nil || row.remoteID != nil ? nil : row.editSinceStored
+                try row.takeServer(dto)
                 if let edit, !edit.changed.isEmpty { try enqueue(.updateWorkout(localID: row.localID, change: edit)) }
                 try showQueued(on: row)
             } else {
@@ -68,9 +68,11 @@ extension SyncStore {
     }
 
     private func showQueued(on row: CachedWorkout) throws {
+        let operations = try operations(withPrefix: OutboxOperation.workoutKey(row.localID))
+        if row.refusal != nil, operations.isEmpty { return }  // as it was logged, till it's put right
         if let server = row.server { try row.show(server.fields) }
         var state = SyncState.synced
-        for queued in try operations(withPrefix: OutboxOperation.workoutKey(row.localID)).compactMap(\.operation) {
+        for queued in operations.compactMap(\.operation) {
             switch queued {
             case let .addWorkout(_, fields, _):
                 if row.server == nil { try row.show(fields) }
@@ -97,7 +99,8 @@ extension SyncStore {
         serverTimeZone: String? = nil, now: Date = .now
     ) throws -> UUID {
         if try workout(localID) != nil { return localID }
-        let tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
+        var tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
+        tidy.startedFrom = routineID
         if let activityID = tidy.activityID, try modelContext.fetchCount(CachedWorkout.of(activity: activityID)) > 0 {
             throw WorkoutRules.Problem.activityTaken
         }
@@ -124,7 +127,8 @@ extension SyncStore {
             let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
             try row.show(tidy)
             row.refusal = nil
-            try enqueue(.addWorkout(localID: localID, fields: tidy))
+            let copied = try hasDeletedExercise(tidy.entries) ? tidy.startedFrom : nil
+            try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
             // One given up on after errors may be stored all the same, and the server would answer
             // with that one: the change makes it as it is now.
             try enqueue(.updateWorkout(localID: localID, change: .everything(of: tidy)))
@@ -154,6 +158,7 @@ extension SyncStore {
         if row.remoteID == nil, !isBeingAdded {
             modelContext.delete(row)
         } else {
+            row.refusal = nil  // so a refused delete shows the server's
             try enqueue(.deleteWorkout(localID: localID))
             try showQueued(on: row)
         }
@@ -226,7 +231,17 @@ extension SyncStore {
                 }
             }
             return "Couldn't save a workout"
-        case let .updateWorkout(localID, _):
+        case let .updateWorkout(localID, change):
+            // The rest of an add: undone, it would be the routine's sets, not those that were done.
+            if let routineID = change.fields.startedFrom, let row = try workout(localID), row.syncState != .pendingDelete {
+                var logged = row.fields
+                logged.startedFrom = routineID
+                try dropQueued(for: localID)
+                try row.show(logged)
+                row.refusal = message
+                row.syncState = .pendingCreate
+                return "Couldn't save a workout"
+            }
             try undo(localID, gone: gone)
             return "Couldn't change a workout"
         case let .deleteWorkout(localID):

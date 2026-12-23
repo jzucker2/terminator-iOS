@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a screen reads as it opens rather than with every sync, since `/changes` doesn't list it.
+/// What a screen asks for: what a sync hasn't brought yet, or all of it again (pull to refresh).
 enum ScreenRead: Hashable, Sendable {
     case exercises
     case routines
@@ -15,8 +15,8 @@ struct ScreenReads {
     var running: [ScreenRead: Task<Void, any Error>] = [:]
     /// How each last went, if badly.
     var errors: [ScreenRead: any Error] = [:]
-    /// How far back the workouts have been read; nil: to the first.
-    var workoutsReadTo: DayKey?
+    /// Only until the profile is here to keep it under (``SyncEngine/workoutsRead()``).
+    var workoutsRead: WorkoutsRead?
 }
 
 extension SyncEngine {

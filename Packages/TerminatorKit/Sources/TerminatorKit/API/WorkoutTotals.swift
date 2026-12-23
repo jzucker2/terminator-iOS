@@ -21,6 +21,28 @@ public struct WorkoutTotalsDTO: Codable, Sendable, Equatable {
         ActivityTotalsDTO(period: period, weekStart: weekStart, buckets: [], total: .init()).calendar(calendar)
     }
 
+    /// Every period from the first to the last, those without a workout too.
+    public func everyBucket(_ calendar: Calendar = .current) -> [Bucket] {
+        let calendar = self.calendar(calendar)
+        guard var date = buckets.first?.start.date(calendar: calendar), let last = buckets.last?.start else { return buckets }
+        let step: Calendar.Component = switch period {
+        case .week: .weekOfYear
+        case .month: .month
+        case .year: .year
+        }
+        var known = Dictionary(buckets.map { ($0.start, $0) }) { first, _ in first }
+        while let next = calendar.date(byAdding: step, value: 1, to: date), known.count < Self.mostBuckets {
+            let start = DayKey(date: next, calendar: calendar)
+            guard start < last else { break }
+            if known[start] == nil { known[start] = Bucket(start: start, sums: Sums()) }
+            date = next
+        }
+        return known.values.sorted { $0.start < $1.start }
+    }
+
+    /// A century of weeks: a workout can be logged on a day mistyped by more than that.
+    private static let mostBuckets = 5200
+
     public struct Sums: Codable, Sendable, Hashable {
         /// Not counted for a muscle.
         public var workouts: Int

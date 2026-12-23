@@ -110,7 +110,7 @@ struct WorkoutFormSheet: View {
     /// already stays.
     private func readRoutines() async {
         guard workout == nil else { return }
-        await model.loadRoutines()
+        await model.loadRoutines(again: wantedRoutine != nil)
         guard let wanted = wantedRoutine else { return }
         wantedRoutine = nil
         guard entries.isEmpty else { return }

@@ -23,8 +23,7 @@ extension FakeTerminatorServer {
         if parts.count == 1 {
             switch method {
             case "GET":
-                let own = state.routines.sorted { $0.fields.name.lowercased() < $1.fields.name.lowercased() }
-                return (200, try encoder.encode(RoutineListDTO(items: (own + Self.sampleRoutines).map { named($0, state: state) })))
+                return (200, try encoder.encode(RoutineListDTO(items: listedRoutines(state))))
             case "POST": return try addRoutine(body: body, state: &state)
             default: return (405, nil)
             }
@@ -54,6 +53,11 @@ extension FakeTerminatorServer {
         default:
             return (405, nil)
         }
+    }
+
+    func listedRoutines(_ state: State) -> [RoutineDTO] {
+        let own = state.routines.sorted { $0.fields.name.lowercased() < $1.fields.name.lowercased() }
+        return (own + Self.sampleRoutines).map { named($0, state: state) }
     }
 
     private func refuse(_ why: String) throws -> (Int, Data?) { (422, try encoder.encode(["detail": why])) }

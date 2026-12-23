@@ -81,7 +81,7 @@ extension StoreSuites {
             let old = addOnTheWeb("Old", daysAgo: 3)
             addOnTheWeb("Oldest", daysAgo: 4)
             let engine = try await makeEngine(pageSize: 1)
-            while try await engine.screenReads.workoutsReadTo != nil || rows().isEmpty {
+            while try await engine.hasOlderWorkouts() || rows().isEmpty {
                 _ = try rows().isEmpty ? await engine.refreshWorkouts() : await engine.loadOlderWorkouts()
             }
             #expect(try rows().count == 4)

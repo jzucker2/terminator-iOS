@@ -22,6 +22,17 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
     /// Check-ins added since (they're never edited), each with its injury's id: stored by id
     /// under their injury (the server's 0.66.0).
     public var checkIns: [CheckInChangeDTO]
+    /// The user's own exercises and their versions of the library's that changed, and those of the
+    /// library's whose changes were undone, as they came (the server's 0.96.0, with the four below).
+    public var exercises: [ExerciseDTO]
+    /// The library itself changed: read it again.
+    public var refetchExercises: Bool
+    /// Changed since, or shown differently: an exercise in it renamed or deleted, its activity deleted.
+    public var workouts: [WorkoutDTO]
+    /// More changed than are sent, so `workouts` is empty: read them again. The rest still applies.
+    public var refetchWorkouts: Bool
+    /// The whole list if anything in it changed, else nil.
+    public var routines: [RoutineDTO]?
     public var deleted: Deleted
 
     public struct Deleted: Codable, Sendable, Equatable {
@@ -31,16 +42,24 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
         /// Check-ins deleted on their own. Those deleted with their injury aren't listed: the
         /// injury leaving `injuries` says so.
         public var checkIns: [UUID]
+        /// The user's own: undoing their changes to one of the library's is in `exercises`.
+        public var exercises: [UUID]
+        public var workouts: [UUID]
 
-        public init(activities: [UUID] = [], measurements: [UUID] = [], days: [DayKey] = [], checkIns: [UUID] = []) {
+        public init(
+            activities: [UUID] = [], measurements: [UUID] = [], days: [DayKey] = [], checkIns: [UUID] = [],
+            exercises: [UUID] = [], workouts: [UUID] = []
+        ) {
             self.activities = activities
             self.measurements = measurements
             self.days = days
             self.checkIns = checkIns
+            self.exercises = exercises
+            self.workouts = workouts
         }
 
         enum CodingKeys: String, CodingKey {
-            case activities, measurements, days
+            case activities, measurements, days, exercises, workouts
             case checkIns = "check_ins"
         }
 
@@ -50,13 +69,16 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
             measurements = try container.decodeIfPresent([UUID].self, forKey: .measurements) ?? []
             days = try container.decodeIfPresent([DayKey].self, forKey: .days) ?? []
             checkIns = try container.decodeIfPresent([UUID].self, forKey: .checkIns) ?? []
+            exercises = try container.decodeIfPresent([UUID].self, forKey: .exercises) ?? []
+            workouts = try container.decodeIfPresent([UUID].self, forKey: .workouts) ?? []
         }
     }
 
     public init(
         cursor: String, reset: Bool = false, refetchActivities: Bool = false, activities: [ActivityDTO] = [],
         measurements: [MeasurementDTO] = [], days: [DayDTO] = [], gear: [GearDTO]? = nil, injuries: [InjuryDTO]? = nil,
-        checkIns: [CheckInChangeDTO] = [], deleted: Deleted = Deleted()
+        checkIns: [CheckInChangeDTO] = [], exercises: [ExerciseDTO] = [], refetchExercises: Bool = false,
+        workouts: [WorkoutDTO] = [], refetchWorkouts: Bool = false, routines: [RoutineDTO]? = nil, deleted: Deleted = Deleted()
     ) {
         self.cursor = cursor
         self.reset = reset
@@ -67,12 +89,19 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
         self.gear = gear
         self.injuries = injuries
         self.checkIns = checkIns
+        self.exercises = exercises
+        self.refetchExercises = refetchExercises
+        self.workouts = workouts
+        self.refetchWorkouts = refetchWorkouts
+        self.routines = routines
         self.deleted = deleted
     }
 
     enum CodingKeys: String, CodingKey {
-        case cursor, reset, activities, measurements, days, gear, injuries, deleted
+        case cursor, reset, activities, measurements, days, gear, injuries, exercises, workouts, routines, deleted
         case refetchActivities = "refetch_activities"
+        case refetchExercises = "refetch_exercises"
+        case refetchWorkouts = "refetch_workouts"
         case checkIns = "check_ins"
     }
 
@@ -87,6 +116,11 @@ public struct ChangesDTO: Codable, Sendable, Equatable {
         gear = try container.decodeIfPresent([GearDTO].self, forKey: .gear)
         injuries = try container.decodeIfPresent([InjuryDTO].self, forKey: .injuries)
         checkIns = try container.decodeIfPresent([CheckInChangeDTO].self, forKey: .checkIns) ?? []
+        exercises = try container.decodeIfPresent([ExerciseDTO].self, forKey: .exercises) ?? []
+        refetchExercises = try container.decodeIfPresent(Bool.self, forKey: .refetchExercises) ?? false
+        workouts = try container.decodeIfPresent([WorkoutDTO].self, forKey: .workouts) ?? []
+        refetchWorkouts = try container.decodeIfPresent(Bool.self, forKey: .refetchWorkouts) ?? false
+        routines = try container.decodeIfPresent([RoutineDTO].self, forKey: .routines)
         deleted = try container.decodeIfPresent(Deleted.self, forKey: .deleted) ?? Deleted()
     }
 }
@@ -140,8 +174,10 @@ public final class ChangesCursors: @unchecked Sendable {
     ///   temperature or perceived exertion (SchemaV11), and the profile no time zone;
     /// - `changesCursors.v4` until 0.41.0: activities cached before it have no route (SchemaV15).
     /// - `changesCursors.v5` until 0.42.0: activities cached before it have no conditions summary
-    ///   (SchemaV16).
-    private let key = "changesCursors.v6"
+    ///   (SchemaV16);
+    /// - `changesCursors.v6` until 0.49.0: a cursor from then is newer than changes to exercises,
+    ///   workouts and routines that the app never looked at.
+    private let key = "changesCursors.v7"
     private let lock = NSLock()
     private var memory: [String: String] = [:]
 
@@ -153,6 +189,7 @@ public final class ChangesCursors: @unchecked Sendable {
         defaults?.removeObject(forKey: "changesCursors.v3")
         defaults?.removeObject(forKey: "changesCursors.v4")
         defaults?.removeObject(forKey: "changesCursors.v5")
+        defaults?.removeObject(forKey: "changesCursors.v6")
     }
 
     public static func inMemory() -> ChangesCursors { ChangesCursors(defaults: nil) }

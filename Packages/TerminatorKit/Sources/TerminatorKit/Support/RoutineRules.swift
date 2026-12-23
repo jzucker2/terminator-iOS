@@ -13,6 +13,22 @@ public enum RoutineRules {
     static let builtIn = Problem(message: "That one is built in: make your own copy to change it.")
     static let tooMany = Problem(message: "You already have \(maxPerUser) routines: delete one first.")
 
+    /// Whether a workout can be copied whole into a routine, as one with a deleted exercise has to be.
+    static func checkCanCopy(_ entries: [WorkoutEntry]) throws(WorkoutRules.Problem) {
+        let why: String
+        if entries.count > entriesMax {
+            why = "the workout has more than \(entriesMax) exercises"
+        } else if let long = entries.first(where: { $0.sets.count > setsMax }) {
+            why = "\(long.name) has more than \(setsMax) sets in the workout"
+        } else {
+            return
+        }
+        throw Problem(
+            message: "This has an exercise you've deleted, so it can only be copied whole, and \(why). "
+                + "Take the deleted exercise out, or shorten the workout first."
+        )
+    }
+
     /// Tidied as the server stores it, or why it would refuse it. Only `changed` is checked.
     public static func validated(
         _ fields: RoutineFields, changed: Set<RoutineField> = Set(RoutineField.allCases)

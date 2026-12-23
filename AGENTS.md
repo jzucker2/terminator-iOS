@@ -59,8 +59,8 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.95.0**
-(routines, `/routines`, their links to the rotation's workouts, and workouts' totals and progress;
+The app supports the server's current version only; the oldest it supports is **0.96.0**
+(exercises, workouts and routines in `GET /changes`, and `next_cursor` for the first two; routines, `/routines`, their links to the rotation's workouts, and workouts' totals and progress;
 with what 0.76.0 to 0.92.0 brought: workouts, `/workouts`, the library of exercises and yoga poses,
 signing up in the app, invites' `link`, Records' `years`, crash reports' `source` and `signature`,
 weather and air quality from every source, and which sources it offers, `conditions` in

@@ -41,9 +41,13 @@ extension FakeTerminatorServer {
                 (value("last").map { workout.fields.doneOn.rawValue <= $0 } ?? true)
                     && (activity == nil || workout.fields.activityID == activity)
             }
-            .sorted { ($0.fields.doneOn, $0.createdAt) > ($1.fields.doneOn, $1.createdAt) }
-        let page = found.dropFirst(value("offset").flatMap(Int.init) ?? 0).prefix(limit)
-        return (200, try encoder.encode(WorkoutListDTO(total: found.count, items: page.map { named($0, state: state) })))
+            .sorted { $0.listKey > $1.listKey }
+        guard let (page, next) = Self.page(of: found, limit: limit, after: value("cursor"), key: \.listKey, isBefore: >) else {
+            return (422, try encoder.encode(["detail": "Not a cursor this server gave"]))
+        }
+        return (200, try encoder.encode(
+            WorkoutListDTO(total: found.count, items: page.map { named($0, state: state) }, nextCursor: next)
+        ))
     }
 
     /// With a `client_id` sent before, the one stored then (`200`).

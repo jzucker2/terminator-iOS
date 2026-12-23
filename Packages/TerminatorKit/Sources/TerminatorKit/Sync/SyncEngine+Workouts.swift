@@ -1,7 +1,33 @@
 import Foundation
 
-// Workouts: the latest are read as their screen opens and older ones as it scrolls (`/changes`
-// doesn't list them), and they're changed through the outbox.
+/// How far back the workouts have been read. Those kept from before that (an activity's, one a
+/// sync brought) may have others around them that haven't been.
+enum WorkoutsRead: Equatable, Sendable {
+    /// Every one after this day, and maybe not all of its own.
+    case backTo(DayKey)
+    case all
+
+    init?(kept: String) {
+        if kept == Self.all.kept { self = .all } else if let day = DayKey(rawValue: kept) { self = .backTo(day) } else { return nil }
+    }
+
+    var kept: String {
+        switch self {
+        case let .backTo(day): day.rawValue
+        case .all: "all"
+        }
+    }
+
+    func isFurther(than day: DayKey) -> Bool {
+        switch self {
+        case let .backTo(own): own < day
+        case .all: true
+        }
+    }
+}
+
+// Workouts: a sync brings the latest and then what changed (`/changes`), older ones are read as
+// their list scrolls, and they're changed through the outbox.
 extension SyncEngine {
     /// `fromRoutine`: the local id of the routine it's logged from.
     @discardableResult
@@ -24,82 +50,115 @@ extension SyncEngine {
         kick()
     }
 
-    /// Reads the latest page; returns whether there are older ones to read.
+    /// Reads the latest page again; returns whether there are older ones to read.
     @discardableResult
     public func refreshWorkouts() async throws -> Bool {
         try await startRead(.latestWorkouts).value
-        return screenReads.workoutsReadTo != nil
+        return try await hasOlderWorkouts()
+    }
+
+    /// Reads the latest page if no sync has yet; returns whether there are older ones to read.
+    public func readWorkoutsIfMissing() async throws -> Bool {
+        if try await workoutsRead() == nil { return try await refreshWorkouts() }
+        return try await hasOlderWorkouts()
     }
 
     /// Reads the page after what's been read; returns whether there are more.
     @discardableResult
     public func loadOlderWorkouts() async throws -> Bool {
         try await startRead(.olderWorkouts).value
-        return screenReads.workoutsReadTo != nil
+        return try await hasOlderWorkouts()
     }
 
     public func refreshWorkout(ofActivity id: UUID) async throws {
         try await startRead(.workoutOfActivity(id)).value
     }
 
+    /// Reads an activity's, unless every workout has been read: a sync keeps those up to date.
+    public func readWorkoutIfMissing(ofActivity id: UUID) async throws {
+        if try await workoutsRead() != .all { try await refreshWorkout(ofActivity: id) }
+    }
+
+    func hasOlderWorkouts() async throws -> Bool {
+        if case .backTo = try await workoutsRead() { true } else { false }
+    }
+
+    static let workoutsReadName = "workoutsRead"
+
+    /// Kept beside the `/changes` cursor, and forgotten with it; nil: none have been read.
+    func workoutsRead() async throws -> WorkoutsRead? {
+        guard let (server, user) = try await account() else { return screenReads.workoutsRead }
+        return cursors.cursor(Self.workoutsReadName, server: server, user: user).flatMap(WorkoutsRead.init(kept:))
+    }
+
+    private func keepWorkoutsRead(_ read: WorkoutsRead?) async throws {
+        guard let (server, user) = try await account() else { return screenReads.workoutsRead = read }
+        cursors.set(read?.kept, name: Self.workoutsReadName, server: server, user: user)
+    }
+
     func pullLatestWorkouts() async throws {
         let page = try await api.send(API.workouts(limit: limits.workoutPageSize))
-        try await keepWorkouts(page.items, upTo: nil, total: page.total)
+        try await keepWorkouts(page.items, upTo: nil, isLast: page.nextCursor == nil)
         try await readServerTimeZone()
     }
 
-    /// By day, so one added or deleted meanwhile doesn't move the rest: from the last day read
-    /// back, that day again since it may not have been whole.
+    /// From the last day read back, that day again and to its end, since it may not have been whole.
     func pullOlderWorkouts() async throws {
-        guard let day = screenReads.workoutsReadTo else { return }
-        for _ in 0..<3 {
-            if let read = try await workoutsReadOnce(from: day) {
-                return try await keepWorkouts(read.items, upTo: day, total: read.total)
-            }
-        }
-        throw APIError.transport("The workouts changed while they were being read. Try again.")
-    }
-
-    /// More than a page in one day is read on to the end of it, by number: one added or deleted
-    /// meanwhile moves the rest, and one missed would be deleted here. So, as for exercises, each
-    /// page begins with the last of the one before. Nil when they moved.
-    private func workoutsReadOnce(from day: DayKey) async throws -> WorkoutListDTO? {
-        var read = try await api.send(API.workouts(last: day, limit: limits.workoutPageSize))
-        while read.items.count < read.total, let last = read.items.last, last.fields.doneOn == day {
+        // Forgotten since the list asked (a refused change): from the start again.
+        guard let read = try await workoutsRead() else { return try await pullLatestWorkouts() }
+        guard case let .backTo(day) = read else { return }
+        var page = try await api.send(API.workouts(last: day, limit: limits.workoutPageSize))
+        var items = page.items
+        while let cursor = page.nextCursor, items.last?.fields.doneOn == day {
             try Task.checkCancellation()
-            let page = try await api.send(
-                API.workouts(last: day, limit: max(limits.workoutPageSize, 2), offset: read.items.count - 1)
-            )
-            guard page.total == read.total, page.items.first == last, page.items.count > 1 else { return nil }
-            read.items += page.items.dropFirst()
+            page = try await api.send(API.workouts(last: day, limit: limits.workoutPageSize, cursor: cursor))
+            items += page.items
         }
-        return Set(read.items.map(\.id)).count == read.items.count ? read : nil
+        try await keepWorkouts(items.keepingLast(), upTo: day, isLast: page.nextCursor == nil)
     }
 
-    private func keepWorkouts(_ items: [WorkoutDTO], upTo day: DayKey?, total: Int) async throws {
+    /// `/changes` says more changed than it sends: as far back as they've been read, since older
+    /// ones may have an exercise's old name. One moved meanwhile may be missed: the next
+    /// `/changes` has it, as its cursor is from before this.
+    func pullWorkoutsAgain() async throws {
+        let before = try await workoutsRead()
+        do {
+            try await pullLatestWorkouts()
+            while let before, case let .backTo(day) = try await workoutsRead(), before.isFurther(than: day) {
+                try Task.checkCancellation()
+                try await pullOlderWorkouts()
+            }
+        } catch {
+            // The cursor isn't kept either, so the next sync is told the same, and goes as far.
+            try? await keepWorkoutsRead(before)
+            throw error
+        }
+    }
+
+    private func keepWorkouts(_ items: [WorkoutDTO], upTo day: DayKey?, isLast: Bool) async throws {
         try Task.checkCancellation()
-        let isLast = items.isEmpty || items.count >= total
-        try await store.applyWorkouts(items, upTo: day, isLast: isLast)
-        screenReads.workoutsReadTo = isLast ? nil : items.last?.fields.doneOn
-        try await sendWhatReadingQueued()
+        try await sendingWhatItQueues { try await store.applyWorkouts(items, upTo: day, isLast: isLast) }
+        try await keepWorkoutsRead(isLast ? .all : items.last.map { .backTo($0.fields.doneOn) })
     }
 
-    /// Reading can queue a change (one given up on turns out to be stored), and this sync has
-    /// sent its queue already.
-    private func sendWhatReadingQueued() async throws {
-        if try await store.pendingCount() > 0 { kick() }
+    /// Storing can queue a change (one given up on turns out to be on the server), and this sync
+    /// has sent its queue already.
+    func sendingWhatItQueues<Result: Sendable>(_ storing: () async throws -> Result) async throws -> Result {
+        let before = try await store.pendingCount()
+        let result = try await storing()
+        if try await store.pendingCount() > before { kick() }
+        return result
     }
 
     func pullWorkout(ofActivity activityID: UUID) async throws {
         let page = try await api.send(API.workouts(activityID: activityID, limit: 1))
         try Task.checkCancellation()
-        for id in try await store.applyWorkouts(page.items, ofActivity: activityID) {
+        for id in try await sendingWhatItQueues({ try await store.applyWorkouts(page.items, ofActivity: activityID) }) {
             var item: WorkoutDTO?
             do { item = try await api.send(API.workout(id)) } catch APIError.http(status: 404, _) {}
             try Task.checkCancellation()
             try await store.applyWorkout(id, item)
         }
-        try await sendWhatReadingQueued()
         if try await serverTimeZone() == nil { try await readServerTimeZone() }
     }
 

@@ -43,7 +43,7 @@ struct RoutinesView: View {
             }
         }
         .navigationTitle("Routines")
-        .task { await read() }
+        .task { await read(again: false) }
         .refreshable { await read() }
         .sheet(isPresented: $adding) { RoutineFormSheet(start: .blank) }
     }
@@ -65,11 +65,12 @@ struct RoutinesView: View {
         .accessibilityIdentifier("routines.row")
     }
 
-    private func read() async {
+    /// `again`: also when a sync has brought them already.
+    private func read(again: Bool = true) async {
         isReading = true
         defer { isReading = false }
         do {
-            try await model.refreshRoutines()
+            if again { try await model.refreshRoutines() } else { try await model.readRoutinesIfMissing() }
             problem = nil
         } catch is CancellationError {
             // Left the screen, or logged out.

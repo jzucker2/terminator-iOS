@@ -1,7 +1,7 @@
 import Foundation
 
-// Exercises and yoga poses: read as their screen opens rather than with every sync (the library
-// is about 860 KB, and `/changes` doesn't list them), and changed through the outbox.
+// Exercises and yoga poses: the library (about 860 KB) is read the first time it's needed, and
+// each sync then keeps it up to date (`/changes`). They're changed through the outbox.
 extension SyncEngine {
     @discardableResult
     public func addExercise(kind: String, _ fields: ExerciseFields, localID: UUID = UUID()) async throws -> UUID {
@@ -34,19 +34,11 @@ extension SyncEngine {
 
     func pullExercises() async throws {
         let version = try await api.send(API.serverVersion()).version
-        if try await store.exerciseLibraryVersion() == version {
-            try await pullOwnExercises()
-            // One missing is the library's, so what's just been read wouldn't bring it.
-            if try await store.builtInExerciseCount() == builtInExercisesOnServer() { return }
-        }
-        try await pullExerciseLibrary(version: version)
-    }
-
-    private func pullOwnExercises() async throws {
+        guard try await store.exerciseLibraryVersion() == version else { return try await pullExerciseLibrary(version: version) }
         let own = try await allExercises(source: ExerciseWords.own)
         let changed = try await allExercises(source: ExerciseWords.customized)
         try Task.checkCancellation()
-        for id in try await store.applyOwnExercises(own + changed) {
+        for id in try await store.applyOwnExercises((own + changed).keepingLast()) {
             try Task.checkCancellation()
             var item: ExerciseDTO?
             do { item = try await api.send(API.exercise(id)) } catch APIError.http(status: 404, _) {}
@@ -55,53 +47,30 @@ extension SyncEngine {
         }
     }
 
+    /// `/changes` says the library is another: read again, if it's been read at all.
+    func pullChangedExerciseLibrary() async throws {
+        guard try await store.exerciseLibraryVersion() != nil else { return }
+        try await pullExerciseLibrary(version: try await api.send(API.serverVersion()).version)
+    }
+
     private func pullExerciseLibrary(version: String) async throws {
-        for _ in 0..<3 {
-            let everything = try await allExercises(source: nil)
-            let builtIn = everything.count { $0.source != ExerciseWords.own }
-            guard try await builtInExercisesOnServer() == builtIn else { continue }
-            try Task.checkCancellation()
-            return try await store.applyExerciseLibrary(everything, version: version)
-        }
-        throw Self.exercisesKeptMoving
-    }
-
-    /// How many the library has, those the user changed included: always the same for a server's
-    /// version. So having as many is having them all, whatever moved while they were read. (One
-    /// changed between these two requests makes it wrong this once; the next refresh counts again.)
-    private func builtInExercisesOnServer() async throws -> Int {
-        let asItCame = try await api.send(API.exercises(source: ExerciseWords.library, limit: 1, offset: 0)).total
-        return try await asItCame + api.send(API.exercises(source: ExerciseWords.customized, limit: 1, offset: 0)).total
-    }
-
-    private static let exercisesKeptMoving = APIError.transport("The exercises changed while they were being read. Try again.")
-
-    /// Every page. They go by number, so one added or deleted on the web meanwhile moves the rest,
-    /// and one could be missed, which would then be deleted here, or never be read. So each page
-    /// begins with the last of the one before: when it doesn't, or the total isn't the same, it
-    /// starts again, a few times. It has to be just as it was, not only the same one: they're in
-    /// order of name, so one renamed can stay in its place while another goes past it.
-    private func allExercises(source: String?) async throws -> [ExerciseDTO] {
-        for _ in 0..<3 {
-            if let items = try await exercisesReadOnce(source: source) { return items }
-        }
-        throw Self.exercisesKeptMoving
-    }
-
-    /// Nil when they moved while they were read.
-    private func exercisesReadOnce(source: String?) async throws -> [ExerciseDTO]? {
-        let first = try await api.send(API.exercises(source: source, limit: limits.exercisePageSize, offset: 0))
-        var items = first.items
-        while items.count < first.total, let last = items.last {
-            try Task.checkCancellation()
-            let page = try await api.send(
-                API.exercises(source: source, limit: limits.exercisePageSize, offset: items.count - 1)
-            )
-            guard page.total == first.total, page.items.first == last, page.items.count > 1 else { return nil }
-            items += page.items.dropFirst()
-        }
+        let everything = try await allExercises(source: nil)
         try Task.checkCancellation()
-        return items.count == first.total && Set(items.map(\.id)).count == items.count ? items : nil
+        try await store.applyExerciseLibrary(everything, version: version)
+    }
+
+    /// Every page. One renamed meanwhile may come twice, or not at all: the next `/changes` has
+    /// it, as its cursor is from before this.
+    private func allExercises(source: String?) async throws -> [ExerciseDTO] {
+        var items: [ExerciseDTO] = []
+        var cursor: String?
+        repeat {
+            try Task.checkCancellation()
+            let page = try await api.send(API.exercises(source: source, limit: limits.exercisePageSize, cursor: cursor))
+            items += page.items
+            cursor = page.nextCursor
+        } while cursor != nil
+        return items.keepingLast()
     }
 
     func sendExercise(_ operation: OutboxOperation) async throws -> OperationOutcome {

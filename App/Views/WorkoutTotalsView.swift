@@ -107,7 +107,7 @@ struct WorkoutTotalsView: View {
         }
         exercises(totals.exercises)
         Section(totals.period == .week ? "By week" : totals.period == .month ? "By month" : "By year") {
-            ForEach(totals.buckets.reversed(), id: \.start) { row in
+            ForEach(totals.everyBucket().reversed(), id: \.start) { row in
                 LabeledContent(ActivityTotalsView.periodTitle(row.start, period: totals.period), value: measure.text(row.sums, units))
             }
         }
@@ -143,7 +143,7 @@ struct WorkoutTotalsView: View {
     private func chart(_ totals: WorkoutTotalsDTO) -> some View {
         // The server's weeks, not the locale's: each bar in the week its rows below say.
         let calendar = totals.calendar()
-        return Chart(totals.buckets, id: \.start) { bucket in
+        return Chart(totals.everyBucket(), id: \.start) { bucket in
             BarMark(
                 x: .value(
                     "Period", bucket.start.date(calendar: calendar) ?? .distantPast,

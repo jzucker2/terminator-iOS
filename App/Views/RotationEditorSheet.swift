@@ -17,13 +17,15 @@ struct RotationEditorSheet: View {
     /// Each workout's day (1 on), by ``NamePresets/key(_:)``; none: not in the rotation.
     @State private var dayOf: [String: Int] = [:]
     @State private var paused: Set<String> = []
-    /// Each name preset's routine, by the same key.
-    @State private var routineOf: [String: UUID] = [:]
+    /// The routines picked here, by the same key; nil: none. The others follow `current`.
+    @State private var routineEdits: [String: UUID?] = [:]
     @Query(filter: CachedRoutine.visible) private var routines: [CachedRoutine]
     @State private var showOnHome = true
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmingClear = false
+
+    private var routineOf: [String: UUID] { RotationRulesCheck.picked(current: current, edits: routineEdits) }
 
     private var choices: [RotationRulesCheck.Choice] {
         RotationRulesCheck.choices(presets: presetRows.first?.presets, rules: current)
@@ -188,7 +190,7 @@ struct RotationEditorSheet: View {
     }
 
     private func routine(of choice: RotationRulesCheck.Choice) -> Binding<UUID?> {
-        Binding { routineOf[choice.id] } set: { routineOf[choice.id] = $0 }
+        Binding { routineOf[choice.id] } set: { routineEdits.updateValue($0, forKey: choice.id) }
     }
 
     private func day(of choice: RotationRulesCheck.Choice) -> Binding<Int?> {
@@ -209,7 +211,6 @@ struct RotationEditorSheet: View {
         }
         paused = Set(current.paused.map(NamePresets.key))
         showOnHome = current.showOnHome
-        for (name, id) in current.routines ?? [:] { routineOf[NamePresets.key(name)] = id }
     }
 
     private func save(_ rules: RotationRules) async {

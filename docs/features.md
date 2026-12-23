@@ -106,7 +106,7 @@ server's made-up data (`make screenshots`).
 - **Workouts:** log what you did (0.48.0): exercises and poses from the library, each with its sets
   (reps, weight in your units, seconds) and a note, on any day up to today. Log one from an activity's
   page, which then shows it, or on its own from Profile › Workouts, which lists them all. It works
-  offline. If the server refuses one, it stays on your phone with the reason, to put right and
+  offline, and those logged on the web come with each sync (0.49.0). If the server refuses one, it stays on your phone with the reason, to put right and
   save again.
 
   <img src="images/workout.png" alt="A workout: its exercises, each with its sets" width="240">

@@ -16,7 +16,8 @@ public final class CachedWorkout {
     /// The server's ``WorkoutDTO``, as JSON: what shows again when a change is refused. Of
     /// one given up on, what was sent (``keepMaybeStored(_:)``). Nil for one never stored.
     public var serverData: Data?
-    /// Why the server refused to add it. It's kept, to be put right and saved again.
+    /// Why the server refused to add it, or to make its copy of a routine what was logged (it has a
+    /// ``remoteID`` then). It's kept, to be put right and saved again.
     public var refusal: String?
     public var syncStateRaw: String
 
@@ -54,6 +55,13 @@ public final class CachedWorkout {
         createdAt = dto.createdAt
         serverData = try JSONCoding.makeEncoder().encode(dto)
         refusal = nil
+    }
+
+    /// What the server has now. One refused here stays as it's shown, to be put right.
+    func takeServer(_ dto: WorkoutDTO) throws {
+        let why = remoteID == nil ? nil : refusal
+        try setServer(dto)
+        refusal = why
     }
 
     /// Its add was given up on, but the server may have stored it: what was sent is kept, to tell
