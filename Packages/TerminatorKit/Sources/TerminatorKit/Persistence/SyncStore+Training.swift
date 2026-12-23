@@ -8,7 +8,7 @@ extension SyncStore {
         let exercises = Set(changes.deleted.exercises), workouts = Set(changes.deleted.workouts)
         if !exercises.isEmpty {
             for row in try modelContext.fetch(FetchDescriptor<CachedExercise>()) where row.syncState == .synced {
-                if let id = row.remoteID, exercises.contains(id) { modelContext.delete(row) }
+                if let id = row.remoteID, exercises.contains(id) { try forget(row) }
             }
         }
         if !workouts.isEmpty {

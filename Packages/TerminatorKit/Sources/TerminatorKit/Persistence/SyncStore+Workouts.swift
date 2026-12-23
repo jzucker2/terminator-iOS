@@ -267,6 +267,7 @@ extension SyncStore {
         for row in try modelContext.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate { used.contains($0.localID) })) {
             remote[row.localID] = row.remoteID
         }
+        remote.merge(forgottenExercises) { known, _ in known }
         return entries.map { entry in
             var sent = entry
             sent.exerciseID = remote[entry.exerciseID] ?? entry.exerciseID

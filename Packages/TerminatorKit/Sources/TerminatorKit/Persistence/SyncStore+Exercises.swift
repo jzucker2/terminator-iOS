@@ -15,7 +15,7 @@ extension SyncStore {
     /// Stores the whole library with the user's own in it: anything else synced goes.
     public func applyExerciseLibrary(_ dtos: [ExerciseDTO], version: String) throws {
         let missing = try storeExercises(dtos, isNewLibrary: true)
-        for row in missing { modelContext.delete(row) }
+        for row in missing { try forget(row) }
         try modelContext.delete(model: CachedExerciseLibrary.self)
         modelContext.insert(CachedExerciseLibrary(version: version))
         try modelContext.save()
@@ -27,7 +27,7 @@ extension SyncStore {
         var undone: [UUID] = []
         for row in try storeExercises(dtos) {
             if row.source == ExerciseWords.own {
-                modelContext.delete(row)
+                try forget(row)
             } else if row.source == ExerciseWords.customized, let id = row.remoteID {
                 undone.append(id)
             }
@@ -46,7 +46,7 @@ extension SyncStore {
             try row.setServer(dto)
             try showQueued(on: row)
         } else if row.syncState == .synced {
-            modelContext.delete(row)
+            try forget(row)
         }
         try modelContext.save()
     }
@@ -143,7 +143,7 @@ extension SyncStore {
         try keepServer(of: row)
         let addStays = dropQueued(queued, butAdd: OutboxOperation.exerciseKey(localID) + "add")
         if row.remoteID == nil, !addStays {
-            modelContext.delete(row)
+            try forget(row)
         } else {
             try enqueue(.deleteExercise(localID: localID, undoes: row.source == ExerciseWords.customized))
             try showQueued(on: row)
@@ -163,7 +163,7 @@ extension SyncStore {
             try row.setServer(dto)
             try showQueued(on: row)
         case let .exerciseDeleted(localID):
-            if let row = try exercise(localID) { modelContext.delete(row) }
+            if let row = try exercise(localID) { try forget(row) }
         default:
             break
         }
@@ -200,7 +200,7 @@ extension SyncStore {
     /// The row, with everything queued for it.
     private func removeExercise(_ localID: UUID) throws {
         for queued in try operations(withPrefix: OutboxOperation.exerciseKey(localID)) { modelContext.delete(queued) }
-        if let row = try exercise(localID) { modelContext.delete(row) }
+        if let row = try exercise(localID) { try forget(row) }
     }
 
     /// The changes queued for it as one, the newest winning: there can be more than one when a

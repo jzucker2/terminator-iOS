@@ -18,6 +18,9 @@ public actor SyncStore {
     /// The operation ``SyncEngine`` is sending now. A later change never replaces or merges into
     /// it: it's queued beside it, so the answer (or a refusal) still finds the one it's for.
     var sending: UUID?
+    /// The server's ids of exercises whose rows have gone since the app opened, by their local ones: a
+    /// form opened before that still has the local one. See ``forget(_:)``.
+    var forgottenExercises: [UUID: UUID] = [:]
     /// Its ``PendingOperation/lastError`` before this try.
     var errorBefore: String?
     /// Renames and edits the server refused since launch, by activity, for telling the user at

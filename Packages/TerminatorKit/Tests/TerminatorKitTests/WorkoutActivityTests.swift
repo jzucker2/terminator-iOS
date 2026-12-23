@@ -5,13 +5,13 @@ import Testing
 
 /// Attaching a workout to an activity, and which ones are offered.
 extension StoreSuites.WorkoutSyncTests {
-    private func activities() throws -> [UUID] {
+    func activities() throws -> [UUID] {
         let ids = server.withState { $0.activities.map(\.id) }
         try #require(ids.count > 1)
         return ids
     }
 
-    private func onServer(_ name: String) -> WorkoutFields? { onServer().first { $0.fields.name == name }?.fields }
+    func onServer(_ name: String) -> WorkoutFields? { onServer().first { $0.fields.name == name }?.fields }
 
     // MARK: Attaching
 
@@ -280,38 +280,6 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(kept.activityID == run && kept.entries.first?.sets.first?.reps == 17)
         #expect(try issues().isEmpty && queued() == 0 && onServer("A") == nil)
         #expect(server.withState { fromRoutine ? $0.routines.isEmpty : !$0.exercises.all.contains { $0.fields.name == "Mine" } })
-    }
-
-    enum Second: CaseIterable { case note, sets, attach, detach }
-
-    /// Saved offline with an exercise, which is then deleted, and then changed again.
-    @Test(arguments: Second.allCases) func anEarlierSaveIsSentBeforeWhatCameAfterIt(second: Second) async throws {
-        let (run, other) = (try activities()[0], try activities()[1])
-        addOnTheWeb("A", activityID: second == .detach ? other : nil)
-        let engine = try await makeEngine()
-        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
-        await engine.sync()
-        server.isOffline = true
-        try await edit(engine, try row("A")) {
-            $0.entries = [WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])]
-        }
-        try await engine.store.deleteExercise(mine)
-        try await edit(engine, try row("A")) {
-            switch second {
-            case .note: $0.note = "Later"
-            case .sets: $0.entries[0].sets.append(WorkoutSet(reps: 18))
-            case .attach: $0.activityID = run
-            case .detach: $0.activityID = nil
-            }
-        }
-        #expect(try queued() == 3)
-        server.isOffline = false
-        await engine.sync()
-        #expect(try issues().isEmpty && queued() == 0)
-        let sent = try #require(onServer("A"))
-        #expect(sent.entries.first?.sets.map(\.reps) == (second == .sets ? [17, 18] : [17]))
-        #expect(sent.activityID == (second == .attach ? run : nil) && sent.note == (second == .note ? "Later" : nil))
-        #expect(try row("A").syncState == .synced && row("A").fields.entries.count == 1)
     }
 
     @Test func aRefusedAttachmentKeepsAnEarlierSave() async throws {
