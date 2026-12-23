@@ -150,6 +150,24 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     static func measurementKey(localID: UUID) -> String { "measurement:\(localID.uuidString)" }
     static func addMeasurementKey(localID: UUID) -> String { measurementKey(localID: localID) + ":add" }
 
+    /// The local id of what it adds.
+    var adds: UUID? {
+        switch self {
+        case let .addMeasurement(id, _), let .addInjury(id, _), let .addCheckIn(_, id, _), let .addExercise(id, _, _),
+             let .addWorkout(id, _, _), let .addRoutine(id, _, _): id
+        default: nil
+        }
+    }
+
+    /// The local id of what it deletes, of what can be added here.
+    var deletes: UUID? {
+        switch self {
+        case let .deleteMeasurement(id, _), let .deleteInjury(id), let .deleteCheckIn(_, id), let .deleteExercise(id, _),
+             let .deleteWorkout(id), let .deleteRoutine(id): id
+        default: nil
+        }
+    }
+
     var isExercise: Bool {
         switch self {
         case .addExercise, .updateExercise, .deleteExercise: true

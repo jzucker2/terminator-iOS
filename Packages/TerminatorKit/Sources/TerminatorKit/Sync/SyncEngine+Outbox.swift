@@ -8,7 +8,9 @@ extension SyncEngine {
     /// - An error that may pass (a 5xx, a 429): stops, keeping the change, and returns the error.
     ///   The change waits before its next try (``Limits/retryWaits``), and the ones after it
     ///   wait behind it, in order. After `maxAttempts` such failures it's given up on, so one bad
-    ///   change can't hold up the rest forever.
+    ///   change can't hold up the rest forever. An add deleted here since is set aside instead: the
+    ///   server may have stored it, and only its delete makes sure it's gone. Both stay, tried
+    ///   after each longest wait, and hold nothing up.
     /// - A change still waiting: stops there, unless `sendingWaiting` (pull to refresh).
     /// - Refused for good (a 422): the change is undone and reported, and the rest are sent.
     func pushPending(sendingWaiting: Bool) async throws -> PushResult {
@@ -40,10 +42,15 @@ extension SyncEngine {
     /// after a restart, is a `reset`, which pulls everything. Refusals are rare.
     private func sendQueued(sendingWaiting: Bool) async throws -> PushResult {
         var sent = 0
-        for queued in try await store.pendingOperations() {
+        var aside = SetAside()
+        for queued in try await store.pendingOperations() where !aside.holds(queued.operation) {
             try Task.checkCancellation()
             if !sendingWaiting, let next = queued.nextAttemptAt, next > now() {
-                return PushResult(sent: sent, error: nil, nextTry: next)
+                guard queued.attempts >= limits.maxAttempts else {
+                    return PushResult(sent: sent, error: nil, nextTry: aside.earliest(with: next))
+                }
+                aside.add(queued.operation, until: next)
+                continue
             }
             guard let operation = try await store.beginSending(queued.id) else { continue }
             do {
@@ -54,16 +61,9 @@ extension SyncEngine {
                 if error.neverArrived { try await store.recordNeverArrived(queued.id) }
                 throw error
             } catch let error as APIError where error.isRetryable {
-                if queued.attempts + 1 >= limits.maxAttempts {
-                    try await store.fail(
-                        queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))"
-                    )
-                    cursors.forgetWhatsPulled()
-                    continue
+                if let next = try await keep(queued, after: error, aside: &aside) {
+                    return PushResult(sent: sent, error: error, nextTry: next)
                 }
-                let next = now() + limits.retryWait(afterFailedTries: queued.attempts + 1)
-                try await store.recordAttempt(queued.id, error: error.localizedDescription, nextAttemptAt: next)
-                return PushResult(sent: sent, error: error, nextTry: next)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -77,7 +77,38 @@ extension SyncEngine {
                 cursors.forgetWhatsPulled()
             }
         }
-        return PushResult(sent: sent, error: nil)
+        return PushResult(sent: sent, error: nil, nextTry: aside.next)
+    }
+
+    /// After an error that may pass: returns when to go on, or nil when the rest needn't wait for
+    /// it (given up on, or set aside).
+    private func keep(_ queued: QueuedOperation, after error: APIError, aside: inout SetAside) async throws -> Date? {
+        let isLastTry = queued.attempts + 1 >= limits.maxAttempts
+        if isLastTry, try await !store.isDeletedSince(queued.operation) {
+            try await store.fail(queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))")
+            cursors.forgetWhatsPulled()
+            return nil
+        }
+        let next = now() + limits.retryWait(afterFailedTries: queued.attempts + 1)
+        try await store.recordAttempt(queued.id, error: error.localizedDescription, nextAttemptAt: next)
+        guard isLastTry else { return aside.earliest(with: next) }
+        aside.add(queued.operation, until: next)
+        return nil
+    }
+
+    /// Adds that keep failing whose delete is queued: passed over with it, and the rest are sent.
+    private struct SetAside {
+        private var ids: Set<UUID> = []
+        private(set) var next: Date?
+
+        mutating func add(_ operation: OutboxOperation, until next: Date) {
+            if let id = operation.adds { ids.insert(id) }
+            self.next = earliest(with: next)
+        }
+
+        func holds(_ operation: OutboxOperation) -> Bool { operation.deletes.map(ids.contains) ?? false }
+
+        func earliest(with date: Date) -> Date { next.map { min($0, date) } ?? date }
     }
 
     /// Sends again once the change the push stopped at may be tried, while the app runs: a

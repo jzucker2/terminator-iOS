@@ -341,7 +341,10 @@ A change made in the app is two writes in one save, on `SyncStore`:
 in a way that may pass (offline, a timeout, a `5xx`, a `429`), so changes reach the server in
 the order they were made. The next sync starts there again. Being offline doesn't count
 against a change, but one that fails five times otherwise (a `5xx` the server keeps giving for
-it) is given up on and reported, so it can't hold up the rest. A failed send doesn't stop the
+it) is given up on and reported, so it can't hold up the rest. An add the user has deleted since is
+set aside instead (`SetAside`, 0.49.0): the server may have stored it, and giving up on it would take
+its delete along. Both stay queued, tried every 2 hours or on pull to refresh, and the others
+are sent past them. A failed send doesn't stop the
 pull after it: a pull never overwrites a change still queued.
 
 A change that failed waits before its next try, so a struggling server isn't asked again at

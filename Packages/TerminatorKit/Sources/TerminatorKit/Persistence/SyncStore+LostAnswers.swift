@@ -12,6 +12,12 @@ extension SyncStore {
         try modelContext.save()
     }
 
+    /// Whether what it adds has been deleted here since, so that its delete waits for it.
+    func isDeletedSince(_ operation: OutboxOperation) throws -> Bool {
+        guard let id = operation.adds else { return false }
+        return try modelContext.fetch(FetchDescriptor<PendingOperation>()).contains { $0.operation?.deletes == id }
+    }
+
     /// A pull brought these: the server has them, so an add still queued for one, its answer lost, is
     /// done. Sent again it could only do harm: given up on, it would take the changes and the delete
     /// after it along, and it would make another if that one was deleted elsewhere. Returns the local
