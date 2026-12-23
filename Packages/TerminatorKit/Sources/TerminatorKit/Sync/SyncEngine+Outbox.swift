@@ -57,7 +57,7 @@ extension SyncEngine {
                     try await store.fail(
                         queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))"
                     )
-                    cursors.forgetAll()
+                    cursors.forgetWhatsPulled()
                     continue
                 }
                 let next = now() + limits.retryWait(afterFailedTries: queued.attempts + 1)
@@ -69,8 +69,11 @@ extension SyncEngine {
                 // A rename or edit of an activity the server no longer has (deleted on Strava or
                 // the web): the row goes now. A pull keeps it while the change is queued, and
                 // `/changes` lists a deletion only once, so nothing else would remove it.
-                try await store.fail(queued.id, message: error.localizedDescription, activityGone: Self.isNotFound(error))
-                cursors.forgetAll()
+                try await store.fail(
+                    queued.id, message: error.localizedDescription, activityGone: Self.isStatus(404, error),
+                    notStored: Self.isStatus(422, error)
+                )
+                cursors.forgetWhatsPulled()
             }
         }
         return PushResult(sent: sent, error: nil)
@@ -95,8 +98,8 @@ extension SyncEngine {
         await sync(pull: false)
     }
 
-    private static func isNotFound(_ error: any Error) -> Bool {
-        if case APIError.http(status: 404, _) = error { return true }
+    private static func isStatus(_ status: Int, _ error: any Error) -> Bool {
+        if case APIError.http(status: status, _) = error { return true }
         return false
     }
 

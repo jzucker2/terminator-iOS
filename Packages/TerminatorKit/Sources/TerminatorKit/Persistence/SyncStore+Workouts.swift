@@ -53,7 +53,7 @@ extension SyncStore {
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
                 // One given up on that was stored after all: what's been changed here since is
                 // sent, rather than undone by what the server has.
-                let edit = row.refusal == nil ? nil : row.editSinceSent
+                let edit = row.refusal == nil ? nil : row.editSinceStored
                 try row.setServer(dto)
                 if let edit, !edit.changed.isEmpty { try enqueue(.updateWorkout(localID: row.localID, change: edit)) }
                 try showQueued(on: row)
@@ -73,7 +73,7 @@ extension SyncStore {
         for queued in try operations(withPrefix: OutboxOperation.workoutKey(row.localID)).compactMap(\.operation) {
             switch queued {
             case let .addWorkout(_, fields):
-                if row.serverData == nil { try row.show(fields) }
+                if row.server == nil { try row.show(fields) }
                 state = .pendingCreate
             case let .updateWorkout(_, change):
                 try row.show(change.applied(to: row.fields))
@@ -200,7 +200,7 @@ extension SyncStore {
     /// Undoes a refused change, and says what it was. `gone`: the server has no such one. A
     /// refused add isn't undone: it may be all there is of an hour's work, so it stays, with why,
     /// and any changes made to it since, to be put right.
-    func failWorkout(_ operation: OutboxOperation, message: String, gone: Bool) throws -> String {
+    func failWorkout(_ operation: OutboxOperation, message: String, gone: Bool, notStored: Bool) throws -> String {
         switch operation {
         case let .addWorkout(localID, fields):
             if let row = try workout(localID) {
@@ -209,7 +209,8 @@ extension SyncStore {
                 if isDeleted {
                     modelContext.delete(row)
                 } else {
-                    try row.refuse(message, sent: fields)
+                    row.refusal = message
+                    if !notStored { try row.keepMaybeStored(fields) }
                 }
             }
             return "Couldn't save a workout"

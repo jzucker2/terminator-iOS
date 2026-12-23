@@ -102,12 +102,10 @@ extension SyncEngine {
 
     // MARK: Today
 
-    private static let timeZoneName = "server-time-zone"
-
     /// The server's own time zone as last read, which an account without one goes by; nil: not
     /// read yet. Kept beside the `/changes` cursor, and forgotten with it.
     nonisolated public func serverTimeZone(server: URL, user: UUID) -> String? {
-        cursors.cursor(Self.timeZoneName, server: server, user: user)
+        cursors.cursor(ChangesCursors.serverTimeZoneName, server: server, user: user)
     }
 
     func serverTimeZone() async throws -> String? {
@@ -120,7 +118,7 @@ extension SyncEngine {
         guard try await store.accountTimeZone() == nil, let (server, user) = try await account() else { return }
         let home = try? await api.send(API.home(timeZone: nil))
         try Task.checkCancellation()
-        if let home { cursors.set(home.timeZone, name: Self.timeZoneName, server: server, user: user) }
+        if let home { cursors.set(home.timeZone, name: ChangesCursors.serverTimeZoneName, server: server, user: user) }
     }
 
     func sendWorkout(_ operation: OutboxOperation) async throws -> OperationOutcome {

@@ -359,8 +359,9 @@ public actor SyncStore {
 
     /// The server refused it for good: undo it here, drop it, and say so in a ``SyncIssue``.
     /// `activityGone`: the server has no such activity (a `404`): a rename or edit of it removes
-    /// the row rather than putting it back.
-    public func fail(_ operationID: UUID, message: String, activityGone: Bool = false) throws {
+    /// the row rather than putting it back. `notStored`: it said no (a `422`); after anything else
+    /// it may have stored it all the same.
+    public func fail(_ operationID: UUID, message: String, activityGone: Bool = false, notStored: Bool = false) throws {
         let target = operationID
         guard let row = try modelContext.fetch(
             FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })
@@ -390,7 +391,8 @@ public actor SyncStore {
             try failSetting(operation, message: message)
         case let .some(operation) where operation.isExercise || operation.isWorkout:
             let what = try operation.isWorkout
-                ? failWorkout(operation, message: message, gone: activityGone) : failExercise(operation, gone: activityGone)
+                ? failWorkout(operation, message: message, gone: activityGone, notStored: notStored)
+                : failExercise(operation, gone: activityGone)
             modelContext.insert(SyncIssue(message: what + ": \(message)"))
         case let .some(operation):
             // Injuries say nothing of what they're about: they're health information.

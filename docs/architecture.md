@@ -262,14 +262,16 @@ was sent before it. Weights are kilograms everywhere but on screen, and one left
 back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`). The day can't be
 after today in the account's time zone, as the server has it. For an account without one that's the
 server's own, which `GET /home` without a `tz` answers in: it's read with the workouts and kept
-beside the `/changes` cursor (`SyncEngine.serverTimeZone`), and until it's known the phone's is used.
+beside the `/changes` cursor (`SyncEngine.serverTimeZone`), though a refusal, which forgets the cursor, leaves it, and until it's known the phone's is used.
 
 **A workout the server refuses to add is kept**, unlike other refused changes: it may be all there
 is of an hour's sets. It stays on the phone with why (`CachedWorkout.refusal`), nothing queued, and
 saving it again sends it again. Logging out, resetting and "Break saved data" count it among what
 would be lost (`SyncStore.unsentCount`). One given up on after errors may be on the server all the
 same, so what was sent is kept beside it (`serverData`): when a read finds it there, what was
-changed here since is queued as an edit rather than lost to the server's older copy.
+changed here since is queued as an edit rather than lost to the server's older copy. One answered
+`422` wasn't stored, so it isn't kept. Given up on twice, either may be the one stored, so everything
+shown here is sent.
 
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
 activities as the server's filters would match them (`unknown` for no sport, `none` for no

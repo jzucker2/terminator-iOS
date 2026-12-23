@@ -179,8 +179,18 @@ public final class ChangesCursors: @unchecked Sendable {
         }
     }
 
+    /// On log out.
     public func forgetAll() {
         lock.withLock { store([:]) }
+    }
+
+    /// The server's own time zone (``SyncEngine/serverTimeZone(server:user:)``): kept here since
+    /// it too is a server's and forgotten on log out, but it isn't a cursor.
+    static let serverTimeZoneName = "server-time-zone"
+
+    /// So the next pull brings everything: every cursor, but not the server's time zone.
+    func forgetWhatsPulled() {
+        lock.withLock { store(all().filter { $0.key.hasSuffix(" " + Self.serverTimeZoneName) }) }
     }
 
     private func all() -> [String: String] {

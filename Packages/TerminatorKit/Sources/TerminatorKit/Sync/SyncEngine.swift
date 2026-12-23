@@ -74,7 +74,7 @@ public actor SyncEngine {
     let api: APIClient
     nonisolated public let store: SyncStore
     let limits: Limits
-    let cursors: ChangesCursors
+    nonisolated let cursors: ChangesCursors
     /// The time now: a fixed one in tests, which then don't wait for real.
     let now: @Sendable () -> Date
     /// A sync for when the oldest queued change's wait ends (``scheduleRetry(at:)``).

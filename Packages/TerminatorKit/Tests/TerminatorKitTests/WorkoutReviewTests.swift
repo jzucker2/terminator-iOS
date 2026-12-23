@@ -37,17 +37,48 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(onServer().map(\.fields.name) == ["Web's"])
     }
 
-    /// Given up on twice: the server has the first, which is what the edit is told from.
-    @Test func oneGivenUpOnTwiceKeepsTheEditBetween() async throws {
+    /// Two adds, 5 reps then 10, and back to 5 before the second is given up on. Whichever the
+    /// server has, or said no to, what's shown here is what it ends with.
+    @Test(arguments: [true, false], [0, 1]) func whatsShownWinsAfterTwoAdds(firstRefused: Bool, stored: Int) async throws {
+        if firstRefused, stored == 0 { return }  // said no to: it can't be the one stored
         let engine = try await makeEngine()
-        try await giveUp(on: WorkoutFields(name: "A", doneOn: today), engine)
-        try await edit(engine, try row("A")) { $0.name = "B" }
-        let again = try #require(try await engine.store.pendingOperations().first)
-        try await engine.store.fail(again.id, message: "gave up")
-        #expect(try row("B").refusal != nil && queued() == 0)
+        func fields(_ reps: Int) throws -> WorkoutFields {
+            WorkoutFields(name: "A", doneOn: today, entries: [try entry("Plank", [WorkoutSet(reps: reps)])])
+        }
+        let sent = [try fields(5), try fields(10)]
+        let id = try await engine.store.addWorkout(sent[0])
+        if firstRefused {
+            server.withState { $0.failingRoutes["POST workouts"] = 422 }
+            await engine.sync()
+            server.withState { $0.failingRoutes = [:] }
+        } else {
+            try await giveUpOnTheAdd(engine)
+        }
+        #expect(try row("A").refusal != nil)
+        try await edit(engine, try row("A")) { $0.entries[0].sets = [WorkoutSet(reps: 10)] }
+        _ = try await api.send(API.addWorkout(sent[stored], clientID: id))
+        try await edit(engine, try row("A")) { $0.entries[0].sets = [WorkoutSet(reps: 5)] }
+        try await giveUpOnTheAdd(engine)
         try await engine.refreshWorkouts()
+        #expect(try row("A").fields.entries.first?.sets == [WorkoutSet(reps: 5)])
         await engine.sync()
-        #expect(try names() == ["B"] && onServer().map(\.fields.name) == ["B"])
+        #expect(onServer().map { $0.fields.entries.first?.sets } == [[WorkoutSet(reps: 5)]])
+        #expect(try queued() == 0 && row("A").syncState == .synced)
+    }
+
+    /// Only a `422` says it wasn't stored: a proxy's refusal, or an answer that can't be read, doesn't.
+    @Test(arguments: [403, 422]) func onlyTheServersNoMeansItWasntStored(status: Int) async throws {
+        let engine = try await makeEngine()
+        server.withState { $0.failingRoutes["POST workouts"] = status }
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: today))
+        await engine.sync()
+        #expect(try row("A").refusal != nil)
+        #expect(try (row("A").serverData == nil) == (status == 422))
+    }
+
+    private func giveUpOnTheAdd(_ engine: SyncEngine) async throws {
+        let add = try #require(try await engine.store.pendingOperations().first)
+        try await engine.store.fail(add.id, message: "gave up")
     }
 
     /// Logs one the server stores, whose answer is lost until it's given up on. `later`: a change
@@ -58,13 +89,12 @@ extension StoreSuites.WorkoutSyncTests {
     ) async throws -> UUID {
         let id = try await engine.store.addWorkout(fields)
         _ = try await api.send(API.addWorkout(fields, clientID: id))
-        let add = try #require(try await engine.store.pendingOperations().first)
         if let later {
             var edited = fields
             try later(&edited)
             try await engine.store.updateWorkout(id, from: fields, to: edited)
         }
-        try await engine.store.fail(add.id, message: "gave up")
+        try await giveUpOnTheAdd(engine)
         #expect(try queued() == 0)
         return id
     }
@@ -173,6 +203,31 @@ extension StoreSuites.WorkoutSyncTests {
         server.withState { $0.failingRoutes = [:] }
         try await engine.refreshWorkouts()
         #expect(try await engine.serverTimeZone() == "Europe/Berlin")
+    }
+
+    /// A refusal forgets the `/changes` cursor, so the next pull brings everything, but not this:
+    /// the list may be open still, and one logged from it needs it. Logging out forgets both.
+    @Test(arguments: [422, 503]) func aRefusalKeepsTheServersTimeZone(status: Int) async throws {
+        server.withState { $0.serverTimeZone = "Asia/Tokyo" }
+        try await api.logIn(
+            server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+            device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+        )
+        var limits = SyncEngine.Limits()
+        limits.maxAttempts = 1  // given up on at once
+        let engine = SyncEngine(api: api, store: await SyncStore.make(container: container), limits: limits)
+        await engine.sync()
+        try await engine.refreshWorkouts()
+        let (url, user) = try #require(try await engine.account())
+        #expect(engine.cursors.cursor(server: url, user: user) != nil)
+        server.withState { $0.failingRoutes["POST workouts"] = status }
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: day(1)))
+        await engine.sync(pull: false)
+        #expect(try row("A").refusal != nil)
+        #expect(engine.cursors.cursor(server: url, user: user) == nil)
+        #expect(try await engine.serverTimeZone() == "Asia/Tokyo")
+        engine.cursors.forgetAll()
+        #expect(try await engine.serverTimeZone() == nil)
     }
 
     // MARK: Picking exercises
