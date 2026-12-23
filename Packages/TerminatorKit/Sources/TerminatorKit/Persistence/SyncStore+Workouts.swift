@@ -17,6 +17,13 @@ extension SyncStore {
         try modelContext.save()
     }
 
+    /// The server's ids of those kept as it has them, nothing queued.
+    func syncedWorkoutIDs() throws -> Set<UUID> {
+        let synced = SyncState.synced.rawValue
+        let rows = try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.syncStateRaw == synced }))
+        return Set(rows.compactMap(\.remoteID))
+    }
+
     /// Stores an activity's; returns the ids of those shown for it that aren't its any more.
     public func applyWorkouts(_ dtos: [WorkoutDTO], ofActivity activityID: UUID) throws -> [UUID] {
         let missing = try storeWorkouts(dtos).filter { $0.activityID == activityID }.compactMap(\.remoteID)
@@ -46,7 +53,8 @@ extension SyncStore {
         for row in rows {
             if let id = row.remoteID { byRemoteID[id] = row }
         }
-        let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
+        // One added again after its copy on the server was deleted still has that one's id.
+        let unsent = Self.byClientID(rows.filter { $0.remoteID == nil || $0.syncState == .pendingCreate }, \.localID)
         for dto in dtos {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }

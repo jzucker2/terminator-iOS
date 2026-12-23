@@ -65,6 +65,39 @@ extension StoreSuites.RoutineSyncTests {
         #expect(onServersWorkouts().first?.fields.note == "Hard")
     }
 
+    /// The copy was deleted on the web, so it's added again, with another id there: its answer is
+    /// lost, and a sync brings it before the next try.
+    @Test(arguments: [true, false]) func addedAgainWithItsAnswerLostItsStillOne(givenUpOn: Bool) async throws {
+        let (engine, _) = try await logOneTheServerCantStore()
+        server.withState { $0.workouts = [] }
+        await engine.sync()
+        let row = try workout()
+        var fields = row.fields
+        fields.entries.removeFirst()
+        try await engine.store.updateWorkout(row.localID, from: row.fields, to: fields)
+        _ = try await api.send(API.addWorkout(fields, clientID: row.localID))
+        server.withState { $0.failingRoutes["POST workouts"] = 503 }
+        if givenUpOn {
+            for _ in 0..<5 { await engine.sync(.everything) }
+        } else {
+            await engine.sync()
+        }
+        func all() throws -> [CachedWorkout] { try ModelContext(container).fetch(FetchDescriptor<CachedWorkout>()) }
+        #expect(try all().map(\.localID) == [row.localID])
+        #expect(try workout().fields.entries.first?.sets == [WorkoutSet(reps: 99)])
+        server.withState { $0.failingRoutes = [:] }
+        if givenUpOn {
+            #expect(try workout().refusal != nil)
+            var again = try workout().fields
+            again.note = "Again"
+            try await engine.store.updateWorkout(row.localID, from: try workout().fields, to: again)
+        }
+        await engine.sync(.everything)
+        await engine.sync()
+        #expect(try all().map(\.remoteID) == onServersWorkouts().map(\.id) && all().count == 1)
+        #expect(try workout().refusal == nil && queued() == 0)
+    }
+
     @Test(arguments: [true, false]) func orDeletedItGoesThereToo(refused: Bool) async throws {
         let (engine, _) = try await logOneTheServerCantStore()
         if refused { server.withState { $0.failingRoutes["DELETE workouts"] = 422 } }

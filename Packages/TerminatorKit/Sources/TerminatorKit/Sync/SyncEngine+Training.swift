@@ -13,11 +13,10 @@ extension SyncEngine {
         if changes.refetchWorkouts { try await pullWorkoutsAgain() }
     }
 
-    /// After a `reset`. Older workouts come as their list scrolls, from the end of this page. The
-    /// library is only read once something has needed it: it's large, and many never open it.
+    /// After a `reset`. Workouts older than those kept here come as their list scrolls. The library is only read once something has needed it: it's large, and many never open it.
     func pullTraining() async throws {
         if try await store.exerciseLibraryVersion() != nil { try await pullExercises() }
-        try await pullLatestWorkouts()
+        try await pullWorkoutsAgain()
         try await pullRoutines()
     }
 }

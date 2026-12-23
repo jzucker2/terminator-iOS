@@ -17,13 +17,6 @@ enum WorkoutsRead: Equatable, Sendable {
         case .all: "all"
         }
     }
-
-    func isFurther(than day: DayKey) -> Bool {
-        switch self {
-        case let .backTo(own): own < day
-        case .all: true
-        }
-    }
 }
 
 // Workouts: a sync brings the latest and then what changed (`/changes`), older ones are read as
@@ -96,17 +89,21 @@ extension SyncEngine {
         cursors.set(read?.kept, name: Self.workoutsReadName, server: server, user: user)
     }
 
-    func pullLatestWorkouts() async throws {
+    /// Returns the ids of those read, as the next one does.
+    @discardableResult
+    func pullLatestWorkouts() async throws -> Set<UUID> {
         let page = try await api.send(API.workouts(limit: limits.workoutPageSize))
         try await keepWorkouts(page.items, upTo: nil, isLast: page.nextCursor == nil)
         try await readServerTimeZone()
+        return Set(page.items.map(\.id))
     }
 
     /// From the last day read back, that day again and to its end, since it may not have been whole.
-    func pullOlderWorkouts() async throws {
+    @discardableResult
+    func pullOlderWorkouts() async throws -> Set<UUID> {
         // Forgotten since the list asked (a refused change): from the start again.
         guard let read = try await workoutsRead() else { return try await pullLatestWorkouts() }
-        guard case let .backTo(day) = read else { return }
+        guard case let .backTo(day) = read else { return [] }
         var page = try await api.send(API.workouts(last: day, limit: limits.workoutPageSize))
         var items = page.items
         while let cursor = page.nextCursor, items.last?.fields.doneOn == day {
@@ -115,23 +112,22 @@ extension SyncEngine {
             items += page.items
         }
         try await keepWorkouts(items.keepingLast(), upTo: day, isLast: page.nextCursor == nil)
+        return Set(items.map(\.id))
     }
 
-    /// `/changes` says more changed than it sends: as far back as they've been read, since older
-    /// ones may have an exercise's old name. One moved meanwhile may be missed: the next
-    /// `/changes` has it, as its cursor is from before this.
+    /// After a `reset`, or when `/changes` says more changed than it sends: neither says which of
+    /// those kept here were deleted or changed. So the latest, then on until every one kept has been
+    /// read again or has gone, however far back: also one a sync or an activity's page brought from
+    /// before the rest. No further, or each time would keep a page more. One moved meanwhile may be
+    /// missed: the next `/changes` has it, as its cursor is from before this.
     func pullWorkoutsAgain() async throws {
-        let before = try await workoutsRead()
-        do {
-            try await pullLatestWorkouts()
-            while let before, case let .backTo(day) = try await workoutsRead(), before.isFurther(than: day) {
-                try Task.checkCancellation()
-                try await pullOlderWorkouts()
-            }
-        } catch {
-            // The cursor isn't kept either, so the next sync is told the same, and goes as far.
-            try? await keepWorkoutsRead(before)
-            throw error
+        var unseen = try await store.syncedWorkoutIDs()
+        unseen.subtract(try await pullLatestWorkouts())
+        while try await hasOlderWorkouts() {
+            unseen.formIntersection(try await store.syncedWorkoutIDs())
+            if unseen.isEmpty { return }
+            try Task.checkCancellation()
+            unseen.subtract(try await pullOlderWorkouts())
         }
     }
 

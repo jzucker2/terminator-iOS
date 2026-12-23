@@ -274,6 +274,54 @@ extension StoreSuites {
             #expect(try fetch(CachedWorkout.self).allSatisfy { $0.fields.entries.first?.name == "Sled push" })
         }
 
+        /// A `reset` says nothing of what was deleted before it, nor does the cursor kept after it.
+        @Test func deletedLongAgoTheyGoWithAFullPull() async throws {
+            for ago in 1...10 { addWorkout("\(ago)", daysAgo: ago) }
+            let engine = try await makeEngine(pageSize: 3)
+            await engine.sync()
+            while try await engine.loadOlderWorkouts() {}
+            server.withState { $0.workouts.removeAll { ["6", "10"].contains($0.fields.name) } }
+            #expect(await engine.sync(.everything).outcome == .succeeded)
+            #expect(try workouts() == ["1", "2", "3", "4", "5", "7", "8", "9"])
+        }
+
+        /// Reading what's here again doesn't bring a page more each time.
+        @Test func aFullPullReadsNoFurtherThanBefore() async throws {
+            for ago in 1...10 { addWorkout("\(ago)", daysAgo: ago) }
+            let engine = try await makeEngine(pageSize: 3)
+            for _ in 0..<3 {
+                let sent = await requests { await engine.sync(.everything) }
+                #expect(sent.count { $0 == "GET workouts" } == 1)
+                #expect(try workouts() == ["1", "2", "3"])
+            }
+        }
+
+        /// Kept from before the rest (a sync brought it), or since the list was read again from the
+        /// start: `/changes` had each of them, so reading again has to as well. Read between, there's
+        /// no gap.
+        @Test(arguments: [true, false]) func manyChangedReachTheOldOnesToo(fromAScreen: Bool) async throws {
+            let sled = addExercise("Sled")
+            for ago in 1...105 { addWorkout("\(ago)", daysAgo: ago, doing: sled) }
+            let engine = try await makeEngine(pageSize: 20)
+            await engine.sync()
+            if fromAScreen {
+                while try await engine.loadOlderWorkouts() {}
+                try await engine.refreshWorkouts()
+            } else {
+                server.withState { state in
+                    for index in state.workouts.indices where state.workouts[index].fields.name == "90" {
+                        state.workouts[index].fields.note = "x"
+                    }
+                }
+                await engine.sync()
+                #expect(try workouts().count == 21)
+            }
+            server.withState { $0.exercises.theirs[sled.id]?.fields.name = "Sled push" }
+            #expect(await engine.sync().outcome == .succeeded)
+            #expect(try fetch(CachedWorkout.self).allSatisfy { $0.fields.entries.first?.name == "Sled push" })
+            #expect(try workouts().contains("90") && workouts().contains("60"))
+        }
+
         /// `read`: whether the library has been: one never needed isn't read for this either.
         @Test(arguments: [true, false]) func aNewLibraryIsReadAgainOnlyIfItEverWas(read: Bool) async throws {
             addWorkout("A", doing: try sample("Plank"))

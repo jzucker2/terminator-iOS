@@ -245,12 +245,13 @@ doesn't. Changes queued for the same one are merged, the newest winning, but nev
 server's (`ExerciseFilter`).
 
 Workouts (`CachedWorkout`, 0.48.0) come with each sync since 0.49.0 too. A full pull reads the latest
-100, and `/changes` then brings those logged, changed or deleted, whatever their day, also when only
+100, then on until every one kept here has been read again (`SyncEngine.pullWorkoutsAgain`), since a
+`reset` doesn't say what was deleted; `/changes` then brings those logged, changed or deleted, whatever their day, also when only
 an exercise's name in them changed. Older ones are read as Workouts scrolls, going back by day
 (`last=`), a day of several pages to its end. How far back that has got is kept beside the
 `/changes` cursor (`WorkoutsRead`): an older one that a sync brings doesn't move it, since others
 around it may not have been read. When more than 100 changed (`refetch_workouts`: an exercise done
-every week was renamed), they're read again as far back as they had been. An activity's page asks for its
+every week was renamed), they're read again in the same way. An activity's page asks for its
 own (`activity_id=`) only while there are older ones to read.
 
 **Pages of exercises and workouts** go by `next_cursor`. One that moves in the list as its pages are
