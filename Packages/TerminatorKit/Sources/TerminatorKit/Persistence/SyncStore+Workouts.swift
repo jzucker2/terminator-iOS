@@ -118,9 +118,7 @@ extension SyncStore {
         if try isStored(#Predicate<CachedWorkout> { $0.localID == localID }) { return localID }
         var tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
         tidy.startedFrom = routineID
-        if let activityID = tidy.activityID, try modelContext.fetchCount(CachedWorkout.of(activity: activityID)) > 0 {
-            throw WorkoutRules.Problem.activityTaken
-        }
+        try checkIsFree(tidy.activityID, for: localID)
         try saveAdd {
             modelContext.insert(try CachedWorkout(localID: localID, fields: tidy, createdAt: now))
             // Sent as it is here, rather than as the server has the routine, which may have changed.
@@ -141,6 +139,7 @@ extension SyncStore {
         guard let row = try workout(localID), row.syncState != .pendingDelete else { throw WorkoutRules.Problem.gone }
         let edit = WorkoutChange(from: old, to: new)
         let shown = row.fields
+        if edit.changed.contains(.activityID) { try checkIsFree(new.activityID, for: localID) }
         if row.refusal != nil {
             let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
             try row.show(tidy)
@@ -158,11 +157,16 @@ extension SyncStore {
         let tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
         let change = WorkoutChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
-        var waiting: WorkoutChange?
+        // Not with one that attached or detached it: that keeps its place, since another workout
+        // attached to the same activity after it is refused if it's sent before it.
+        var waiting: [(row: PendingOperation, change: WorkoutChange)] = []
         for queued in try operations(withPrefix: OutboxOperation.workoutKey(localID)) where queued.id != sending {
-            if case let .updateWorkout(_, earlier) = queued.operation { waiting = waiting?.merged(with: earlier) ?? earlier }
+            guard case let .updateWorkout(_, earlier) = queued.operation else { continue }
+            if earlier.changed.contains(.activityID) { waiting = [] } else { waiting.append((queued, earlier)) }
         }
-        try enqueue(.updateWorkout(localID: localID, change: waiting?.merged(with: change) ?? change))
+        let whole = (waiting.map(\.change) + [change]).reduce(WorkoutChange(shown, changed: [])) { $0.merged(with: $1) }
+        for earlier in waiting { modelContext.delete(earlier.row) }
+        modelContext.insert(try PendingOperation(operation: .updateWorkout(localID: localID, change: whole)))
         try showQueued(on: row)
         try modelContext.save()
     }
@@ -171,6 +175,12 @@ extension SyncStore {
     public func deleteWorkout(_ localID: UUID) throws {
         guard let row = try workout(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.workoutKey(localID))
+        // Sent where the first change of its activity was, which it replaces: another workout may be
+        // attached to that one since.
+        var freed = queued.first { row in
+            guard row.id != sending, case let .updateWorkout(_, change) = row.operation else { return false }
+            return change.changed.contains(.activityID)
+        }?.createdAt
         var addStays = dropQueued(queued, butAdd: OutboxOperation.workoutKey(localID) + "add")
         // One given up on may be there all the same: only adding it again tells, and gives its id.
         if !addStays, row.mayBeStored {
@@ -178,15 +188,26 @@ extension SyncStore {
             let copied = try hasDeletedExercise(fields.entries) ? fields.startedFrom : nil
             try enqueue(.addWorkout(localID: localID, fields: fields, routineID: copied))
             addStays = true
+            freed = nil  // the delete goes after this add
         }
         if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
             row.refusal = nil  // so a refused delete shows the server's
-            try enqueue(.deleteWorkout(localID: localID))
+            let delete = OutboxOperation.deleteWorkout(localID: localID)
+            try removeOperations(forKey: delete.entityKey)
+            modelContext.insert(try PendingOperation(operation: delete, createdAt: freed ?? .now))
             try showQueued(on: row)
         }
         try modelContext.save()
+    }
+
+    /// An activity has one workout at most: throws when another has this one, as far as it's known here.
+    private func checkIsFree(_ activityID: UUID?, for localID: UUID) throws {
+        guard let activityID else { return }
+        if try modelContext.fetch(CachedWorkout.of(activity: activityID)).contains(where: { $0.localID != localID }) {
+            throw WorkoutRules.Problem.activityTaken
+        }
     }
 
     /// What clearing this phone would lose: the changes queued, and workouts the server refused.

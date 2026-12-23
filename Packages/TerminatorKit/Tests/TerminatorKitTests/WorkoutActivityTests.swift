@@ -1,0 +1,150 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import TerminatorKit
+
+/// Attaching a workout to an activity, and which ones are offered.
+extension StoreSuites.WorkoutSyncTests {
+    private func activities() throws -> [UUID] {
+        let ids = server.withState { $0.activities.map(\.id) }
+        try #require(ids.count > 1)
+        return ids
+    }
+
+    private func onServer(_ name: String) -> WorkoutFields? { onServer().first { $0.fields.name == name }?.fields }
+
+    // MARK: Attaching
+
+    @Test func oneOnItsOwnIsAttachedAndDetached() async throws {
+        let run = try activities()[0]
+        addOnTheWeb("A", daysAgo: 3)
+        let engine = try await makeEngine()
+        try await engine.refreshWorkouts()
+        server.isOffline = true
+        try await edit(engine, try row("A")) { $0.activityID = run }
+        #expect(try row("A").activityID == run)  // at once
+        server.isOffline = false
+        await engine.sync()
+        #expect(onServer("A")?.activityID == run && onServer("A")?.doneOn == day(3))  // its day stays
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        await engine.sync()
+        #expect(onServer("A") != nil && onServer("A")?.activityID == nil)
+        #expect(try issues().isEmpty)
+    }
+
+    @Test func oneWithAWorkoutIsRefusedHereAndNothingIsQueued() async throws {
+        let run = try activities()[0]
+        addOnTheWeb("A", activityID: run)
+        addOnTheWeb("B")
+        let engine = try await makeEngine()
+        try await engine.refreshWorkouts()
+        await #expect(throws: WorkoutRules.Problem.activityTaken) { try await edit(engine, try row("B")) { $0.activityID = run } }
+        #expect(try queued() == 0 && row("B").activityID == nil)
+        try await edit(engine, try row("A")) { $0.note = "Its own is no bother" }
+        #expect(try queued() == 1)
+    }
+
+    @Test func oneTakenOnTheWebMeanwhileIsUndone() async throws {
+        let run = try activities()[0]
+        addOnTheWeb("B")
+        let engine = try await makeEngine()
+        try await engine.refreshWorkouts()
+        addOnTheWeb("Theirs", activityID: run)
+        try await edit(engine, try row("B")) { $0.activityID = run }
+        await engine.sync()
+        #expect(try row("B").activityID == nil && row("B").syncState == .synced)
+        #expect(try issues().first?.contains("has a workout already") == true)
+    }
+
+    enum Later: CaseIterable { case nothing, rename, renameTwice, moveOn, delete }
+
+    /// The one that had it is changed again after another took its place: still sent first.
+    @Test(arguments: Later.allCases, [false, true])
+    func anActivityHandedOverOfflineArrivesInOrder(later: Later, isNew: Bool) async throws {
+        let (run, other) = (try activities()[0], try activities()[1])
+        addOnTheWeb("A", activityID: run)
+        if !isNew { addOnTheWeb("B") }
+        let engine = try await makeEngine()
+        try await engine.refreshWorkouts()
+        server.isOffline = true
+        try await edit(engine, try row("A")) { $0.note = "Before" }
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        if isNew {
+            try await engine.store.addWorkout(WorkoutFields(name: "B", doneOn: today, activityID: run))
+        } else {
+            try await edit(engine, try row("B")) { $0.activityID = run }
+        }
+        switch later {
+        case .nothing: break
+        case .rename: try await edit(engine, try row("A")) { $0.name = "A2" }
+        case .renameTwice:
+            try await edit(engine, try row("A")) { $0.name = "A1" }
+            try await edit(engine, try row("A1")) { $0.name = "A2" }
+            #expect(try queued() == 3)  // both names as one
+        case .moveOn: try await edit(engine, try row("A")) { $0.activityID = other }
+        case .delete: try await engine.store.deleteWorkout(try row("A").localID)
+        }
+        server.isOffline = false
+        await engine.sync()
+        #expect(try issues().isEmpty && queued() == 0)
+        #expect(onServer("B")?.activityID == run)
+        let first = onServer("A") ?? onServer("A2")
+        #expect((first == nil) == (later == .delete))
+        if let first {
+            #expect(first.activityID == (later == .moveOn ? other : nil) && first.note == "Before")
+            #expect(first.name == ([.rename, .renameTwice].contains(later) ? "A2" : "A"))
+        }
+        #expect(try rows().allSatisfy { $0.syncState == .synced })
+    }
+
+    // MARK: Which are offered
+
+    private func offered(
+        _ starts: [(String, String?)], on day: String = "2026-03-08", timeZone: String? = "America/Los_Angeles",
+        keeping kept: [String] = [], taken: [String] = [], deleted: [String] = []
+    ) throws -> [String?] {
+        let context = ModelContext(container)
+        var ids: [String: UUID] = ["gone": UUID()]
+        let sample = try #require(server.withState { $0.activities.first })
+        for (index, (name, start)) in starts.enumerated() {
+            var dto = sample
+            (dto.id, dto.stravaID) = (UUID(), Int64(index))
+            dto.startDate = try start.map { try Date($0, strategy: .iso8601) }
+            ids[name] = dto.id
+            let row = CachedActivity(dto: dto)
+            row.displayName = name
+            if deleted.contains(name) { row.syncState = .pendingDelete }
+            context.insert(row)
+            if taken.contains(name) {
+                let fields = WorkoutFields(doneOn: today, activityID: dto.id)
+                context.insert(try CachedWorkout(localID: UUID(), fields: fields, createdAt: .now))
+            }
+        }
+        try context.save()
+        return try WorkoutActivityChoice.offered(
+            on: try #require(DayKey(rawValue: day)), timeZone: timeZone, keeping: kept.compactMap { ids[$0] }, in: context
+        ).map(\.name)
+    }
+
+    /// The day the clocks go forward there is 23 hours: from 08:00 to 07:00 UTC.
+    @Test func thoseOfTheAccountsDayEarliestFirst() throws {
+        let starts = [
+            ("last", "2026-03-09T06:59:59Z"), ("next day", "2026-03-09T07:00:00Z"), ("first", "2026-03-08T08:00:00Z"),
+            ("day before", "2026-03-08T07:59:59Z"), ("undated", nil)
+        ]
+        #expect(try offered(starts) == ["first", "last"])
+    }
+
+    @Test func notOnesWithAWorkoutOrBeingDeleted() throws {
+        let noon = "2026-03-08T19:00:00Z"
+        #expect(try offered([("free", noon), ("taken", noon), ("deleted", noon)], taken: ["taken"], deleted: ["deleted"]) == ["free"])
+    }
+
+    @Test func itsOwnStaysWhateverItsDay() throws {
+        let starts = [("morning", "2026-03-08T15:00:00Z"), ("its own", "2026-03-08T19:00:00Z"), ("older", "2026-02-01T19:00:00Z")]
+        let kept = ["older", "older", "its own", "gone"]
+        #expect(try offered(starts, keeping: kept, taken: ["its own", "older"]) == ["older", nil, "morning", "its own"])
+    }
+
+    @Test func noneThatDay() throws { #expect(try offered([]).isEmpty) }
+}

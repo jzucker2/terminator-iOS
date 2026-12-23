@@ -53,9 +53,9 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
-- [ ] **Workouts, further**: attach one logged on its own to an activity (the form can only detach one;
-  the server takes both), start one from the last time's sets, and log as you go, with a rest timer.
-  To decide: which of them are worth it now that routines exist.
+- [ ] **Workouts, further**: start one from the last time's sets, and log as you go, with a rest timer.
+  To decide: which of them are worth it now that routines exist. (Attaching one to an activity
+  shipped in 0.50.0, from the workout's form; an activity's page could offer that day's workouts too.)
 - [ ] **Exercises in "Open in the app" and "Open on the server"**, once the server has the links' cases
   (`tests/app_link_cases.json`).
 
@@ -224,6 +224,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Attach a workout to an activity** (0.50.0): a workout logged on its own can be given its activity,
+  when it's logged or later: the form offers that day's activities that have no workout yet, and
+  "None" takes it off again. It works offline, and changes to what's attached reach the server in the
+  order they were made, so an activity passed from one workout to another isn't refused.
 - [x] **Settings redrawing without end: the rest of it** (0.49.1): SwiftUI took Settings for a new view each time it
   looked at it, so it was drawn twice as it opened, and could have gone on. It's now opened
   behind a view that holds nothing, and is drawn once, even with the query that made it loop in 0.48.0

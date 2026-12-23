@@ -269,7 +269,16 @@ server's with the queue on top, and an edit sends only the fields changed, its e
 sets always whole, as the server replaces them. A workout names its exercises by their local ids,
 swapped for the server's as it's sent (`SyncStore.workoutToSend`): one made offline and used at once
 was sent before it. Weights are kilograms everywhere but on screen, and one left as it was in the form goes
-back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`). The day can't be
+back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`).
+
+An activity has one workout at most, so the order in which workouts are attached and detached
+matters: taken off one and given to another offline, the first must reach the server first. So a
+queued edit that changes the activity keeps its place, and later edits are queued after it rather
+than merged with it; a delete that replaces such an edit takes its place. The form offers the
+day's activities without a workout, as far as the phone knows (`WorkoutActivityChoice`); one
+taken on the web meanwhile is refused, and undone with a `SyncIssue`.
+
+The day can't be
 after today in the account's time zone, as the server has it. For an account without one that's the
 server's own, which `GET /home` without a `tz` answers in: it's read with the workouts and kept
 beside the `/changes` cursor (`SyncEngine.serverTimeZone`), though a refusal, which forgets the cursor, leaves it, and until it's known the phone's is used.
