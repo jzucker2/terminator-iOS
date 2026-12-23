@@ -90,11 +90,15 @@ extension SyncStore {
         let tidy = try RoutineRules.validated(edit.applied(to: shown), changed: edit.changed)
         let change = RoutineChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
-        var waiting: RoutineChange?
-        for queued in try operations(withPrefix: OutboxOperation.routineKey(localID)) where queued.id != sending {
-            if case let .updateRoutine(_, earlier) = queued.operation { waiting = waiting?.merged(with: earlier) ?? earlier }
+        var whole = change
+        if let last = try newestOperation(withPrefix: OutboxOperation.routineKey(localID)),
+           case let .updateRoutine(_, earlier) = last.operation {
+            whole = earlier.merged(with: change)
+            modelContext.delete(last)
         }
-        try enqueue(.updateRoutine(localID: localID, change: waiting?.merged(with: change) ?? change))
+        // By the server's ids where they're known: once one is deleted, nothing here has it.
+        whole.fields.entries = try entriesToSend(whole.fields.entries)
+        modelContext.insert(try PendingOperation(operation: .updateRoutine(localID: localID, change: whole)))
         try showQueued(on: row)
         try modelContext.save()
     }

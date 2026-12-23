@@ -272,9 +272,9 @@ was sent before it. Weights are kilograms everywhere but on screen, and one left
 back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`).
 
 An activity has one workout at most, so the order in which workouts are attached and detached
-matters: taken off one and given to another offline, the first must reach the server first. So a
-queued edit that changes the activity keeps its place, and later edits are queued after it rather
-than merged with it; a delete leaves
+matters: taken off one and given to another offline, the first must reach the server first. So an
+edit that changes the activity is queued on its own, never merged, which also means that a refusal
+of it undoes nothing else; a delete leaves
 the first of them, only to detach, and goes last itself (`SyncStore.keepDetaching`), since a routine copied
 from the workout may need it there. The form offers the
 day's activities without a workout, as far as the phone knows (`WorkoutActivityChoice`); one
@@ -400,7 +400,9 @@ Operations on the same thing are merged: each has an `entityKey`
 `injury:<id>:update`), and a new one replaces any queued for that key, so two renames made offline send only the last. Edits are the
 exception: each changes only some fields (sport type, gear, description, commute, trainer),
 so a new one is merged into the one queued (`ActivityEdit.merged(with:)`), and changing the
-sport and then the gear offline sends both in one `PATCH`.
+sport and then the gear offline sends both in one `PATCH`. A workout's or routine's edit is merged only
+with the change queued last of all (`SyncStore.newestOperation`, 0.50.0): merged with an earlier one it
+would move that one behind what came in between, the delete of an exercise in it, say, and be refused.
 
 The operation being sent is never replaced or merged into (`SyncStore.beginSending` marks it):
 a change made meanwhile is queued beside it, so its answer, or its refusal, still finds it, and

@@ -80,7 +80,7 @@ extension StoreSuites.WorkoutSyncTests {
         case .renameTwice:
             try await edit(engine, try row("A")) { $0.name = "A1" }
             try await edit(engine, try row("A1")) { $0.name = "A2" }
-            #expect(try queued() == 3)  // both names as one
+            #expect(try queued() == 4)  // both names as one, after the note, A's detaching and B
         case .moveOn: try await edit(engine, try row("A")) { $0.activityID = other }
         case .delete: try await engine.store.deleteWorkout(try row("A").localID)
         }
@@ -227,6 +227,80 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(server.withState { fromRoutine ? $0.routines.isEmpty : !$0.exercises.all.contains { $0.fields.name == "Mine" } })
     }
 
+    enum Second: CaseIterable { case note, sets, attach, detach }
+
+    /// Saved offline with an exercise, which is then deleted, and then changed again.
+    @Test(arguments: Second.allCases) func anEarlierSaveIsSentBeforeWhatCameAfterIt(second: Second) async throws {
+        let (run, other) = (try activities()[0], try activities()[1])
+        addOnTheWeb("A", activityID: second == .detach ? other : nil)
+        let engine = try await makeEngine()
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        await engine.sync()
+        server.isOffline = true
+        try await edit(engine, try row("A")) {
+            $0.entries = [WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])]
+        }
+        try await engine.store.deleteExercise(mine)
+        try await edit(engine, try row("A")) {
+            switch second {
+            case .note: $0.note = "Later"
+            case .sets: $0.entries[0].sets.append(WorkoutSet(reps: 18))
+            case .attach: $0.activityID = run
+            case .detach: $0.activityID = nil
+            }
+        }
+        #expect(try queued() == 3)
+        server.isOffline = false
+        await engine.sync()
+        #expect(try issues().isEmpty && queued() == 0)
+        let sent = try #require(onServer("A"))
+        #expect(sent.entries.first?.sets.map(\.reps) == (second == .sets ? [17, 18] : [17]))
+        #expect(sent.activityID == (second == .attach ? run : nil) && sent.note == (second == .note ? "Later" : nil))
+        #expect(try row("A").syncState == .synced && row("A").fields.entries.count == 1)
+    }
+
+    @Test func aRefusedAttachmentKeepsAnEarlierSave() async throws {
+        let run = try activities()[0]
+        addOnTheWeb("A")
+        let engine = try await makeEngine()
+        await engine.sync()
+        server.isOffline = true
+        let squat = try entry("Barbell Squat", [WorkoutSet(reps: 17)])
+        try await edit(engine, try row("A")) { $0.entries = [squat] }
+        try await edit(engine, try row("A")) { $0.activityID = run }
+        addOnTheWeb("Theirs", activityID: run)
+        server.isOffline = false
+        await engine.sync()
+        #expect(try row("A").fields.entries.first?.sets.first?.reps == 17 && row("A").activityID == nil)
+        #expect(onServer("A")?.entries.first?.sets.first?.reps == 17)
+        #expect(try issues().count == 1)
+    }
+
+    @Test func aRoutinesEarlierSaveIsSentFirstToo() async throws {
+        let engine = try await makeEngine()
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        let id = try await engine.store.addRoutine(RoutineFields(name: "R"))
+        await engine.sync()
+        server.isOffline = true
+        let before = RoutineFields(name: "R")
+        var saved = before
+        saved.entries = [WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])]
+        try await engine.store.updateRoutine(id, from: before, to: saved)
+        try await engine.store.deleteExercise(mine)
+        var renamed = saved
+        for name in ["S", "T"] {
+            let old = renamed
+            renamed.name = name
+            try await engine.store.updateRoutine(id, from: old, to: renamed)
+        }
+        #expect(try queued() == 3)  // both names as one
+        server.isOffline = false
+        await engine.sync()
+        #expect(try issues().isEmpty && queued() == 0)
+        let sent = server.withState { $0.routines.first { $0.fields.name == "T" } }
+        #expect(sent?.fields.entries.first?.sets.first?.reps == 17)
+    }
+
     /// Its sets were the rest of a routine's copy, still to be sent when it was attached.
     @Test func aRefusedAttachmentKeepsWhatWasLoggedFromARoutine() async throws {
         let run = try activities()[0]
@@ -244,12 +318,9 @@ extension StoreSuites.WorkoutSyncTests {
         addOnTheWeb("Theirs", activityID: run)
         server.withState { $0.failingRoutes = [:] }
         await engine.sync(.everything)
-        let kept = try row("A")
-        #expect(kept.fields.entries.first?.sets.first?.reps == 17)
-        #expect(kept.refusal?.contains("has a workout already") == true)
-        try await edit(engine, kept) { $0.activityID = nil }
-        await engine.sync(.everything)
-        #expect(onServer("A")?.entries.first?.sets.first?.reps == 17)
+        #expect(try row("A").fields.entries.first?.sets.first?.reps == 17)
+        #expect(try issues().contains { $0.contains("has a workout already") })
+        #expect(onServer("A")?.entries.first?.sets.first?.reps == 17 && onServer("A")?.activityID == nil)
     }
 
     // MARK: Which are offered

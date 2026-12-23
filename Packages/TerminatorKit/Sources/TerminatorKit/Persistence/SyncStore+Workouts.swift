@@ -157,17 +157,15 @@ extension SyncStore {
         let tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
         let change = WorkoutChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
-        // Not with one that attached or detached it: that keeps its place, since another workout
-        // attached to the same activity after it is refused if it's sent before it.
-        var waiting: [(row: PendingOperation, change: WorkoutChange)] = []
-        for queued in try operations(withPrefix: OutboxOperation.workoutKey(localID)) where queued.id != sending {
-            guard case let .updateWorkout(_, earlier) = queued.operation else { continue }
-            if earlier.changed.contains(.activityID) { waiting = [] } else { waiting.append((queued, earlier)) }
+        // Attaching or detaching it goes on its own, so a refusal undoes nothing else.
+        var whole = change
+        if !change.changed.contains(.activityID), let last = try newestOperation(withPrefix: OutboxOperation.workoutKey(localID)),
+           case let .updateWorkout(_, earlier) = last.operation, !earlier.changed.contains(.activityID) {
+            whole = earlier.merged(with: change)
+            modelContext.delete(last)
         }
-        // From the oldest, which says when it's the rest of a routine's copy (`startedFrom`).
-        var whole = waiting.first?.change ?? change
-        for newer in waiting.dropFirst().map(\.change) + [change] { whole = whole.merged(with: newer) }
-        for earlier in waiting { modelContext.delete(earlier.row) }
+        // By the server's ids where they're known: once one is deleted, nothing here has it.
+        whole.fields.entries = try entriesToSend(whole.fields.entries)
         modelContext.insert(try PendingOperation(operation: .updateWorkout(localID: localID, change: whole)))
         try showQueued(on: row)
         try modelContext.save()
