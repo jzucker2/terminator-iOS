@@ -15,7 +15,7 @@ extension AppModel {
     /// launch the saved data is replaced with data no version matches, and Start Over's alert
     /// shows. Refused while changes wait to be sent, since starting over would lose them.
     func askToBreakSavedData(defaults: UserDefaults = .standard) async throws(BreakRefusal) {
-        let waiting = (try? await engine?.store.pendingCount()) ?? 0
+        let waiting = (try? await engine?.store.unsentCount()) ?? 0
         guard waiting == 0 else { throw .changesWaiting(waiting) }
         TerminatorStore.askToBreak(defaults: defaults)
     }

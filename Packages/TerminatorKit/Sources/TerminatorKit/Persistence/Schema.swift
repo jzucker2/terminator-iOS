@@ -426,7 +426,7 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
          SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
          SchemaV14.self, SchemaV15.self, SchemaV16.self, SchemaV17.self,
-         SchemaV18.self]
+         SchemaV18.self, SchemaV19.self]
     }
 
     public static var stages: [MigrationStage] {
@@ -441,7 +441,7 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
         // conditions too, each activity's page reading its own, and its switches till the pull.
         // SchemaV15's routes and SchemaV16's conditions summaries likewise: the first pull after
         // each, a full one, fills them. SchemaV17's name presets start empty, till the next pull.
-        // SchemaV18's exercises too, till their screen opens.)
+        // SchemaV18's exercises too, till their screen opens, and SchemaV19's workouts.)
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -459,7 +459,8 @@ public enum TerminatorMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV14.self, toVersion: SchemaV15.self),
             .lightweight(fromVersion: SchemaV15.self, toVersion: SchemaV16.self),
             .lightweight(fromVersion: SchemaV16.self, toVersion: SchemaV17.self),
-            .lightweight(fromVersion: SchemaV17.self, toVersion: SchemaV18.self)
+            .lightweight(fromVersion: SchemaV17.self, toVersion: SchemaV18.self),
+            .lightweight(fromVersion: SchemaV18.self, toVersion: SchemaV19.self)
         ]
     }
 }

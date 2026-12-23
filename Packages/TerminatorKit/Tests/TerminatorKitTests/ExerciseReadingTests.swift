@@ -73,7 +73,7 @@ extension StoreSuites {
             try await engine.refreshExercises()
             #expect(asked("GET exercises") == 10)  // the user's own, those they changed, and the two counts
             server.withState {
-                $0.serverVersion = "0.92.0"
+                $0.serverVersion = "0.99.0"
                 $0.exercises.library.removeAll { $0.fields.name == "Plank" }
             }
             try await engine.refreshExercises()
@@ -187,7 +187,7 @@ extension StoreSuites {
         @Test func aListThatNeverHoldsStillIsGivenUpAndKeepsWhatsThere() async throws {
             let engine = try await makeEngine(pageSize: 4)
             server.withState { state in
-                state.serverVersion = "0.92.0"
+                state.serverVersion = "0.99.0"
                 state.exercises.afterPage = { exercises in
                     let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Aaa"))
                     exercises.theirs[added.id] = added
@@ -197,7 +197,7 @@ extension StoreSuites {
             await #expect(throws: APIError.self) { try await engine.refreshExercises() }
             #expect(asked("GET exercises") == before + 6)  // two pages, three times
             #expect(try rows().count == 8)
-            #expect(try await engine.store.exerciseLibraryVersion() != "0.92.0")
+            #expect(try await engine.store.exerciseLibraryVersion() != "0.99.0")
         }
 
         @Test func loggingOutForgetsThem() async throws {

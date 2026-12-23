@@ -7,6 +7,9 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
+    /// Workouts only on this phone. Counted, not queried: with a filtered `@Query` here, on a screen
+    /// a `navigationDestination` opens, SwiftUI made this view again without end (0.48.0).
+    @State private var refused = 0
     @Query(sort: \SyncIssue.createdAt, order: .reverse) private var issues: [SyncIssue]
     @State private var confirmingLogOut = false
     @State private var confirmingLogOutEverywhere = false
@@ -57,6 +60,7 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         // Alerts, with Cancel spelled out: a confirmation dialog shows as a popover on iPad,
         // which has no Cancel button.
+        .task(id: pending.count) { refused = await model.refusedWorkouts() }
         .alert("Log out?", isPresented: $confirmingLogOut) {
             Button("Cancel", role: .cancel) {}
             Button("Log out", role: .destructive) { Task { await model.logOut() } }
@@ -82,8 +86,9 @@ struct SettingsView: View {
 
     private var logOutWarning: String {
         let base = "This phone stops getting notifications, and its saved data is removed."
-        guard !pending.isEmpty else { return base }
-        return base + " \(pending.count) change(s) haven't been sent yet and will be lost."
+        let unsent = pending.count + refused
+        guard unsent > 0 else { return base }
+        return base + " \(unsent) change(s) haven't been sent yet and will be lost."
     }
 
     private var accountSection: some View {
@@ -217,6 +222,7 @@ struct DeleteAccountSheet: View {
 struct DeveloperSettingsView: View {
     @Environment(AppModel.self) private var model
     @Query private var pending: [PendingOperation]
+    @State private var refused = 0  // as in SettingsView
     @State private var changes = 0
     @State private var confirmingReset = false
     @State private var confirmingSwitch = false
@@ -326,6 +332,7 @@ struct DeveloperSettingsView: View {
             }
         }
         .navigationTitle("Developer")
+        .task(id: pending.count) { refused = await model.refusedWorkouts() }
         .confirmationDialog("Reset local data?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) {
                 Task {
@@ -334,9 +341,9 @@ struct DeveloperSettingsView: View {
                 }
             }
         } message: {
-            Text(pending.isEmpty
+            Text(pending.isEmpty && refused == 0
                 ? "Everything is downloaded again from the server."
-                : "\(pending.count) change(s) haven't been sent yet and will be lost.")
+                : "\(pending.count + refused) change(s) haven't been sent yet and will be lost.")
         }
         .confirmationDialog("Break saved data?", isPresented: $confirmingBreak, titleVisibility: .visible) {
             Button("Break at next launch", role: .destructive) { Task { await breakSavedData() } }
@@ -346,9 +353,9 @@ struct DeveloperSettingsView: View {
         .confirmationDialog("Switch server?", isPresented: $confirmingSwitch, titleVisibility: .visible) {
             Button("Log out", role: .destructive) { Task { await model.logOut() } }
         } message: {
-            Text(pending.isEmpty
+            Text(pending.isEmpty && refused == 0
                 ? "You'll be logged out, then you can log in to another server."
-                : "You'll be logged out. \(pending.count) change(s) haven't been sent yet and will be lost.")
+                : "You'll be logged out. \(pending.count + refused) change(s) haven't been sent yet and will be lost.")
         }
     }
 }

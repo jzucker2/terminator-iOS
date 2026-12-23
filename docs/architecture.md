@@ -247,6 +247,25 @@ field stays, and only those are checked, since a newer server may allow what thi
 doesn't. Changes queued for the same one are merged, the newest winning, but never across an undo. The search and its order are the
 server's (`ExerciseFilter`).
 
+Workouts (`CachedWorkout`, 0.48.0) aren't in `GET /changes` either, so they too are read as a
+screen opens, in the same way (`SyncEngine.startRead`: inside a sync, after the queue, each read
+with its own error). Workouts, from Profile, reads the latest 100 and then older ones as it scrolls,
+going back by day (`last=`) rather than by offset, so one added or deleted meanwhile doesn't make
+it miss another. A cached one not among those of the days just read was deleted elsewhere, and
+goes; the last day of a page may go on in the next, so it waits for that. An activity's page reads its
+own (`activity_id=`), and by its id one that was the activity's and isn't any more. A row shows the
+server's with the queue on top, and an edit sends only the fields changed, its exercises and
+sets always whole, as the server replaces them. A workout names its exercises by their local ids,
+swapped for the server's as it's sent (`SyncStore.workoutToSend`): one made offline and used at once
+was sent before it. Weights are kilograms everywhere but on screen, and one left as it was in the form goes
+back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`). The day can't be
+after today in the account's time zone, as the server has it.
+
+**A workout the server refuses to add is kept**, unlike other refused changes: it may be all there
+is of an hour's sets. It stays on the phone with why (`CachedWorkout.refusal`), nothing queued, and
+saving it again sends it again. Logging out, resetting and "Break saved data" count it among what
+would be lost (`SyncStore.unsentCount`).
+
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
 activities as the server's filters would match them (`unknown` for no sport, `none` for no
 gear), so it works offline. Its totals (`GET /activities/totals`) send the same filter and are
@@ -479,6 +498,8 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /exercises` (0.47.0) | Safe: each sends its local id as `client_id` (the server's 0.91.0); a refresh that brings it before its answer matches it by the same id |
 | `PATCH /exercises/{id}`, `DELETE /exercises/{id}` | Safe: they set the fields given, or delete what may be gone. Undoing changes then reads the library's again (`GET`), and both are sent again if that answer is lost |
+| `POST /workouts` (0.48.0) | Safe: each sends its local id as `client_id`; a refresh that brings it before its answer matches it by the same id. One refused or given up on and then changed is sent again with that id, followed by the change, since the server answers an id it knows with the one it stored |
+| `PATCH /workouts/{id}`, `DELETE /workouts/{id}` | Safe: they set the fields given (exercises and sets all together), or delete what may be gone |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
 | `POST /admin/invites` (0.38.0) | Safe: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |

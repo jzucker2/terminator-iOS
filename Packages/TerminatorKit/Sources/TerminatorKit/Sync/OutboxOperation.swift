@@ -37,6 +37,10 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     case updateExercise(localID: UUID, change: ExerciseChange)
     /// `undoes`: the user's changes to one of the library's, which stays.
     case deleteExercise(localID: UUID, undoes: Bool)
+    /// Workouts likewise.
+    case addWorkout(localID: UUID, fields: WorkoutFields)
+    case updateWorkout(localID: UUID, change: WorkoutChange)
+    case deleteWorkout(localID: UUID)
 
     /// What it changes. A later change to the same thing replaces (or cancels) it.
     public var entityKey: String {
@@ -75,6 +79,12 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             Self.exerciseKey(id) + "update"
         case let .deleteExercise(id, _):
             Self.exerciseKey(id) + "delete"
+        case let .addWorkout(id, _):
+            Self.workoutKey(id) + "add"
+        case let .updateWorkout(id, _):
+            Self.workoutKey(id) + "update"
+        case let .deleteWorkout(id):
+            Self.workoutKey(id) + "delete"
         }
     }
 
@@ -98,6 +108,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         case .addExercise: "add an exercise"
         case .updateExercise: "change an exercise"
         case let .deleteExercise(_, undoes): undoes ? "undo changes to an exercise" : "delete an exercise"
+        case .addWorkout: "add a workout"
+        case .updateWorkout: "change a workout"
+        case .deleteWorkout: "delete a workout"
         }
     }
 
@@ -108,6 +121,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
 
     /// What every operation on an exercise starts its key with.
     static func exerciseKey(_ id: UUID) -> String { "exercise:\(id.uuidString):" }
+
+    /// What every operation on a workout starts its key with.
+    static func workoutKey(_ id: UUID) -> String { "workout:\(id.uuidString):" }
 
     /// What every name preset change starts its key with.
     static let namePresetsKeyPrefix = "namePresets:"
@@ -120,6 +136,13 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     var isExercise: Bool {
         switch self {
         case .addExercise, .updateExercise, .deleteExercise: true
+        default: false
+        }
+    }
+
+    var isWorkout: Bool {
+        switch self {
+        case .addWorkout, .updateWorkout, .deleteWorkout: true
         default: false
         }
     }
@@ -167,6 +190,8 @@ public enum OperationOutcome: Sendable {
     /// Added, changed, or back to the library's.
     case exerciseSaved(localID: UUID, ExerciseDTO)
     case exerciseDeleted(localID: UUID)
+    case workoutSaved(localID: UUID, WorkoutDTO)
+    case workoutDeleted(localID: UUID)
     /// Nothing to send any more (a change to an injury that was never added): just drop it.
     case skipped
 }

@@ -129,7 +129,7 @@ public enum ExerciseRules {
     }
 
     /// Text over several lines, without control characters but those.
-    private static func text(_ value: String?) -> String? {
+    static func text(_ value: String?) -> String? {
         let lines = (value ?? "").replacing("\r\n", with: "\n").replacing("\r", with: "\n")
         var kept = String.UnicodeScalarView()
         kept.append(contentsOf: lines.unicodeScalars.filter {

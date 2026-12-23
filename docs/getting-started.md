@@ -12,7 +12,7 @@ getting an account on it.
   and the Makefile uses them ahead of any others. [Homebrew](https://brew.sh), for gitleaks
   (the pre-commit hook's secret scan).
 - [uv](https://docs.astral.sh/uv/), only to build this site (`make docs`).
-- A terminator server, **0.91.0 or later**: [run one locally](#run-the-backend-locally), or use
+- A terminator server, **0.92.0 or later**: [run one locally](#run-the-backend-locally), or use
   one you've deployed ([the server's docs](https://jzucker2.github.io/terminator/) say how), or
   [try the app without one](#try-it-without-a-server). The app supports the server's current
   version; older servers aren't supported, and with one older than a release needs it can't
@@ -25,6 +25,7 @@ above it does.
 
 | App | Oldest server | Why |
 | --- | --- | --- |
+| 0.48.0 | 0.92.0 | Logging workouts (`/workouts`) |
 | 0.47.0 | 0.91.0 | The library of exercises and yoga poses (`/exercises`) |
 | 0.43.0 | 0.88.0 | Following "Look up missing" until its lookups are done (`GET /activities/conditions/lookup-missing`), with each activity's conditions summary (`conditions_summary`) always sent |
 | 0.40.0 | 0.86.0 | Weather and air quality from every source (`weather_sources`, `air_quality_sources`, `look_up_open_meteo`) and which sources the server offers (`conditions` in `GET /client-config`); with crash reports counted apart (`source`) and grouped (`signature`), and Records' years (`years`) always sent |

@@ -59,8 +59,13 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
-- [ ] **Log what you did, and routines** (sets, reps, weight, holds): the server's next two steps,
-  each with an issue here when it's built. Both will refer to an exercise by the `id` it's cached with.
+- [ ] **Workout totals and each exercise's progress**
+  ([#86](https://github.com/jzucker2/terminator-iOS/issues/86)): the server's 0.93.0 works them out.
+  It builds on 0.48.0's workouts, and raises the oldest server supported.
+- [ ] **Routines** (a workout to repeat): the server's next step, with an issue here when it's built.
+- [ ] **Workouts, further**: attach one logged on its own to an activity (the form can only detach one;
+  the server takes both), start one from the last time's sets, and log as you go, with a rest timer.
+  To decide: which of them are worth it once routines exist.
 - [ ] **Exercises in "Open in the app" and "Open on the server"**, once the server has the links' cases
   (`tests/app_link_cases.json`).
 
@@ -187,6 +192,14 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
+- [ ] **Settings redrawing without end: the rest of it** (found and fixed for Settings while building 0.48.0,
+  never released): a filtered `@Query` directly on a screen `navigationDestination` opens made SwiftUI
+  make the screen again thousands of times, at 100% CPU. Settings now counts in a `.task` instead. Left
+  to do: watch the CPU on the two other screens opened that way with a filtered query, an injury's page
+  (`InjuryDetailView`, from a check-in reminder) and a sport's name presets (`SportPresetsView`); see whether the filtered query inside Settings'
+  weather section (`ConditionsSettingsSection`) has any part in "Settings keeps the app busy as it opens"
+  above, which isn't known; and find a cheap check that catches it (a lint rule can't tell how a
+  screen is opened), since only the UI tests' timeouts did.
 - [ ] **A second tap on Save never does it twice** (found reviewing 0.47.0): a form that adds
   something makes a new id each time it saves, so two quick taps add two, and the server can't tell
   they're one. The exercise form is fixed: it makes the id once, as it opens, and the store ignores an
@@ -240,6 +253,12 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Log workouts: exercises with their sets, for an activity or on their own** (0.48.0;
+  [#84](https://github.com/jzucker2/terminator-iOS/issues/84)): from an activity's page, which then
+  shows it, or from Profile › Workouts, with exercises and poses picked from the library, each set's
+  reps, weight (in the user's units) and seconds, and notes. Adding, changing and deleting work
+  offline. One the server refuses is kept on the phone with why, to put right and save again. The
+  oldest server supported is now 0.92.0.
 - [x] **Browse the exercise library, change it and add your own** (0.47.0;
   [#83](https://github.com/jzucker2/terminator-iOS/issues/83)): Exercises, from Profile, has the
   server's 897 exercises and 290 yoga poses, searched and filtered on the phone, each with a page and

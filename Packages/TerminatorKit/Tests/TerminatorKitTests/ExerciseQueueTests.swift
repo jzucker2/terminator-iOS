@@ -89,7 +89,7 @@ extension StoreSuites {
             #expect(try plank().original != nil)
             let id = try plank().localID
             server.withState { state in
-                state.serverVersion = "0.92.0"
+                state.serverVersion = "0.99.0"
                 for index in state.exercises.library.indices where state.exercises.library[index].id == id {
                     state.exercises.library[index].fields.description = "New instructions"
                 }
@@ -158,7 +158,7 @@ extension StoreSuites {
             let before = server.requests
             let result = try await engine.startRefreshThenStop()
             #expect(throws: CancellationError.self) { try result.get() }
-            #expect(await engine.exercisesRefresh == nil)
+            #expect(await engine.screenReads.running.isEmpty)
             #expect(server.requests == before)
             #expect(try await engine.store.pendingCount() == 1)
             try await engine.refreshExercises()  // and one after it goes as usual
@@ -191,7 +191,7 @@ extension StoreSuites {
 private extension SyncEngine {
     /// With nothing in between: its task can't have begun.
     func startRefreshThenStop() async throws -> Result<Void, any Error> {
-        let task = try startExercisesRefresh()
+        let task = try startRead(.exercises)
         await cancelSyncs()
         return await task.result
     }
@@ -206,7 +206,7 @@ private extension SyncEngine {
     func refreshAtOnce(_ count: Int, releasing gate: RequestGate) async -> [Result<Void, any Error>] {
         let tasks = (0..<count).map { _ in Task { try await refreshExercises() } }
         await gate.arrival(of: "GET /version")
-        await Task { _ = exercisesRefresh }.value  // on this actor, after those before it
+        await Task { _ = screenReads.running.count }.value  // on this actor, after those before it
         gate.release("GET /version")
         var results: [Result<Void, any Error>] = []
         for task in tasks { results.append(await task.result) }

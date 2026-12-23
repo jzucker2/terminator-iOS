@@ -102,8 +102,16 @@ server's made-up data (`make screenshots`).
 
   <img src="images/exercises.png" alt="Exercises: the library, with search, the filter and +" width="240">
   <img src="images/exercise.png" alt="A yoga pose's page: its names, what it works and how it's done" width="240">
+- **Workouts:** log what you did (0.48.0): exercises and poses from the library, each with its sets
+  (reps, weight in your units, seconds) and a note, on any day up to today. Log one from an activity's
+  page, which then shows it, or on its own from Profile › Workouts, which lists them all. It works
+  offline. If the server refuses one, it stays on your phone with the reason, to put right and
+  save again.
+
+  <img src="images/workout.png" alt="A workout: its exercises, each with its sets" width="240">
+  <img src="images/workout-edit.png" alt="Editing a workout: each exercise's sets, with reps, weight and seconds" width="240">
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  edits, deletes, gear settings, injuries and check-ins, exercises, the rotation, preferences, name presets
+  edits, deletes, gear settings, injuries and check-ins, exercises, workouts, the rotation, preferences, name presets
   and notification switches) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
   refresh pulls everything). See [Architecture](architecture.md#offline-mode).

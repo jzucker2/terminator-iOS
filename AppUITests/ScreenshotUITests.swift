@@ -59,6 +59,18 @@ final class ScreenshotUITests: UITestCase {
         save("exercises")
         tap(tree, until: app.navigationBars["Tree Pose"])
         save("exercise")
+
+        openTab("Profile")
+        let workouts = app.buttons["profile.workouts"]
+        for _ in 0..<2 where !workouts.exists { app.navigationBars.buttons.element(boundBy: 0).tap() }
+        scrollTo(workouts)
+        tap(workouts, until: app.navigationBars["Workouts"])
+        let row = app.buttons["workouts.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        tap(row, until: app.buttons["workout.edit"])
+        save("workout")
+        tap(app.buttons["workout.edit"], until: app.buttons["workout.save"])
+        save("workout-edit")
     }
 
     private func save(_ name: String) {
