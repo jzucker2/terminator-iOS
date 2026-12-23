@@ -103,9 +103,8 @@ extension SyncStore {
         guard let row = try routine(localID) else { return }
         if row.isBuiltIn { throw RoutineRules.builtIn }
         let queued = try operations(withPrefix: OutboxOperation.routineKey(localID))
-        let isBeingAdded = queued.contains { $0.id == sending }
-        for operation in queued where operation.id != sending { modelContext.delete(operation) }
-        if row.remoteID == nil, !isBeingAdded {
+        let addStays = dropQueued(queued, butAdd: OutboxOperation.routineKey(localID) + "add")
+        if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
             try enqueue(.deleteRoutine(localID: localID))

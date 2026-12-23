@@ -216,11 +216,8 @@ extension SyncStore {
     public func deleteInjury(_ localID: UUID) throws {
         guard let row = try injury(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.injuryKey(localID))
-        let addBeingSent = queued.contains { $0.id == sending && $0.entityKey.hasSuffix(":add") && !$0.entityKey.contains(":checkin:") }
-        for operation in queued where operation.id != sending {
-            modelContext.delete(operation)
-        }
-        if row.remoteID == nil && !addBeingSent {
+        let addStays = dropQueued(queued, butAdd: OutboxOperation.injuryKey(localID) + "add")
+        if row.remoteID == nil && !addStays {
             try deleteInjuryRow(row)
         } else {
             row.syncState = .pendingDelete
@@ -253,11 +250,8 @@ extension SyncStore {
             FetchDescriptor<CachedCheckIn>(predicate: #Predicate { $0.localID == target })
         ).first else { return }
         let queued = try operations(withPrefix: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID))
-        let addBeingSent = queued.contains { $0.id == sending }
-        for operation in queued where operation.id != sending {
-            modelContext.delete(operation)
-        }
-        if row.remoteID == nil && !addBeingSent {
+        let addStays = dropQueued(queued, butAdd: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID) + "add")
+        if row.remoteID == nil && !addStays {
             modelContext.delete(row)
         } else {
             row.syncState = .pendingDelete

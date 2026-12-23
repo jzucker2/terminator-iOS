@@ -466,9 +466,9 @@ public final class PendingOperation {
     public var payload: Data
     /// Tries the server failed (a 5xx, a 429), without refusing it for good.
     public var attempts: Int
+    /// What the last try came to; set as one starts, so nil only while none can have reached the server.
     public var lastError: String?
-    /// After a failed try, when it may be tried again (``SyncEngine/Limits/retryWaits``); nil
-    /// until one fails. Stored, so a restart doesn't try a struggling server again at once.
+    /// When it may be tried again after a failure. Stored, so a restart doesn't try a struggling server at once.
     public var nextAttemptAt: Date?
 
     init(operation: OutboxOperation, createdAt: Date = .now) throws {

@@ -254,6 +254,10 @@ logs directly from the Collector.
   phone comes with the next sync, so these screens open at once, offline too, instead of reading them
   each time. The exercise library is still read only once it's needed. The oldest server supported is now
   0.96.0.
+- [x] **What you delete stays deleted when an answer was lost** (0.49.0): something added here,
+  stored by the server without the app hearing back, then deleted here, came back with the next sync.
+  Now the delete reaches the server too, for measurements, injuries, check-ins, exercises, workouts
+  and routines.
 - [x] **Routines** (0.49.0; [#87](https://github.com/jzucker2/terminator-iOS/issues/87),
   [#88](https://github.com/jzucker2/terminator-iOS/issues/88)): Routines, from Profile, has the
   server's built-in ones and the user's own, added, changed, copied and deleted offline. A workout

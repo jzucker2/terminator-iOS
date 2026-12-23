@@ -48,7 +48,7 @@ extension AppModel {
         let next: OlderActivitiesState
         do {
             next = try await engine.loadOlderActivities(since: filter.dates.after()) ? .more : .none
-        } catch APIError.offline {
+        } catch let error as APIError where error.isOffline {
             next = .failed("Older activities show once you're online.")
         } catch is CancellationError {
             // Stopped with the syncs, before it stored anything, for a wipe (log out, reset, start
@@ -87,7 +87,7 @@ extension AppModel {
                 try await engine.loadAllDays()
             }
             result = .done
-        } catch APIError.offline {
+        } catch let error as APIError where error.isOffline {
             result = .failed("The rest shows once you're online: this is what the phone keeps.")
         } catch is CancellationError {
             result = nil  // stopped before it stored anything: read again next time

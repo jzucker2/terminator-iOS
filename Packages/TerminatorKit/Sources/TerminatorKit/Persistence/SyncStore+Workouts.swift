@@ -7,9 +7,11 @@ extension SyncStore {
 
     /// Stores a page read latest first. `upTo`: the day it was asked for back from (nil: today).
     /// `isLast`: there's nothing older. Synced ones of the days it covers that aren't in it were
-    /// deleted elsewhere (its last day may go on in the next page, so that one waits).
-    public func applyWorkouts(_ dtos: [WorkoutDTO], upTo: DayKey?, isLast: Bool) throws {
+    /// deleted elsewhere (its last day may go on in the next page, so that one waits), unless
+    /// `keepsMissing`: the reader finds out what became of each.
+    public func applyWorkouts(_ dtos: [WorkoutDTO], upTo: DayKey?, isLast: Bool, keepsMissing: Bool = false) throws {
         let missing = try storeWorkouts(dtos)
+        if keepsMissing { return try modelContext.save() }
         let oldest = dtos.last?.fields.doneOn.rawValue
         for row in missing where upTo.map({ row.dayKey <= $0.rawValue }) ?? true {
             if isLast || oldest.map({ row.dayKey > $0 }) ?? false { modelContext.delete(row) }
@@ -18,9 +20,11 @@ extension SyncStore {
     }
 
     /// The server's ids of those kept as it has them, nothing queued.
-    func syncedWorkoutIDs() throws -> Set<UUID> {
+    /// `upTo`: only of that day and before.
+    func syncedWorkoutIDs(upTo day: DayKey? = nil) throws -> Set<UUID> {
         let synced = SyncState.synced.rawValue
         let rows = try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.syncStateRaw == synced }))
+            .filter { row in day.map { row.dayKey <= $0.rawValue } ?? true }
         return Set(rows.compactMap(\.remoteID))
     }
 
@@ -161,9 +165,15 @@ extension SyncStore {
     public func deleteWorkout(_ localID: UUID) throws {
         guard let row = try workout(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.workoutKey(localID))
-        let isBeingAdded = queued.contains { $0.id == sending }
-        for operation in queued where operation.id != sending { modelContext.delete(operation) }
-        if row.remoteID == nil, !isBeingAdded {
+        var addStays = dropQueued(queued, butAdd: OutboxOperation.workoutKey(localID) + "add")
+        // One given up on may be there all the same: only adding it again tells, and gives its id.
+        if !addStays, row.mayBeStored {
+            let fields = row.fields
+            let copied = try hasDeletedExercise(fields.entries) ? fields.startedFrom : nil
+            try enqueue(.addWorkout(localID: localID, fields: fields, routineID: copied))
+            addStays = true
+        }
+        if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
             row.refusal = nil  // so a refused delete shows the server's

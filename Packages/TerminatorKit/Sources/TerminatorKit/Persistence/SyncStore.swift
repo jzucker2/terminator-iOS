@@ -18,6 +18,8 @@ public actor SyncStore {
     /// The operation ``SyncEngine`` is sending now. A later change never replaces or merges into
     /// it: it's queued beside it, so the answer (or a refusal) still finds the one it's for.
     var sending: UUID?
+    /// Its ``PendingOperation/lastError`` before this try.
+    var errorBefore: String?
     /// Renames and edits the server refused since launch, by activity, for telling the user at
     /// once about a change made from a notification's button (``refusals(of:since:)``). Kept in
     /// memory only: the ``SyncIssue`` is what lasts.
@@ -312,6 +314,10 @@ public actor SyncStore {
               let operation = row.operation
         else { return nil }
         sending = operationID
+        errorBefore = row.lastError
+        // Kept at once: the app may be stopped before there's an answer.
+        row.lastError = errorBefore ?? "no answer yet"
+        try modelContext.save()
         return operation
     }
 

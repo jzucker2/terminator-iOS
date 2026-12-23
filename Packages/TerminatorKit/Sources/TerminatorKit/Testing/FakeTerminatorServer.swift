@@ -82,6 +82,8 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var forcedStatus: Int?
         /// Answer requests starting with one of these (`"POST activities"`) with its status.
         public var failingRoutes: [String: Int] = [:]
+        /// Routes done as asked, whose answer never comes (the connection dropped): by the same prefixes.
+        public var lostAnswers: Set<String> = []
         /// Wait this long before answering each request (to slow work down; to act while a request
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
@@ -165,6 +167,7 @@ public final class FakeTerminatorServer: HTTPTransport {
                 return try routeMeasurements(url: url, state: &state)
             }
             let (status, body) = try route(method: method, path: path, url: url, body: request.httpBody, token: token, state: &state)
+            if state.lostAnswers.contains(where: line.hasPrefix) { throw APIError.noAnswer("The network connection was lost.") }
             return FakeAnswer(status: status, body: body)
         }
         let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers)
@@ -475,20 +478,8 @@ public extension FakeTerminatorServer {
             isSuperuser: false,  // as most users are; a test of the full sync makes her one
             measurementGoals: ["weight": "lose"]
         )
-        let gear = [
-            GearDTO(
-                id: "g1001", kind: "shoe", name: "Daily trainers", isDefault: true, distanceMeters: 412_300, activityCount: 48,
-                lastUsedAt: today
-            ),
-            GearDTO(id: "g1002", kind: "shoe", name: "Race flats", distanceMeters: 86_100, activityCount: 9, lastUsedAt: now - day * 2.3),
-            GearDTO(
-                id: "b2001", kind: "bike", name: nil, brandName: "Example", modelName: "Roadster", isDefault: true,
-                distanceMeters: 1_250_000
-            ),
-            GearDTO(id: "g1003", kind: "shoe", name: "Old trainers", active: false, distanceMeters: 805_000, activityCount: 102)
-        ]
         var state = State(user: user, activities: activities, measurements: measurements, days: days)
-        state.gear = gear
+        state.gear = sampleGear(now: now)
         state.injuries = sampleInjuries(now: now)
         state.home = sampleHome(now: now)
         state.activities[0].gearID = "g1001"

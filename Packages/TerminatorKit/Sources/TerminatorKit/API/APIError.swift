@@ -3,6 +3,9 @@ import Foundation
 public enum APIError: Error, Equatable, Sendable, LocalizedError {
     /// The server couldn't be reached: no network, or the server is down. Worth retrying later.
     case offline(String)
+    /// The connection was lost, or too slow, once the request may have reached the server: it may have
+    /// done what was asked. Otherwise as ``offline(_:)``.
+    case noAnswer(String)
     /// The login is gone (expired refresh token, device removed, logged out everywhere).
     case unauthorized
     /// There's no login to use.
@@ -15,9 +18,10 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
 
     init(urlError: URLError) {
         switch urlError.code {
-        case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost,
-             .timedOut, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed,
-             .secureConnectionFailed:
+        case .networkConnectionLost, .timedOut:
+            self = .noAnswer(urlError.localizedDescription)
+        case .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+             .internationalRoamingOff, .dataNotAllowed, .secureConnectionFailed:
             self = .offline(urlError.localizedDescription)
         default:
             self = .transport(urlError.localizedDescription)
@@ -28,7 +32,7 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
     /// `403` without Strava write permission) won't, so queued changes that hit one are dropped.
     public var isRetryable: Bool {
         switch self {
-        case .offline, .transport, .invalidResponse:
+        case .offline, .noAnswer, .transport, .invalidResponse:
             return true
         case let .http(status, _):
             return status == 408 || status == 429 || status >= 500
@@ -38,13 +42,23 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
     }
 
     public var isOffline: Bool {
-        if case .offline = self { return true }
-        return false
+        switch self {
+        case .offline, .noAnswer: true
+        default: false
+        }
+    }
+
+    /// Whether the server certainly didn't do what was asked: it never got it, or wanted a login.
+    var neverArrived: Bool {
+        switch self {
+        case .offline, .unauthorized, .notLoggedIn: true
+        default: false
+        }
     }
 
     public var errorDescription: String? {
         switch self {
-        case let .offline(message):
+        case let .offline(message), let .noAnswer(message):
             return "Can't reach the server (\(message))."
         case .unauthorized:
             return "Your login has expired. Log in again."

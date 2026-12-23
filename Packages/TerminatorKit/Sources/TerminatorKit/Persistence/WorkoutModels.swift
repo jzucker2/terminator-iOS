@@ -75,6 +75,10 @@ public final class CachedWorkout {
         )
     }
 
+    /// Whether an add given up on (``keepMaybeStored(_:)``) may be on the server, under an id that
+    /// isn't known here. (With another's id, that was deleted there, and it was being added again.)
+    var mayBeStored: Bool { serverData.map { remoteID == nil || $0.isEmpty } ?? false }
+
     /// Of a refused one the server turns out to have: how it differs from what was stored, or all
     /// of it when that isn't known.
     var editSinceStored: WorkoutChange {

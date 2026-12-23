@@ -51,6 +51,7 @@ extension SyncEngine {
                 try await store.complete(queued.id, outcome: outcome)
                 sent += 1
             } catch let error as APIError where error.isOffline || error == .unauthorized || error == .notLoggedIn {
+                if error.neverArrived { try await store.recordNeverArrived(queued.id) }
                 throw error
             } catch let error as APIError where error.isRetryable {
                 if queued.attempts + 1 >= limits.maxAttempts {

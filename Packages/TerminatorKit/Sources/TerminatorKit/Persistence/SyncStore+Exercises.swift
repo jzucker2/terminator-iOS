@@ -138,10 +138,9 @@ extension SyncStore {
     public func deleteExercise(_ localID: UUID) throws {
         guard let row = try exercise(localID), row.source != ExerciseWords.library else { return }
         let queued = try operations(withPrefix: OutboxOperation.exerciseKey(localID))
-        let isBeingAdded = queued.contains { $0.id == sending }
         try keepServer(of: row)
-        for operation in queued where operation.id != sending { modelContext.delete(operation) }
-        if row.remoteID == nil, !isBeingAdded {
+        let addStays = dropQueued(queued, butAdd: OutboxOperation.exerciseKey(localID) + "add")
+        if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
             try enqueue(.deleteExercise(localID: localID, undoes: row.source == ExerciseWords.customized))

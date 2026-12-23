@@ -245,8 +245,10 @@ doesn't. Changes queued for the same one are merged, the newest winning, but nev
 server's (`ExerciseFilter`).
 
 Workouts (`CachedWorkout`, 0.48.0) come with each sync since 0.49.0 too. A full pull reads the latest
-100, then on until every one kept here has been read again (`SyncEngine.pullWorkoutsAgain`), since a
-`reset` doesn't say what was deleted; `/changes` then brings those logged, changed or deleted, whatever their day, also when only
+100, then on past the oldest one kept here that hasn't been read again (`SyncEngine.pullWorkoutsAgain`),
+since a `reset` doesn't say what was deleted. One that isn't where it was may have moved to an earlier
+day rather than gone, so each is asked for by its id; when more than 20 are missing, the rest of the
+list is read instead. `/changes` then brings those logged, changed or deleted, whatever their day, also when only
 an exercise's name in them changed. Older ones are read as Workouts scrolls, going back by day
 (`last=`), a day of several pages to its end. How far back that has got is kept beside the
 `/changes` cursor (`WorkoutsRead`): an older one that a sync brings doesn't move it, since others
@@ -532,12 +534,22 @@ A request can reach the server and its answer be lost (a timeout, the connection
 the app then sends it again. So every request that stores something new on the server, one
 change or a batch, carries an id the server finds it again by: the client's own (`client_id`,
 the row's local id) or one it already has (a Health sample's UUID). Requests that set a value
-(a rename, a gear setting, a PATCH) are already safe to repeat. Audited for 0.7.0, against the server's 0.49.0:
+(a rename, a gear setting, a PATCH) are already safe to repeat.
+
+One added here and deleted before its answer came may be on the server too, and a pull would bring
+it back. So a delete drops the queued add only when no try can have reached the server; otherwise
+the add is sent again, which answers with the one stored, and the delete follows with its id
+(`SyncStore.dropQueued(_:butAdd:)`, 0.49.0). `PendingOperation.lastError` tells: it's set as a try starts,
+so also when the app is stopped before an answer, and put back when the try certainly never arrived
+(`APIError.neverArrived`: no connection, but not a timeout or a dropped one, `noAnswer`). A workout given
+up on is added again in the same way before it's deleted.
+
+Audited for 0.7.0, against the server's 0.49.0:
 
 | Request | Sent again |
 | --- | --- |
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
-| `POST /apple-health/measurements` (0.46.0) | Safe: each sends its local id as `client_id` (the server's 0.41.0), and is answered with the one stored (`200`). A pull that brings it before then matches it by the same id. One deleted here after its answer was lost, before it's sent again, comes back with the next pull, to delete again (injuries too) |
+| `POST /apple-health/measurements` (0.46.0) | Safe: each sends its local id as `client_id` (the server's 0.41.0), and is answered with the one stored (`200`). A pull that brings it before then matches it by the same id. |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /exercises` (0.47.0) | Safe: each sends its local id as `client_id` (the server's 0.91.0); a refresh that brings it before its answer matches it by the same id |
 | `PATCH /exercises/{id}`, `DELETE /exercises/{id}` | Safe: they set the fields given, or delete what may be gone. Undoing changes then reads the library's again (`GET`), and both are sent again if that answer is lost |

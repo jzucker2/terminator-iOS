@@ -330,7 +330,7 @@ public actor SyncEngine {
             outcome = .cancelled
         } catch let error as APIError {
             switch error {
-            case .offline: outcome = .offline
+            case .offline, .noAnswer: outcome = .offline
             case .unauthorized, .notLoggedIn: outcome = .unauthorized
             default: outcome = .failed(error.localizedDescription)
             }
