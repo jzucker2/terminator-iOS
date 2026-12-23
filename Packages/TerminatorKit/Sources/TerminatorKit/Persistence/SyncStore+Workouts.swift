@@ -125,8 +125,9 @@ extension SyncStore {
             // Only the routine can bring in an exercise that's been deleted: then it's logged from that,
             // and made what was saved here.
             let copied = try hasDeletedExercise(tidy.entries) ? routineID : nil
-            try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
-            if copied != nil { try enqueue(.updateWorkout(localID: localID, change: WorkoutChange(tidy, changed: [.name, .entries]))) }
+            let sent = try workoutToSend(tidy)  // by the server's ids while they're known, as for an edit
+            try enqueue(.addWorkout(localID: localID, fields: sent, routineID: copied))
+            if copied != nil { try enqueue(.updateWorkout(localID: localID, change: WorkoutChange(sent, changed: [.name, .entries]))) }
         }
         return localID
     }
@@ -145,10 +146,11 @@ extension SyncStore {
             try row.show(tidy)
             row.refusal = nil
             let copied = try hasDeletedExercise(tidy.entries) ? tidy.startedFrom : nil
-            try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
+            let sent = try workoutToSend(tidy)
+            try enqueue(.addWorkout(localID: localID, fields: sent, routineID: copied))
             // One given up on after errors may be stored all the same, and the server would answer
             // with that one: the change makes it as it is now.
-            try enqueue(.updateWorkout(localID: localID, change: .everything(of: tidy)))
+            try enqueue(.updateWorkout(localID: localID, change: .everything(of: sent)))
             try showQueued(on: row)
             try modelContext.save()
             return
@@ -178,19 +180,19 @@ extension SyncStore {
         let queued = try operations(withPrefix: OutboxOperation.workoutKey(localID))
         let addKey = OutboxOperation.workoutKey(localID) + "add"
         // An add sent again since it was given up on keeps its place too, before what follows it.
-        let kept = queued.filter { row.mayBeStored && $0.entityKey == addKey }
-        let detach = try keepDetaching(localID, in: queued)
-        let dropped = queued.filter { operation in operation.id != detach?.id && !kept.contains { $0.id == operation.id } }
-        var addStays = dropQueued(dropped, butAdd: addKey) || !kept.isEmpty
+        let needed = try keepNeeded(of: localID, in: queued)
+        let kept = queued.filter { needed.contains($0.id) || (row.mayBeStored && $0.entityKey == addKey) }
+        let dropped = queued.filter { operation in !kept.contains { $0.id == operation.id } }
+        var addStays = dropQueued(dropped, butAdd: addKey) || kept.contains { $0.entityKey == addKey }
         // One given up on may be there all the same: only adding it again tells, and gives its id.
         if !addStays, row.mayBeStored {
-            let fields = row.fields
+            let fields = try workoutToSend(row.fields)
             let copied = try hasDeletedExercise(fields.entries) ? fields.startedFrom : nil
             try enqueue(.addWorkout(localID: localID, fields: fields, routineID: copied))
             addStays = true
         }
         if row.remoteID == nil, !addStays {
-            if let detach { modelContext.delete(detach) }
+            for operation in kept { modelContext.delete(operation) }
             modelContext.delete(row)
         } else {
             row.refusal = nil  // so a refused delete shows the server's
@@ -200,20 +202,32 @@ extension SyncStore {
         try modelContext.save()
     }
 
-    /// Of a workout being deleted: the first queued change of its activity, made to only take it off.
-    /// Another may be attached to that activity since, before the delete is sent. It's the same
-    /// operation, in its place, so a push under way finds it; and the delete still goes last,
-    /// after what may need the workout (a routine copied from it).
-    private func keepDetaching(_ localID: UUID, in queued: [PendingOperation]) throws -> PendingOperation? {
+    /// Of a workout being deleted, the queued changes others still need, made to do only that; their ids:
+    /// the first of its activity, to only take it off, since another may be attached to that one before
+    /// the delete is sent; and its add and exercises, when a routine copied from it is still to be sent.
+    /// They're the same operations, in their places, so a push under way finds them; the delete goes last.
+    private func keepNeeded(of localID: UUID, in queued: [PendingOperation]) throws -> Set<UUID> {
+        let lastCopy = try lastCopy(of: localID)
+        var needed: Set<UUID> = [], isDetached = false
         for row in queued where row.id != sending {
-            guard case let .updateWorkout(_, change) = row.operation, change.changed.contains(.activityID) else { continue }
-            var fields = change.fields
-            fields.activityID = nil
-            let detach = OutboxOperation.updateWorkout(localID: localID, change: WorkoutChange(fields, changed: [.activityID]))
-            row.payload = try JSONCoding.makeEncoder().encode(detach)
-            return row
+            let isCopied = lastCopy.map { row.createdAt <= $0 } ?? false
+            switch row.operation {
+            case .addWorkout(_, var fields, let routine) where isCopied:
+                fields.activityID = nil  // nothing needs it there, and it may be taken
+                try row.rewrite(.addWorkout(localID: localID, fields: fields, routineID: routine))
+            case .updateWorkout(_, var change):
+                change.changed.formIntersection(isCopied ? [.entries, .activityID] : [.activityID])
+                if isDetached { change.changed.remove(.activityID) }
+                if change.changed.isEmpty { continue }
+                isDetached = isDetached || change.changed.contains(.activityID)
+                change.fields.activityID = nil
+                try row.rewrite(.updateWorkout(localID: localID, change: change))
+            default:
+                continue
+            }
+            needed.insert(row.id)
         }
-        return nil
+        return needed
     }
 
     /// An activity has one workout at most: throws when another has this one, as far as it's known here.

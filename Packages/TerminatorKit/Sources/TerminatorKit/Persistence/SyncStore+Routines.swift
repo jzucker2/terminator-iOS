@@ -74,9 +74,10 @@ extension SyncStore {
         }
         try saveAdd {
             modelContext.insert(try CachedRoutine(localID: localID, fields: tidy))
-            try enqueue(.addRoutine(localID: localID, fields: tidy, workoutID: copied))
+            let sent = try routineToSend(tidy)  // by the server's ids while they're known, as for an edit
+            try enqueue(.addRoutine(localID: localID, fields: sent, workoutID: copied))
             // Copied as the server has the workout, then made what was saved here.
-            if copied != nil { try enqueue(.updateRoutine(localID: localID, change: RoutineChange(tidy, changed: [.entries]))) }
+            if copied != nil { try enqueue(.updateRoutine(localID: localID, change: RoutineChange(sent, changed: [.entries]))) }
         }
         return localID
     }
@@ -109,7 +110,10 @@ extension SyncStore {
         guard let row = try routine(localID) else { return }
         if row.isBuiltIn { throw RoutineRules.builtIn }
         let queued = try operations(withPrefix: OutboxOperation.routineKey(localID))
-        let addStays = dropQueued(queued, butAdd: OutboxOperation.routineKey(localID) + "add")
+        let addKey = OutboxOperation.routineKey(localID) + "add"
+        let kept = try keepNeeded(of: localID, in: queued)
+        let dropped = queued.filter { !kept.contains($0.id) }
+        let addStays = dropQueued(dropped, butAdd: addKey) || queued.contains { kept.contains($0.id) && $0.entityKey == addKey }
         if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
@@ -117,6 +121,26 @@ extension SyncStore {
             try showQueued(on: row)
         }
         try modelContext.save()
+    }
+
+    /// Of a routine being deleted, its add and the changes of its exercises, when a workout copied from
+    /// it is still to be sent: their ids. As for a workout's.
+    private func keepNeeded(of localID: UUID, in queued: [PendingOperation]) throws -> Set<UUID> {
+        guard let lastCopy = try lastCopy(of: localID) else { return [] }
+        var needed: Set<UUID> = []
+        for row in queued where row.id != sending && row.createdAt <= lastCopy {
+            switch row.operation {
+            case .addRoutine:
+                break
+            case .updateRoutine(_, var change) where change.changed.contains(.entries):
+                change.changed = [.entries]
+                try row.rewrite(.updateRoutine(localID: localID, change: change))
+            default:
+                continue
+            }
+            needed.insert(row.id)
+        }
+        return needed
     }
 
     /// Whether any is an exercise the user has deleted, as far as is known here: the server takes

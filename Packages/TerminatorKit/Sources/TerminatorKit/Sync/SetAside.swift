@@ -19,9 +19,11 @@ struct SetAside {
     private var hasEntries = false
     private(set) var next: Date?
 
-    /// Its delete is queued, so what it needs itself doesn't matter any more.
+    /// Its delete is queued too, but a copy of it may be waiting, so what it needs must stay.
     mutating func add(_ operation: OutboxOperation, until next: Date) {
         if let id = operation.adds { hold(id, operation) }
+        if let source = operation.source { sources.insert(source) }
+        if !operation.entries.isEmpty { hasEntries = true }
         self.next = earliest(with: next)
     }
 
@@ -59,9 +61,9 @@ struct SetAside {
     }
 }
 
-private extension OutboxOperation {
+extension OutboxOperation {
     /// The local id of the exercise, workout or routine it's about.
-    var trainingID: UUID? {
+    fileprivate var trainingID: UUID? {
         switch self {
         case let .addExercise(id, _, _), let .updateExercise(id, _), let .deleteExercise(id, _),
              let .addWorkout(id, _, _), let .updateWorkout(id, _), let .deleteWorkout(id),
@@ -80,7 +82,7 @@ private extension OutboxOperation {
     }
 
     /// The exercises it sends.
-    var entries: [WorkoutEntry] {
+    fileprivate var entries: [WorkoutEntry] {
         switch self {
         case let .addWorkout(_, fields, _): fields.entries
         case let .updateWorkout(_, change): change.changed.contains(.entries) ? change.fields.entries : []

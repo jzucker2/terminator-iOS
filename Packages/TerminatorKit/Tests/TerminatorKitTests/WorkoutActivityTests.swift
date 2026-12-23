@@ -140,6 +140,61 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(try onServer("A") == nil && issues().isEmpty && queued() == 0)
     }
 
+    /// Changed offline with an exercise that's then deleted, copied, and deleted: the copy has it all.
+    /// `isNew`: the one copied was never sent. `isStuck`: nor can it be, for a while.
+    @Test(arguments: [false, true], [(false, false), (true, false), (true, true)])
+    func aCopyHasWhatWasChangedInOneDeletedSince(ofRoutine: Bool, isNewAndStuck: (Bool, Bool)) async throws {
+        let (isNew, isStuck) = isNewAndStuck
+        let run = try activities()[0]
+        for name in ["A", "C"] { addOnTheWeb(name, activityID: name == "A" ? run : nil) }
+        let engine = try await makeEngine()
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        let before = RoutineFields(name: "R")
+        var source = try await engine.store.addRoutine(before)
+        await engine.sync()
+        try await engine.refreshExercises()
+        server.isOffline = true
+        let entries = [
+            try entry("Barbell Squat", [WorkoutSet(reps: 3)]),
+            WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])
+        ]
+        if ofRoutine {
+            if isNew {
+                source = try await engine.store.addRoutine(RoutineFields(name: "R2", entries: entries))
+            } else {
+                try await engine.store.updateRoutine(source, from: before, to: RoutineFields(name: "R2", entries: entries))
+            }
+            try await engine.store.deleteExercise(mine)
+            try await engine.store.addWorkout(WorkoutFields(name: "Copy", doneOn: today, entries: entries), fromRoutine: source)
+            try await engine.store.deleteRoutine(source)
+        } else {
+            try await edit(engine, try row("A")) {
+                $0.activityID = nil
+                if !isNew { $0.entries = entries }
+            }
+            source = try row("A").localID
+            if isNew { source = try await engine.store.addWorkout(WorkoutFields(name: "New", doneOn: today, entries: entries)) }
+            try await engine.store.deleteExercise(mine)
+            try await edit(engine, try row("C")) { $0.activityID = run }
+            try await engine.store.addRoutine(RoutineFields(name: "Copy", entries: entries), fromWorkout: source)
+            try await engine.store.deleteWorkout(source)
+        }
+        server.isOffline = false
+        if isStuck {
+            server.withState { $0.failingRoutes = [ofRoutine ? "POST routines" : "POST workouts": 503] }
+            for _ in 0..<7 { await engine.sync(.everything) }
+            server.withState { $0.failingRoutes = [:] }
+        }
+        for _ in 0..<2 { await engine.sync(.everything) }
+        let routines = server.withState { $0.routines.map(\.fields) }
+        let copy = ofRoutine ? onServer("Copy")?.entries : routines.first { $0.name == "Copy" }?.entries
+        #expect(copy?.map { $0.sets.first?.reps } == [3, 17])
+        #expect(try issues().isEmpty && queued() == 0)
+        #expect(routines.map(\.name) == (ofRoutine ? (isNew ? ["R"] : []) : ["R", "Copy"]))
+        #expect(ofRoutine || (onServer("C")?.activityID == run && onServer("New") == nil && (onServer("A") == nil) == !isNew))
+        #expect(!server.withState { $0.exercises.all.contains { $0.fields.name == "Mine" } })
+    }
+
     /// Given up on though it was stored, detached here and its activity given to another, then deleted.
     @Test func oneGivenUpOnButStoredFreesItsActivityToo() async throws {
         let run = try activities()[0]

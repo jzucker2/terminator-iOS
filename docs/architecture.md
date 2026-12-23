@@ -275,8 +275,10 @@ An activity has one workout at most, so the order in which workouts are attached
 matters: taken off one and given to another offline, the first must reach the server first. So an
 edit that changes the activity is queued on its own, never merged, which also means that a refusal
 of it undoes nothing else; a delete leaves
-the first of them, only to detach, and goes last itself (`SyncStore.keepDetaching`), since a routine copied
-from the workout may need it there. The form offers the
+the first of them, only to detach, and goes last itself (`SyncStore.keepNeeded`), since a routine copied
+from the workout may need it there. While such a routine is still to be sent, the delete also leaves the
+workout's add and the changes of its exercises made before the copy, since the server copies what it has;
+and likewise a deleted routine's, for a workout copied from it. The form offers the
 day's activities without a workout, as far as the phone knows (`WorkoutActivityChoice`); one
 taken on the web meanwhile is refused, and undone with a `SyncIssue`.
 

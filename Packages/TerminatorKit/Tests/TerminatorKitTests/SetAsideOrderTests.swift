@@ -63,9 +63,12 @@ struct SetAsideOrderTests {
         let stuck = OutboxOperation.addWorkout(localID: failing, fields: logged)
         let copied = OutboxOperation.addWorkout(localID: other, fields: logged, routineID: source)
         #expect(waits(for: stuck, [copied] + after) == [true, true, false, true, true])
-        // Attached only: its exercises aren't sent. And nothing else waiting: the stuck one is being deleted.
-        #expect(waits(for: stuck, [edit(other, to: activity)] + after) == [true, false, false, false, false])
-        #expect(waits(for: stuck, after) == [false, false, false, false])
+        // The stuck one is being deleted, but a copy of it may be queued later, and need its exercises.
+        #expect(waits(for: stuck, after) == [true, false, false, false])
+        #expect(waits(for: copied, after) == [true, false, true, true])
+        // Attached only: its exercises aren't sent.
+        let bare = OutboxOperation.addWorkout(localID: failing, fields: workout(activity))
+        #expect(waits(for: bare, [edit(other, to: activity)] + after) == [true, false, false, false, false])
     }
 
     @Test func oneThatUsesAStuckExerciseWaitsBetweenItsAddAndItsDelete() {

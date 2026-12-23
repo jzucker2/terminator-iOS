@@ -29,4 +29,16 @@ extension SyncStore {
         newest.fetchLimit = 1
         return try modelContext.fetch(newest).first { $0.entityKey.starts(with: prefix) && $0.id != sending }
     }
+
+    /// When the last add still queued that the server copies from this workout or routine was queued.
+    /// It copies what it has by then, so what was changed before that must reach it first.
+    func lastCopy(of localID: UUID) throws -> Date? {
+        try modelContext.fetch(FetchDescriptor<PendingOperation>())
+            .filter { $0.operation?.source == localID }.map(\.createdAt).max()
+    }
+}
+
+extension PendingOperation {
+    /// Made to do something else of the same kind, in its place.
+    func rewrite(_ operation: OutboxOperation) throws { payload = try JSONCoding.makeEncoder().encode(operation) }
 }
