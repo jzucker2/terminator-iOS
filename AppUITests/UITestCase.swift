@@ -62,6 +62,21 @@ class UITestCase: XCTestCase {
         }
     }
 
+    /// Taps a form's Save once it can be tapped, and checks the form closed. Right after typing, Save may
+    /// still be off for a moment, and the tap does nothing (0.50.0). A tap can be lost too, so it taps
+    /// once more: every form's Save is safe to tap twice.
+    func save(with button: XCUIElement) {
+        let enabled = NSPredicate(format: "exists == true AND isEnabled == true")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: button)], timeout: 15), .completed,
+            "Save can't be tapped"
+        )
+        button.tap()
+        if button.waitForNonExistence(timeout: 10) { return }
+        button.tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 10), "the form didn't close when saved")
+    }
+
     /// Opens a tab and checks it opened, by its title: a tap can be lost on a busy machine.
     func openTab(_ name: String) {
         let title = app.navigationBars[name]

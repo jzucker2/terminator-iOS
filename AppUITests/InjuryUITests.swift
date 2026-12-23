@@ -16,7 +16,7 @@ final class InjuryUITests: UITestCase {
         let save = app.buttons["checkIn.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         XCTAssertTrue(save.isEnabled)  // a pain score is on to start with
-        save.tap()
+        self.save(with: save)
         // The header shows today's pain, and with two days of pain, the chart shows.
         XCTAssertTrue(app.descendants(matching: .any)["injury.latestPain"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["injury.painChart"].waitForExistence(timeout: 10))

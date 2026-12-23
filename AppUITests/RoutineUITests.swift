@@ -11,7 +11,7 @@ final class RoutineUITests: UITestCase {
         let started = app.descendants(matching: .any)["workout.startedFrom"]
         tap(start, until: started)
         XCTAssertTrue(started.exists, "The routine wasn't filled in")
-        app.buttons["workout.save"].tap()
+        save(with: app.buttons["workout.save"])
         XCTAssertTrue(started.waitForNonExistence(timeout: 10))
 
         openTab("Profile")
@@ -45,8 +45,7 @@ final class RoutineUITests: UITestCase {
         scrollTo(copy)
         let save = app.buttons["routine.save"]
         tap(copy, until: save)
-        save.tap()
-        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        self.save(with: save)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(legs.element(boundBy: 1).waitForExistence(timeout: 10), "The copy isn't listed beside the built-in one")
     }

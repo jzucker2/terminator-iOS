@@ -27,7 +27,7 @@ final class WorkoutUITests: UITestCase {
         let reps = app.textFields["workout.reps"]
         tap(add, until: reps)
         type("5", into: reps)
-        app.buttons["workout.save"].tap()
+        save(with: app.buttons["workout.save"])
 
         let entry = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS 'Barbell Squat' AND label CONTAINS '5 reps'")

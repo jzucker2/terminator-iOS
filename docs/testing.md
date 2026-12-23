@@ -121,6 +121,12 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **"the new weight isn't listed"** (`ActivityUITests.testAddAndDeleteAMeasurement`, on 2026-12-23 in #93's
+  run for `f1cbc02`, CI only; it had passed in the six before). The screen saved after it still had the sheet open, with "73" typed,
+  Save on and no error, and the tap was in the middle of Save, 0.7 seconds after the typing. In the recording
+  Save turns on within half a second of the number showing. So most likely the tap came while Save was
+  still off, though the recording can't show the tap itself. Fixed with `UITestCase.save(with:)`, now used
+  for every form: it waits until Save can be tapped, taps, and checks that the form closed, tapping once more if it didn't.
 - **A tap on a row behind the tab bar opened Home** (`SettingsUITests.testLogOutEverywhereCanBeCancelled`,
   "XCTAssertTrue failed" at the alert, on 2026-12-23 in #93's third push, CI only). `scrollTo` stopped once the
   button could be tapped, with part of it still behind the tab bar. XCTest then doesn't tap a row's
