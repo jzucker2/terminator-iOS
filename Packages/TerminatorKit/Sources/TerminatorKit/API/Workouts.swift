@@ -110,7 +110,9 @@ public struct WorkoutFields: Codable, Sendable, Equatable {
     }
 
     /// "3 exercises, 8 sets"; nil for none.
-    public var summary: String? {
+    public var summary: String? { Self.summary(of: entries) }
+
+    static func summary(of entries: [WorkoutEntry]) -> String? {
         guard !entries.isEmpty else { return nil }
         let sets = entries.reduce(0) { $0 + $1.sets.count }
         let done = entries.count == 1 ? "1 exercise" : "\(entries.count) exercises"
@@ -150,10 +152,13 @@ public struct WorkoutChange: Codable, Sendable, Equatable {
         if old.entries.map(WorkoutEntrySent.init) != new.entries.map(WorkoutEntrySent.init) { changed.insert(.entries) }
     }
 
+    init(_ fields: WorkoutFields, changed: Set<WorkoutField>) {
+        self.fields = fields
+        self.changed = changed
+    }
+
     static func everything(of fields: WorkoutFields) -> WorkoutChange {
-        var change = WorkoutChange(from: fields, to: fields)
-        change.changed = Set(WorkoutField.allCases)
-        return change
+        WorkoutChange(fields, changed: Set(WorkoutField.allCases))
     }
 
     /// This one, then a newer one, as one.
@@ -187,6 +192,10 @@ struct WorkoutPatch: Encodable, Sendable {
 
 struct NewWorkout: Encodable, Sendable {
     var fields: WorkoutFields
+    /// Copies this routine's exercises instead of `entries`: the server refuses both.
+    var routineID: UUID?
+
+    private enum RoutineKey: String, CodingKey { case routineID = "routine_id" }
 
     func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: WorkoutField.self)
@@ -194,7 +203,12 @@ struct NewWorkout: Encodable, Sendable {
         try values.encode(fields.doneOn, forKey: .doneOn)
         try values.encodeIfPresent(fields.note, forKey: .note)
         try values.encodeIfPresent(fields.activityID, forKey: .activityID)
-        try values.encode(fields.entries.map(WorkoutEntrySent.init), forKey: .entries)
+        if let routineID {
+            var routine = encoder.container(keyedBy: RoutineKey.self)
+            try routine.encode(routineID, forKey: .routineID)
+        } else {
+            try values.encode(fields.entries.map(WorkoutEntrySent.init), forKey: .entries)
+        }
     }
 }
 
@@ -268,8 +282,8 @@ extension API {
     }
 
     /// With its local id as its `client_id`, so a retry gets the one stored the first time.
-    static func addWorkout(_ fields: WorkoutFields, clientID: UUID) -> Endpoint<WorkoutDTO> {
-        Endpoint(.post, "workouts", json: WithClientID(body: NewWorkout(fields: fields), clientID: clientID))
+    static func addWorkout(_ fields: WorkoutFields, routineID: UUID? = nil, clientID: UUID) -> Endpoint<WorkoutDTO> {
+        Endpoint(.post, "workouts", json: WithClientID(body: NewWorkout(fields: fields, routineID: routineID), clientID: clientID))
     }
 
     static func updateWorkout(_ id: UUID, _ change: WorkoutChange) -> Endpoint<WorkoutDTO> {

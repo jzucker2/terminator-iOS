@@ -88,6 +88,9 @@ public struct RotationDayDTO: Codable, Sendable, Equatable {
     /// with what's built from them, as which workouts were done is.
     public var garminDevices: [String]
 
+    /// Those of its workouts tied to a routine (the server's 0.95.0).
+    public var routines: [RotationRoutineDTO] = []
+
     public init(date: DayKey, rotationDay: Int?, workouts: [String], done: [String] = [], garminDevices: [String] = []) {
         self.date = date
         self.rotationDay = rotationDay
@@ -97,7 +100,7 @@ public struct RotationDayDTO: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case date, workouts, done
+        case date, workouts, done, routines
         case rotationDay = "rotation_day"
         case garminDevices = "garmin_devices"
     }
@@ -109,6 +112,25 @@ public struct RotationDayDTO: Codable, Sendable, Equatable {
         workouts = try container.decode([String].self, forKey: .workouts)
         done = try container.decodeIfPresent([String].self, forKey: .done) ?? []
         garminDevices = try container.decodeIfPresent([String].self, forKey: .garminDevices) ?? []
+        routines = try container.decodeIfPresent([RotationRoutineDTO].self, forKey: .routines) ?? []
+    }
+
+    /// The routines of those not done yet.
+    public var routinesToStart: [RotationRoutineDTO] { routines.filter { !done.contains($0.workout) } }
+}
+
+/// A workout's routine, to log a workout from.
+public struct RotationRoutineDTO: Codable, Sendable, Equatable, Identifiable {
+    public var workout: String
+    public var routineID: UUID
+    /// The routine's.
+    public var name: String
+
+    public var id: String { workout }
+
+    private enum CodingKeys: String, CodingKey {
+        case workout, name
+        case routineID = "routine_id"
     }
 }
 

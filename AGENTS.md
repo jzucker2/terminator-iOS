@@ -31,7 +31,8 @@ or does in each kind of gear (`app/services/sports.py`), means copying its
 tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to exercises' words, categories
 or limits (`app/models/exercise.py`, `app/services/exercises.py`), into `ExerciseWords`,
 `ExerciseRules` and their tests; a change to workouts' limits or refusals (`app/models/workout.py`,
-`app/services/workouts.py`), into `WorkoutRules` and `WorkoutRulesTests`; a change to a measurement's
+`app/services/workouts.py`), into `WorkoutRules` and `WorkoutRulesTests`; a change to routines'
+(`app/models/routine.py`, `app/services/routines.py`), into `RoutineRules` and `RoutineSyncTests`; a change to a measurement's
 sensible range (`KINDS` in `app/models/apple_health.py`), into `storedRange` and `MeasurementEntryTests`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its
@@ -58,8 +59,9 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.92.0**
-(workouts, `/workouts`; with what 0.76.0 to 0.91.0 brought: the library of exercises and yoga poses,
+The app supports the server's current version only; the oldest it supports is **0.95.0**
+(routines, `/routines`, their links to the rotation's workouts, and workouts' totals and progress;
+with what 0.76.0 to 0.92.0 brought: workouts, `/workouts`, the library of exercises and yoga poses,
 signing up in the app, invites' `link`, Records' `years`, crash reports' `source` and `signature`,
 weather and air quality from every source, and which sources it offers, `conditions` in
 `GET /client-config`, following "Look up missing" until its lookups are done, and each activity's

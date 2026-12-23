@@ -90,13 +90,14 @@ server's made-up data (`make screenshots`).
   check-ins beside each day's activities, narrowed to sports or presets (needs the network). A
   current injury's page offers to pause workouts in your rotation that would make it worse
   (0.43.0). Set up the workout rotation: a day for each of your name presets,
-  workouts paused for a while, and whether Home shows it.
+  workouts paused for a while, a routine for any of them (0.49.0), and whether Home shows it.
   See each pair of shoes' or bike's distance and use, whose default it is (Strava's or your
   own), make it your default, retire it, or mark it for runs. All of it works offline.
 - **Exercises:** the server's library of 897 exercises and 290 yoga poses (0.47.0), opened from
   Profile. Search by name (a pose's Sanskrit name too) and filter by kind, muscle, equipment,
   category and level. Each has a page: what it works, how it's done, and for a pose its cues,
-  easier ways and when to avoid it, with the credit its licence asks for. Add your own, or change
+  easier ways and when to avoid it, with the credit its licence asks for. Once you've logged it, its
+  page has your best sets and a chart of how it's going (0.49.0; needs the network). Add your own, or change
   one of the library's (your notes, how long you hold it), which only you see and can undo. The
   library is saved on the phone the first time it's opened; after that it all works offline.
 
@@ -110,8 +111,20 @@ server's made-up data (`make screenshots`).
 
   <img src="images/workout.png" alt="A workout: its exercises, each with its sets" width="240">
   <img src="images/workout-edit.png" alt="Editing a workout: each exercise's sets, with reps, weight and seconds" width="240">
+- **Workout totals** (0.49.0): from Workouts, what they add up to by week, month or year: volume,
+  sets, reps, time or workouts, for any dates and muscle, with each muscle's and each exercise's
+  share. The server adds them up, so it needs the network.
+
+  <img src="images/workout-totals.png" alt="Workout totals: volume by week, and by muscle" width="240">
+- **Routines** (0.49.0): exercises in order with the sets to aim for, from Profile › Routines. A few
+  are built in; add your own, copy a built-in one to change it, or save a workout as one. Start a
+  workout from a routine and it's filled in, to change what went differently. Tie one to a name preset
+  in your workout rotation, and Home offers to start today's; logging exercises for an activity with
+  that name fills it in too. It all works offline.
+
+  <img src="images/routine.png" alt="A routine: its exercises, each with the sets to aim for" width="240">
 - **Offline mode:** everything is cached in SwiftData. Changes made offline (renames,
-  edits, deletes, gear settings, injuries and check-ins, exercises, workouts, the rotation, preferences, name presets
+  edits, deletes, gear settings, injuries and check-ins, exercises, workouts, routines, the rotation, preferences, name presets
   and notification switches) show at once, are queued, and are sent in order when the server can be
   reached. Deletes go both ways. Each sync pulls only what changed since the last (pull to
   refresh pulls everything). See [Architecture](architecture.md#offline-mode).

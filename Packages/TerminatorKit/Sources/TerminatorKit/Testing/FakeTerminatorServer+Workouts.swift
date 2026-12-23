@@ -13,6 +13,7 @@ extension FakeTerminatorServer {
             default: return (405, nil)
             }
         }
+        if method == "GET", parts[1] == "totals" { return try routeWorkoutTotals(url: url, state: state) }
         guard let index = state.workouts.firstIndex(where: { $0.id == UUID(uuidString: parts[1]) }) else {
             return (404, try encoder.encode(["detail": "Workout not found"]))
         }
@@ -52,7 +53,16 @@ extension FakeTerminatorServer {
         if let clientID, let stored = state.workouts.first(where: { $0.clientID == clientID }) {
             return (200, try encoder.encode(named(stored, state: state)))
         }
-        let blank = WorkoutFields(doneOn: DayKey(date: .now))
+        var blank = WorkoutFields(doneOn: DayKey(date: .now))
+        if let routineID = sent["routine_id"] as? String {
+            if sent.keys.contains("entries") {
+                return (422, try encoder.encode(["detail": "Give entries (even none) or a routine_id, not both."]))
+            }
+            guard let routine = routine(UUID(uuidString: routineID), state: state) else {
+                return (422, try encoder.encode(["detail": "That isn't one of your routines."]))
+            }
+            (blank.name, blank.entries) = (routine.fields.name, routine.fields.entries)
+        }
         return try stored(sent, over: blank, at: nil, state: &state) { fields, state in
             let made = WorkoutDTO(id: UUID(), fields: fields, createdAt: .now, clientID: clientID)
             state.workouts.append(made)
@@ -83,14 +93,7 @@ extension FakeTerminatorServer {
                 return try refuse("That activity has a workout already: change that one.")
             }
         }
-        for index in fields.entries.indices {
-            let entry = fields.entries[index]
-            if let known = state.exercises.all.first(where: { $0.id == entry.exerciseID }) {
-                (fields.entries[index].name, fields.entries[index].kind) = (known.fields.name, known.kind)
-            } else if entry.name.isEmpty {
-                return try refuse("There's no exercise with the id \(entry.exerciseID.uuidString.lowercased()).")
-            }
-        }
+        if let unknown = name(&fields.entries, state: state) { return try refuse(unknown) }
         do {
             fields = try WorkoutRules.validated(fields, today: WorkoutRules.day(timeZone: state.user.timeZone ?? state.serverTimeZone))
         } catch {
@@ -107,45 +110,70 @@ extension FakeTerminatorServer {
         if let day = (sent["done_on"] as? String).flatMap(DayKey.init(rawValue:)) { fields.doneOn = day }
         if sent.keys.contains("activity_id") { fields.activityID = (sent["activity_id"] as? String).flatMap(UUID.init(uuidString:)) }
         if let entries = sent["entries"] as? [[String: Any]] {
-            fields.entries = try entries.map { entry in
-                let id = (entry["exercise_id"] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
-                let sets = try decoder.decode([WorkoutSet].self, from: JSONSerialization.data(withJSONObject: entry["sets"] ?? []))
-                let before = old.entries.first { $0.exerciseID == id }
-                return WorkoutEntry(
-                    exerciseID: id, name: before?.name ?? "", kind: before?.kind ?? "", sets: sets, note: entry["note"] as? String
-                )
-            }
+            fields.entries = try read(entries: entries, knowing: old.entries)
         }
         return fields
     }
 
-    /// With its exercises as they are now; one deleted since keeps its name.
-    private func named(_ workout: WorkoutDTO, state: State) -> WorkoutDTO {
-        var shown = workout
-        let known = Dictionary(state.exercises.all.map { ($0.id, $0) }) { first, _ in first }
-        for index in shown.fields.entries.indices {
-            let exercise = known[shown.fields.entries[index].exerciseID]
-            shown.fields.entries[index].name = exercise?.fields.name ?? shown.fields.entries[index].name
-            shown.fields.entries[index].attribution = exercise?.attribution
-            shown.fields.entries[index].exerciseDeleted = exercise == nil
+    /// Entries as they're sent, each named as it was in `before`: blank for one new there.
+    func read(entries: [[String: Any]], knowing before: [WorkoutEntry]) throws -> [WorkoutEntry] {
+        try entries.map { entry in
+            let id = (entry["exercise_id"] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
+            let sets = try decoder.decode([WorkoutSet].self, from: JSONSerialization.data(withJSONObject: entry["sets"] ?? []))
+            let was = before.first { $0.exerciseID == id }
+            return WorkoutEntry(exerciseID: id, name: was?.name ?? "", kind: was?.kind ?? "", sets: sets, note: entry["note"] as? String)
         }
+    }
+
+    /// Names each as its exercise is now, or says which there isn't.
+    func name(_ entries: inout [WorkoutEntry], state: State) -> String? {
+        for index in entries.indices {
+            let entry = entries[index]
+            if let known = state.exercises.all.first(where: { $0.id == entry.exerciseID }) {
+                (entries[index].name, entries[index].kind) = (known.fields.name, known.kind)
+            } else if entry.name.isEmpty {
+                return "There's no exercise with the id \(entry.exerciseID.uuidString.lowercased())."
+            }
+        }
+        return nil
+    }
+
+    /// With its exercises as they are now; one deleted since keeps its name.
+    func named(_ workout: WorkoutDTO, state: State) -> WorkoutDTO {
+        var shown = workout
+        shown.fields.entries = named(workout.fields.entries, state: state)
         return shown
     }
 
-    /// Made up: a workout two days ago.
+    func named(_ entries: [WorkoutEntry], state: State) -> [WorkoutEntry] {
+        let known = Dictionary(state.exercises.all.map { ($0.id, $0) }) { first, _ in first }
+        return entries.map { entry in
+            var shown = entry
+            let exercise = known[entry.exerciseID]
+            shown.name = exercise?.fields.name ?? entry.name
+            shown.attribution = exercise?.attribution
+            shown.exerciseDeleted = exercise == nil
+            return shown
+        }
+    }
+
+    /// Made up: leg days, the squats a little heavier each week, the latest two days ago.
     static let sampleWorkouts: [WorkoutDTO] = {
         func entry(_ name: String, _ sets: [WorkoutSet], note: String? = nil) -> WorkoutEntry? {
             sampleExercises.first { $0.fields.name == name }.map {
                 WorkoutEntry(exerciseID: $0.id, name: name, kind: $0.kind, sets: sets, note: note)
             }
         }
-        let day = Date.now.addingTimeInterval(-2 * 86400)
-        let entries = [
-            entry("Barbell Squat", [(5, 60), (5, 62.5), (3, 65)].map { WorkoutSet(reps: $0.0, weightKg: $0.1) }),
-            entry("Push-Up", [WorkoutSet(reps: 12), WorkoutSet(reps: 10)]),
-            entry("Plank", [WorkoutSet(durationSeconds: 60), WorkoutSet(durationSeconds: 45)], note: "Hips up")
-        ].compactMap(\.self)
-        let fields = WorkoutFields(name: "Leg day", doneOn: DayKey(date: day), entries: entries)
-        return [WorkoutDTO(id: UUID(), fields: fields, createdAt: day)]
+        return [0, 2.5, 2.5, 7.5, 10].enumerated().map { weeksAgo, less in
+            let day = Date.now.addingTimeInterval(-(Double(weeksAgo) * 7 + 2) * 86400)
+            let entries = [
+                entry("Barbell Squat", [(5, 60), (5, 62.5), (3, 65)].map { WorkoutSet(reps: $0.0, weightKg: $0.1 - less) }),
+                entry("Push-Up", [WorkoutSet(reps: 12 - weeksAgo), WorkoutSet(reps: 10)]),
+                entry("Plank", [WorkoutSet(durationSeconds: 60), WorkoutSet(durationSeconds: 45)], note: "Hips up")
+            ].compactMap(\.self)
+            return WorkoutDTO(
+                id: UUID(), fields: WorkoutFields(name: "Leg day", doneOn: DayKey(date: day), entries: entries), createdAt: day
+            )
+        }
     }()
 }

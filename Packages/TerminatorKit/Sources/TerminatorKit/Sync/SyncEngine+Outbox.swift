@@ -124,6 +124,8 @@ extension SyncEngine {
             return try await sendExercise(operation)
         case .addWorkout, .updateWorkout, .deleteWorkout:
             return try await sendWorkout(operation)
+        case .addRoutine, .updateRoutine, .deleteRoutine:
+            return try await sendRoutine(operation)
         default:
             return try await sendInjury(operation)
         }
@@ -157,7 +159,7 @@ extension SyncEngine {
         case let .updateGear(id, change):
             return .gearUpdated(try await api.send(API.updateGear(id, change)))
         case let .setRotation(rules):
-            return .rotationSet(try await api.send(API.setRotationRules(rules)))
+            return .rotationSet(try await api.send(API.setRotationRules(store.rotationToSend(rules))))
         case let .updatePreferences(update):
             return .preferencesUpdated(try await api.send(API.updatePreferences(update)))
         case let .changeNamePresets(change):

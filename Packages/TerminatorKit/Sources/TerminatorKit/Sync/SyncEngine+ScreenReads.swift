@@ -3,6 +3,7 @@ import Foundation
 /// What a screen reads as it opens rather than with every sync, since `/changes` doesn't list it.
 enum ScreenRead: Hashable, Sendable {
     case exercises
+    case routines
     case latestWorkouts
     case olderWorkouts
     case workoutOfActivity(UUID)
@@ -57,6 +58,7 @@ extension SyncEngine {
             do {
                 switch read {
                 case .exercises: try await pullExercises()
+                case .routines: try await pullRoutines()
                 case .latestWorkouts: try await pullLatestWorkouts()
                 case .olderWorkouts: try await pullOlderWorkouts()
                 case let .workoutOfActivity(id): try await pullWorkout(ofActivity: id)

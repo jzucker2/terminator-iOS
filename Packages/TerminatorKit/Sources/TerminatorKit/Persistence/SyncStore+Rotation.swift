@@ -20,10 +20,16 @@ extension SyncStore {
     /// Changes the rules: here at once, and queued, replacing any change queued before (but not
     /// one being sent). Refuses rules the server would refuse for their shape.
     public func setRotation(_ rules: RotationRules) throws {
-        let tidy = try RotationRulesCheck.validated(rules)
+        var tidy = try RotationRulesCheck.validated(rules)
         if try rotationRow() == nil {
             // Changed before the first pull: the server's are taken as none until one comes.
             modelContext.insert(CachedRotation(server: .none))
+        }
+        // Only a change to the routines is sent, so one made on the web since isn't undone, nor the
+        // rest refused for a routine that's gone.
+        if tidy.routines == (try rotationRow()?.rules.routines) { tidy.routines = nil }
+        if tidy.routines == nil {
+            tidy.routines = try queuedRotations().last { $0.id != sending && $0.rules.routines != nil }?.rules.routines
         }
         try enqueue(.setRotation(rules: tidy))
         try showQueuedRotation()
@@ -57,16 +63,35 @@ extension SyncStore {
     /// Shows the newest change queued (one being sent included), or else the server's.
     func showQueuedRotation() throws {
         guard let row = try rotationRow() else { return }
-        let queued = try pendingOperations().compactMap { queued -> RotationRules? in
-            if case let .setRotation(rules) = queued.operation { rules } else { nil }
+        var shown = row.serverRules
+        let queued = try queuedRotations()
+        for change in queued {
+            let routines = change.rules.routines ?? shown.routines
+            shown = change.rules
+            shown.routines = routines
         }
-        if let newest = queued.last {
-            row.rules = newest
-            row.syncState = .pendingUpdate
-        } else {
-            row.rules = row.serverRules
-            row.syncState = .synced
+        row.rules = shown
+        row.syncState = queued.isEmpty ? .synced : .pendingUpdate
+    }
+
+    private func queuedRotations() throws -> [(id: UUID, rules: RotationRules)] {
+        try pendingOperations().compactMap { queued in
+            if case let .setRotation(rules) = queued.operation { (queued.id, rules) } else { nil }
         }
+    }
+
+    /// Its routines by the server's ids: one added here had only a local one when it was picked. One
+    /// that's gone since (its add refused, or deleted) is left out, unless it's as the server had it.
+    func rotationToSend(_ rules: RotationRules) throws -> RotationRules {
+        guard let routines = rules.routines else { return rules }
+        let known = try modelContext.fetch(FetchDescriptor<CachedRoutine>())
+        let server = try rotationRow()?.serverRules
+        var sent = rules
+        sent.routines = [:]
+        for (workout, id) in routines {
+            sent.routines?[workout] = known.first { $0.isKnown(as: id) }?.remoteID ?? (server?.routine(for: workout) == id ? id : nil)
+        }
+        return sent
     }
 
     private func rotationRow() throws -> CachedRotation? {

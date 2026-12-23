@@ -18,9 +18,10 @@ extension AppModel {
         try? await engine?.refreshWorkout(ofActivity: id)
     }
 
-    /// `localID`: the form's, the same each time it saves, so it's added once.
-    func addWorkout(_ fields: WorkoutFields, localID: UUID) async throws {
-        try await engine?.addWorkout(fields, localID: localID)
+    /// `localID`: the form's, the same each time it saves, so it's added once. `fromRoutine`: the
+    /// local id of the routine it was filled in from.
+    func addWorkout(_ fields: WorkoutFields, localID: UUID, fromRoutine routineID: UUID?) async throws {
+        try await engine?.addWorkout(fields, localID: localID, fromRoutine: routineID)
     }
 
     /// `old`: what the form opened with.

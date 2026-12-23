@@ -30,6 +30,8 @@ extension FakeTerminatorServer {
             return (404, try encoder.encode(["detail": "Exercise not found"]))
         }
         switch method {
+        case "GET" where parts.last == "progress":
+            return try routeExerciseProgress(id, state: state)
         case "GET":
             return (200, try encoder.encode(item))
         case "PATCH":

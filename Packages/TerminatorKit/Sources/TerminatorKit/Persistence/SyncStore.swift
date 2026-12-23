@@ -348,9 +348,10 @@ public actor SyncStore {
             try completePreferences(dto)
         case let .namePresetsChanged(presets):
             try completeNamePresets(presets)
-        case .exerciseSaved, .exerciseDeleted, .workoutSaved, .workoutDeleted:
+        case .exerciseSaved, .exerciseDeleted, .workoutSaved, .workoutDeleted, .routineSaved, .routineDeleted:
             try completeExercise(outcome)
             try completeWorkout(outcome)
+            try completeRoutine(outcome)
         default:
             try completeProfile(outcome)
         }
@@ -389,10 +390,8 @@ public actor SyncStore {
             modelContext.insert(SyncIssue(message: "Couldn't delete \(day.rawValue): \(message)"))
         case .updateGear, .setRotation, .updatePreferences, .changeNamePresets:
             try failSetting(operation, message: message)
-        case let .some(operation) where operation.isExercise || operation.isWorkout:
-            let what = try operation.isWorkout
-                ? failWorkout(operation, message: message, gone: activityGone, notStored: notStored)
-                : failExercise(operation, gone: activityGone)
+        case let .some(operation) where operation.isTraining:
+            let what = try failTraining(operation, message: message, gone: activityGone, notStored: notStored)
             modelContext.insert(SyncIssue(message: what + ": \(message)"))
         case let .some(operation):
             // Injuries say nothing of what they're about: they're health information.

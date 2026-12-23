@@ -64,7 +64,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// The server's own time zone (its `TIMEZONE`), which `GET /home` answers without `tz`.
         public var serverTimeZone = "UTC"
         /// The workout rotation's rules (`/rotation/rules`). Each `PUT` stored is counted.
-        public var rotationRules = FakeTerminatorServer.sampleRotationRules
+        public var routines: [RoutineDTO] = [], trainingSent: [TrainingSent] = [], rotationRules = FakeTerminatorServer.sampleRotationRules
         public var rotationPuts = 0
         /// Bug reports stored, and how many today: a person's, and the app's crash reports apart.
         public var bugReports: [FakeBugReport] = []
@@ -86,7 +86,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.92.0"
+        public var serverVersion = "0.95.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -374,8 +374,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeCreateInvite(body: body, state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
-        case _ where ["exercises", "workouts"].contains(parts.first):
-            return try (parts[0] == "workouts" ? routeWorkouts : routeExercises)(method, parts, url, body, &state)
+        case _ where ["exercises", "workouts", "routines"].contains(parts.first):
+            return try routeTraining(method: method, parts: parts, url: url, body: body, state: &state)
         case (_, "rotation/rules"):
             return try routeRotationRules(method: method, body: body, state: &state)
         default:

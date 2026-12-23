@@ -96,7 +96,7 @@ and the three switches that look them up; `SchemaV14.CachedActivity`, before 0.4
 added its route; `SchemaV15.CachedActivity`, before 0.42.0's SchemaV16 added its conditions
 summary); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
-0.33.0's `CachedRecords`; SchemaV17, 0.43.0's `CachedNamePresets`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
+0.33.0's `CachedRecords`; SchemaV17, 0.43.0's `CachedNamePresets`; SchemaV18, 0.47.0's exercises; SchemaV19, 0.48.0's `CachedWorkout`; SchemaV20, 0.49.0's `CachedRoutine`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
 `RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests`,
 `ConditionsStoreTests`, `RouteStoreTests`, `ConditionsSummaryStoreTests` and `NamePresetSyncTests` migrate
 stores of each older shape on disk.
@@ -273,6 +273,21 @@ changed here since is queued as an edit rather than lost to the server's older c
 `422` wasn't stored, so it isn't kept. Given up on twice, either may be the one stored, so everything
 shown here is sent.
 
+Routines (`CachedRoutine`, 0.49.0) are read whole (`GET /routines`: at most 100 of the user's and a few
+built in) as a screen that uses them opens: Routines, the form that logs a workout, and the
+rotation's editor. They're changed as workouts are, but a refused one is undone like other changes.
+
+A workout started from a routine is sent as it was saved on the phone (`entries`), not as
+`routine_id`, which would log the routine as the server has it by then. The exception is an exercise
+the user has deleted: the server takes one only as part of the routine that has it. So when there is
+one (`SyncStore.hasDeletedExercise`), the add names the routine and an edit queued right after it
+makes the workout what was saved here. "Save as a routine" does the same the other way, with
+`workout_id`.
+
+What workouts add up to (`GET /workouts/totals`) and an exercise's progress
+(`GET /exercises/{id}/progress`) are read as they show and not kept, like activities' totals: the
+phone has only the workouts scrolled to. Progress is left out quietly when it can't be read.
+
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
 activities as the server's filters would match them (`unknown` for no sport, `none` for no
 gear), so it works offline. Its totals (`GET /activities/totals`) send the same filter and are
@@ -292,6 +307,14 @@ change gives the server's back. Before a change is queued it's checked as the se
 workout is a name preset is the server's to say, since the cached presets may be behind its. Home's
 rotation still comes from `/home`, so it shows the old rules until the change is sent and the
 same sync pulls Home again.
+
+The rules also say which routine each name preset has (`routines`, 0.49.0). They're sent only when they were
+changed: left out, the server keeps its own, so a change to the days can't undo one made on the web
+(`SyncStore.setRotation`). One added offline is tied by its local id, swapped for the server's as
+the rules are sent; one that's gone by then is left out, so it doesn't get the whole change refused
+(`SyncStore.rotationToSend`). The server ties them by the preset's name, so renaming a preset loses
+its routine: the app says so and asks for it to be picked again. It doesn't move it, since the rules
+naming the new preset would be refused if the rename were.
 
 ### The outbox
 
@@ -507,6 +530,8 @@ the row's local id) or one it already has (a Health sample's UUID). Requests tha
 | `PATCH /exercises/{id}`, `DELETE /exercises/{id}` | Safe: they set the fields given, or delete what may be gone. Undoing changes then reads the library's again (`GET`), and both are sent again if that answer is lost |
 | `POST /workouts` (0.48.0) | Safe: each sends its local id as `client_id`; a refresh that brings it before its answer matches it by the same id. One refused or given up on and then changed is sent again with that id, followed by the change, since the server answers an id it knows with the one it stored |
 | `PATCH /workouts/{id}`, `DELETE /workouts/{id}` | Safe: they set the fields given (exercises and sets all together), or delete what may be gone |
+| `POST /routines` (0.49.0) | Safe: each sends its local id as `client_id` (the server's 0.94.0); a refresh that brings it before its answer matches it by the same id |
+| `PATCH /routines/{id}`, `DELETE /routines/{id}` | Safe: they set the fields given (exercises and sets all together), or delete what may be gone |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
 | `POST /admin/invites` (0.38.0) | Safe: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |

@@ -58,9 +58,10 @@ public final class CachedWorkout {
 
     /// Its add was given up on, but the server may have stored it: what was sent is kept, to tell
     /// what's been changed here since. Two adds given up on may each be the one stored, so then
-    /// nothing tells it (empty, which ``server`` can't read). One the server said no to isn't kept.
-    func keepMaybeStored(_ sent: WorkoutFields) throws {
-        guard serverData == nil else { return serverData = Data() }
+    /// nothing tells it (empty, which ``server`` can't read), nor for one copied from a routine
+    /// (`sent` nil). One the server said no to isn't kept.
+    func keepMaybeStored(_ sent: WorkoutFields?) throws {
+        guard let sent, serverData == nil else { return serverData = Data() }
         serverData = try JSONCoding.makeEncoder().encode(
             WorkoutDTO(id: localID, fields: sent, createdAt: createdAt, clientID: localID.uuidString)
         )

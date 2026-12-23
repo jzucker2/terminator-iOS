@@ -3,9 +3,12 @@ import Foundation
 // Workouts: the latest are read as their screen opens and older ones as it scrolls (`/changes`
 // doesn't list them), and they're changed through the outbox.
 extension SyncEngine {
+    /// `fromRoutine`: the local id of the routine it's logged from.
     @discardableResult
-    public func addWorkout(_ fields: WorkoutFields, localID: UUID = UUID()) async throws -> UUID {
-        let id = try await store.addWorkout(fields, localID: localID, serverTimeZone: try await serverTimeZone())
+    public func addWorkout(_ fields: WorkoutFields, localID: UUID = UUID(), fromRoutine routineID: UUID? = nil) async throws -> UUID {
+        let id = try await store.addWorkout(
+            fields, localID: localID, fromRoutine: routineID, serverTimeZone: try await serverTimeZone()
+        )
         kick()
         return id
     }
@@ -123,9 +126,13 @@ extension SyncEngine {
 
     func sendWorkout(_ operation: OutboxOperation) async throws -> OperationOutcome {
         switch operation {
-        case let .addWorkout(localID, fields):
+        case let .addWorkout(localID, fields, routine):
             let sent = try await store.workoutToSend(fields)
-            return .workoutSaved(localID: localID, try await api.send(API.addWorkout(sent, clientID: localID)))
+            var routineID: UUID?
+            if let routine { routineID = try await store.routineRemoteID(routine) }
+            return .workoutSaved(
+                localID: localID, try await api.send(API.addWorkout(sent, routineID: routineID, clientID: localID))
+            )
         case let .updateWorkout(localID, change):
             guard let remote = try await store.workoutRemoteID(localID) else { return .skipped }
             var sent = change

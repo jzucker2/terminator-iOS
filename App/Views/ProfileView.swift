@@ -170,6 +170,19 @@ struct ProfileView: View {
             }
             .accessibilityIdentifier("profile.workouts")
             NavigationLink {
+                RoutinesView()
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Routines")
+                        Text("Exercises and sets to log a workout from").font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "list.bullet.clipboard").foregroundStyle(.tint)
+                }
+            }
+            .accessibilityIdentifier("profile.routines")
+            NavigationLink {
                 ExercisesView()
             } label: {
                 Label {

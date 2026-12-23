@@ -115,6 +115,9 @@ struct SportPresetsView: View {
     @State private var showingNameAlert = false
     @State private var draft = ""
     @State private var confirmingRemove = false
+    /// Said after a rename that left a routine tied to nothing.
+    @State private var routineNote: String?
+    @Query private var rotations: [CachedRotation]
     @Query private var rows: [CachedNamePresets]
     @Query(filter: #Predicate<PendingOperation> { $0.entityKey.starts(with: "namePresets:") })
     private var queued: [PendingOperation]
@@ -158,6 +161,10 @@ struct SportPresetsView: View {
                         .accessibilityIdentifier("presets.removeSport")
                 }
             }
+            if let routineNote {
+                Section { Label(routineNote, systemImage: "list.bullet.clipboard").font(.footnote) }
+                    .accessibilityIdentifier("presets.routineNote")
+            }
             if let error {
                 Section { Text(error).foregroundStyle(.secondary) }
             }
@@ -194,6 +201,7 @@ struct SportPresetsView: View {
             error = "Names can be at most \(NamePresets.maxNameLength) characters."
             return
         }
+        routineNote = nil
         guard !names.contains(name) else {
             error = "“\(name)” is already one of them."
             return
@@ -201,6 +209,11 @@ struct SportPresetsView: View {
         var changed = names
         if let editing, let index = changed.firstIndex(of: editing) {
             changed[index] = name
+            var all = rows.first?.presets.presets ?? [:]
+            all[sport] = changed
+            if rotations.first?.rules.losesRoutine(of: editing, presets: all.values.flatMap(\.self)) == true {
+                routineNote = "“\(editing)” had a routine. Pick it again for “\(name)” in your workout rotation, on Profile."
+            }
         } else {
             changed.append(name)
         }
