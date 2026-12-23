@@ -51,7 +51,11 @@ extension SyncStore {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
+                // One given up on that was stored after all: what's been changed here since is
+                // sent, rather than undone by what the server has.
+                let edit = row.refusal == nil ? nil : row.editSinceSent
                 try row.setServer(dto)
+                if let edit, !edit.changed.isEmpty { try enqueue(.updateWorkout(localID: row.localID, change: edit)) }
                 try showQueued(on: row)
             } else {
                 let row = try CachedWorkout(localID: dto.id, fields: dto.fields, createdAt: dto.createdAt)
@@ -88,9 +92,11 @@ extension SyncStore {
     /// Logs one here at once and queues it. Asked again with the same id (Save tapped twice), it's
     /// already here: nothing more is added.
     @discardableResult
-    public func addWorkout(_ fields: WorkoutFields, localID: UUID = UUID(), now: Date = .now) throws -> UUID {
+    public func addWorkout(
+        _ fields: WorkoutFields, localID: UUID = UUID(), serverTimeZone: String? = nil, now: Date = .now
+    ) throws -> UUID {
         if try workout(localID) != nil { return localID }
-        let tidy = try WorkoutRules.validated(fields, today: try accountDay(now))
+        let tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
         if let activityID = tidy.activityID, try modelContext.fetchCount(CachedWorkout.of(activity: activityID)) > 0 {
             throw WorkoutRules.Problem.activityTaken
         }
@@ -102,12 +108,14 @@ extension SyncStore {
 
     /// Changes one here at once, and queues what was edited, with any change still queued as one.
     /// One the server refused to add is added again as it is now.
-    public func updateWorkout(_ localID: UUID, from old: WorkoutFields, to new: WorkoutFields, now: Date = .now) throws {
+    public func updateWorkout(
+        _ localID: UUID, from old: WorkoutFields, to new: WorkoutFields, serverTimeZone: String? = nil, now: Date = .now
+    ) throws {
         guard let row = try workout(localID), row.syncState != .pendingDelete else { throw WorkoutRules.Problem.gone }
         let edit = WorkoutChange(from: old, to: new)
         let shown = row.fields
         if row.refusal != nil {
-            let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now))
+            let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
             try row.show(tidy)
             row.refusal = nil
             try enqueue(.addWorkout(localID: localID, fields: tidy))
@@ -118,7 +126,8 @@ extension SyncStore {
             try modelContext.save()
             return
         }
-        let tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: try accountDay(now))
+        let today = try accountDay(now, serverTimeZone)
+        let tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
         let change = WorkoutChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
         var waiting: WorkoutChange?
@@ -193,11 +202,15 @@ extension SyncStore {
     /// and any changes made to it since, to be put right.
     func failWorkout(_ operation: OutboxOperation, message: String, gone: Bool) throws -> String {
         switch operation {
-        case let .addWorkout(localID, _):
+        case let .addWorkout(localID, fields):
             if let row = try workout(localID) {
                 let isDeleted = row.syncState == .pendingDelete
                 try dropQueued(for: localID)
-                if isDeleted { modelContext.delete(row) } else { row.refusal = message }
+                if isDeleted {
+                    modelContext.delete(row)
+                } else {
+                    try row.refuse(message, sent: fields)
+                }
             }
             return "Couldn't save a workout"
         case let .updateWorkout(localID, _):
@@ -227,8 +240,13 @@ extension SyncStore {
         return try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.localID == target })).first
     }
 
-    /// Today where the account is.
-    private func accountDay(_ now: Date) throws -> DayKey {
-        WorkoutRules.day(of: now, timeZone: try modelContext.fetch(FetchDescriptor<CachedProfile>()).first?.timeZone)
+    /// Today where the account is: in the server's time zone when it has none.
+    private func accountDay(_ now: Date, _ serverTimeZone: String?) throws -> DayKey {
+        WorkoutRules.day(of: now, timeZone: try accountTimeZone() ?? serverTimeZone)
+    }
+
+    /// The account's own time zone; nil: it goes by the server's.
+    func accountTimeZone() throws -> String? {
+        try modelContext.fetch(FetchDescriptor<CachedProfile>()).first?.ownTimeZone
     }
 }

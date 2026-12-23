@@ -15,7 +15,10 @@ extension StoreSuites {
         init() throws {
             container = try TerminatorStore.makeContainer(inMemory: true)
             api = APIClient(transport: server, credentials: InMemoryCredentialStore())
-            server.withState { $0.workouts = [] }
+            server.withState {
+                $0.workouts = []
+                $0.serverTimeZone = TimeZone.current.identifier  // so today is the same on both
+            }
         }
 
         func makeEngine(pageSize: Int = 100) async throws -> SyncEngine {

@@ -92,7 +92,7 @@ struct WorkoutFormSheet: View {
         guard !loaded else { return }
         loaded = true
         units = profiles.first?.unitSystem ?? .metric
-        let timeZone = profiles.first?.timeZone
+        let timeZone = model.workoutTimeZone(profiles.first)
         let today = WorkoutRules.day(timeZone: timeZone)
         var shown = WorkoutFields(doneOn: today, activityID: activity?.remoteID)
         if let workout {
@@ -199,12 +199,21 @@ private struct ExercisePicker: View {
     @State private var filter = ExerciseFilter()
     @State private var search = ""
     @State private var chosen: [UUID] = []
+    @State private var isReading = false
     @State private var problem: String?
 
     var body: some View {
         NavigationStack {
             let found = filter.results(in: exercises, search: search)
             List {
+                // Some of the user's own can be here before the library is.
+                if !exercises.isEmpty {
+                    if isReading {
+                        ProgressView("Getting the library…").frame(maxWidth: .infinity)
+                    } else if let problem {
+                        Text("The library isn't on this phone yet. \(problem)").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 Section {
                     ForEach(found) { exercise in
                         Button { toggle(exercise.localID) } label: {
@@ -259,11 +268,12 @@ private struct ExercisePicker: View {
         dismiss()
     }
 
-    /// The whole library only the first time: here to pick from what's cached, else it's empty.
+    /// Only when the library hasn't been read yet: this is to pick from what's cached.
     private func read() async {
-        guard exercises.isEmpty else { return }
+        isReading = true
+        defer { isReading = false }
         do {
-            try await model.refreshExercises()
+            try await model.readExerciseLibraryIfMissing()
         } catch is CancellationError {
             // Closed.
         } catch {

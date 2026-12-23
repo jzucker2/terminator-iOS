@@ -28,6 +28,13 @@ extension AppModel {
         try await engine?.updateWorkout(localID, from: old, to: new)
     }
 
+    /// Where a workout's day is: the account's time zone, or the server's without one (nil: not
+    /// known yet).
+    func workoutTimeZone(_ profile: CachedProfile?) -> String? {
+        guard let profile else { return nil }
+        return profile.ownTimeZone ?? serverURL.flatMap { engine?.serverTimeZone(server: $0, user: profile.userID) }
+    }
+
     /// How many the server refused, kept only on this phone: logging out would lose them.
     func refusedWorkouts() async -> Int {
         (try? await engine?.store.refusedWorkoutCount()) ?? 0

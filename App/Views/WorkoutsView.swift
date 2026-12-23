@@ -10,6 +10,9 @@ struct WorkoutsView: View {
     @State private var isReading = false
     @State private var hasRead = false
     @State private var hasOlder = false
+    /// How many reads have ended well: a page can bring only what's cached already, so the rows
+    /// don't say that one was read.
+    @State private var pagesRead = 0
     @State private var problem: String?
 
     var body: some View {
@@ -28,7 +31,7 @@ struct WorkoutsView: View {
             if hasOlder {
                 if problem == nil {
                     // Made when it's scrolled to; again after each page, while it still shows.
-                    ProgressView().frame(maxWidth: .infinity).task(id: workouts.count) { await readOlder() }
+                    ProgressView().frame(maxWidth: .infinity).task(id: pagesRead) { await readOlder() }
                 } else {
                     Button("Read older ones") { Task { await readOlder() } }
                 }
@@ -80,6 +83,7 @@ struct WorkoutsView: View {
         do {
             hasOlder = try await read()
             hasRead = true
+            pagesRead += 1
             problem = nil
         } catch is CancellationError {
             // Left the screen, or logged out.

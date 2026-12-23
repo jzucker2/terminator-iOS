@@ -13,8 +13,8 @@ public final class CachedWorkout {
     public var activityID: UUID?
     /// The ``WorkoutFields`` shown, as JSON.
     public var fieldsData: Data
-    /// The server's ``WorkoutDTO``, as JSON: what shows again when a change is refused. Nil for one
-    /// never sent.
+    /// The server's ``WorkoutDTO``, as JSON: what shows again when a change is refused. Of
+    /// one refused, what was first sent (``refuse(_:sent:)``). Nil for one never sent.
     public var serverData: Data?
     /// Why the server refused to add it. It's kept, to be put right and saved again.
     public var refusal: String?
@@ -56,6 +56,22 @@ public final class CachedWorkout {
         refusal = nil
     }
 
+    /// Keeps it with why. The server may have stored it all the same, when it was given up on after
+    /// errors: what was sent is kept, to tell what's been changed here since. (The first time's:
+    /// that's the one the server would have.)
+    func refuse(_ message: String, sent: WorkoutFields) throws {
+        refusal = message
+        guard serverData == nil else { return }
+        serverData = try JSONCoding.makeEncoder().encode(
+            WorkoutDTO(id: localID, fields: sent, createdAt: createdAt, clientID: localID.uuidString)
+        )
+    }
+
+    /// Of a refused one: how it differs from what was sent.
+    var editSinceSent: WorkoutChange {
+        server.map { WorkoutChange(from: $0.fields, to: fields) } ?? .everything(of: fields)
+    }
+
     static var visible: Predicate<CachedWorkout> {
         let deleted = SyncState.pendingDelete.rawValue
         return #Predicate { $0.syncStateRaw != deleted }
@@ -73,4 +89,9 @@ public final class CachedWorkout {
         let id: UUID? = activity
         return FetchDescriptor(predicate: #Predicate { $0.activityID == id && $0.syncStateRaw != deleted })
     }
+}
+
+public extension CachedProfile {
+    /// ``timeZone``, nil also when it's empty: the account goes by the server's.
+    var ownTimeZone: String? { timeZone.flatMap { $0.isEmpty ? nil : $0 } }
 }

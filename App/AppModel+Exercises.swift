@@ -8,6 +8,10 @@ extension AppModel {
         try await engine?.refreshExercises()
     }
 
+    func readExerciseLibraryIfMissing() async throws {
+        try await engine?.readExerciseLibraryIfMissing()
+    }
+
     /// `localID`: the form's, the same each time it saves, so it's added once.
     func addExercise(kind: String, _ fields: ExerciseFields, localID: UUID) async throws {
         try await engine?.addExercise(kind: kind, fields, localID: localID)

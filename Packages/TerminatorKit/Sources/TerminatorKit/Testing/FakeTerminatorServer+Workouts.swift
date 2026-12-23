@@ -5,7 +5,10 @@ extension FakeTerminatorServer {
     func routeWorkouts(method: String, parts: [String], url: URL, body: Data?, state: inout State) throws -> (Int, Data?) {
         if parts.count == 1 {
             switch method {
-            case "GET": return try listWorkouts(url: url, state: state)
+            case "GET":
+                let page = try listWorkouts(url: url, state: state)
+                state.afterWorkoutsPage?(&state)
+                return page
             case "POST": return try addWorkout(body: body, state: &state)
             default: return (405, nil)
             }
@@ -89,7 +92,7 @@ extension FakeTerminatorServer {
             }
         }
         do {
-            fields = try WorkoutRules.validated(fields, today: WorkoutRules.day(timeZone: state.user.timeZone))
+            fields = try WorkoutRules.validated(fields, today: WorkoutRules.day(timeZone: state.user.timeZone ?? state.serverTimeZone))
         } catch {
             return try refuse(error.message)
         }

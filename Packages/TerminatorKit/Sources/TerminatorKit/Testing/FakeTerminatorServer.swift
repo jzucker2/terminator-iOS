@@ -30,7 +30,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var webApp = true
         public var conditions = FakeConditions()  // weather and air quality (+Conditions)
         public var exercises = FakeExercises()  // and yoga poses (+Exercises)
-        public var workouts = FakeTerminatorServer.sampleWorkouts
+        public var workouts = FakeTerminatorServer.sampleWorkouts, afterWorkoutsPage: (@Sendable (inout State) -> Void)?
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.

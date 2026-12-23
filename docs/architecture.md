@@ -251,7 +251,8 @@ Workouts (`CachedWorkout`, 0.48.0) aren't in `GET /changes` either, so they too 
 screen opens, in the same way (`SyncEngine.startRead`: inside a sync, after the queue, each read
 with its own error). Workouts, from Profile, reads the latest 100 and then older ones as it scrolls,
 going back by day (`last=`) rather than by offset, so one added or deleted meanwhile doesn't make
-it miss another. A cached one not among those of the days just read was deleted elsewhere, and
+it miss another. More than a page in one day is read on by offset, each page beginning with the
+last of the one before, as for exercises: when it doesn't, the day is read again, up to three times. A cached one not among those of the days just read was deleted elsewhere, and
 goes; the last day of a page may go on in the next, so it waits for that. An activity's page reads its
 own (`activity_id=`), and by its id one that was the activity's and isn't any more. A row shows the
 server's with the queue on top, and an edit sends only the fields changed, its exercises and
@@ -259,12 +260,16 @@ sets always whole, as the server replaces them. A workout names its exercises by
 swapped for the server's as it's sent (`SyncStore.workoutToSend`): one made offline and used at once
 was sent before it. Weights are kilograms everywhere but on screen, and one left as it was in the form goes
 back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`). The day can't be
-after today in the account's time zone, as the server has it.
+after today in the account's time zone, as the server has it. For an account without one that's the
+server's own, which `GET /home` without a `tz` answers in: it's read with the workouts and kept
+beside the `/changes` cursor (`SyncEngine.serverTimeZone`), and until it's known the phone's is used.
 
 **A workout the server refuses to add is kept**, unlike other refused changes: it may be all there
 is of an hour's sets. It stays on the phone with why (`CachedWorkout.refusal`), nothing queued, and
 saving it again sends it again. Logging out, resetting and "Break saved data" count it among what
-would be lost (`SyncStore.unsentCount`).
+would be lost (`SyncStore.unsentCount`). One given up on after errors may be on the server all the
+same, so what was sent is kept beside it (`serverData`): when a read finds it there, what was
+changed here since is queued as an edit rather than lost to the server's older copy.
 
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
 activities as the server's filters would match them (`unknown` for no sport, `none` for no

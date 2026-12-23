@@ -27,6 +27,11 @@ extension SyncEngine {
         try await startRead(.exercises).value
     }
 
+    /// Reads the library if it never has been: exercises added here don't mean that it has.
+    public func readExerciseLibraryIfMissing() async throws {
+        if try await store.exerciseLibraryVersion() == nil { try await refreshExercises() }
+    }
+
     func pullExercises() async throws {
         let version = try await api.send(API.serverVersion()).version
         if try await store.exerciseLibraryVersion() == version {

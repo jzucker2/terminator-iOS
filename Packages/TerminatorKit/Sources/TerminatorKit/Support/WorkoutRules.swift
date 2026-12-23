@@ -74,8 +74,8 @@ public enum WorkoutRules {
         return nil
     }
 
-    /// The day it is, or was, where the account is: what the server goes by. (The phone's time
-    /// zone when the account has none.)
+    /// The day it is, or was, where the account is: what the server goes by. `timeZone`: the
+    /// account's, or the server's when it has none; the phone's when that isn't known yet.
     public static func day(of date: Date = .now, timeZone: String?) -> DayKey {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
