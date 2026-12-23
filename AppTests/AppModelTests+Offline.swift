@@ -61,7 +61,7 @@ extension AppModelTests {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         server.isOffline = true
-        try await model.addMeasurement(NewMeasurement(kind: .waist, value: 80, unit: "cm", measuredAt: .now))
+        try await model.addMeasurement(NewMeasurement(kind: .waist, value: 80, unit: "cm", measuredAt: .now), localID: UUID())
         await model.refresh()  // as coming back to the foreground does, twice
         await model.refresh()
         #expect(model.phase == .loggedIn)

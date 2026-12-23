@@ -45,7 +45,7 @@ struct RecordsView: View {
             }
             .navigationTitle("Records")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: RunsWithoutDetails.self) { link in RunsWithoutDetailsView(period: link.period, units: units) }
+            .navigationDestination(for: RunsWithoutDetails.self) { link in RunsWithoutDetailsScreen(period: link.period, units: units) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { OpenOnServerLink(page: .records) }
                 ToolbarItem(placement: .confirmationAction) {

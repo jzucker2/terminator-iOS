@@ -30,6 +30,7 @@ extension AppModel {
     /// got and, once done, what they found. What Settings shows is ``conditionsLookup``, kept
     /// here so it's still there after leaving Settings; logging out forgets it.
     func lookUpMissingConditions() async {
+        guard conditionsLookup?.running != true else { return }  // tapped twice
         let session = sessionNumber
         conditionsLookup = ConditionsLookupState(running: true)
         let job: ConditionsLookupQueued

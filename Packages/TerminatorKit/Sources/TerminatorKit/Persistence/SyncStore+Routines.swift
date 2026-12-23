@@ -58,7 +58,7 @@ extension SyncStore {
     /// already here: nothing more is added. `workoutID`: the local id of the workout it's saved from.
     @discardableResult
     public func addRoutine(_ fields: RoutineFields, localID: UUID = UUID(), fromWorkout workoutID: UUID? = nil) throws -> UUID {
-        if try routine(localID) != nil { return localID }
+        if try isStored(#Predicate<CachedRoutine> { $0.localID == localID }) { return localID }
         let tidy = try RoutineRules.validated(fields)
         let library = RoutineDTO.library, deleted = SyncState.pendingDelete.rawValue
         let theirs = try modelContext.fetchCount(FetchDescriptor<CachedRoutine>(
@@ -72,11 +72,12 @@ extension SyncStore {
         ).first {
             try RoutineRules.checkCanCopy(workout.fields.entries)
         }
-        modelContext.insert(try CachedRoutine(localID: localID, fields: tidy))
-        try enqueue(.addRoutine(localID: localID, fields: tidy, workoutID: copied))
-        // Copied as the server has the workout, then made what was saved here.
-        if copied != nil { try enqueue(.updateRoutine(localID: localID, change: RoutineChange(tidy, changed: [.entries]))) }
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(try CachedRoutine(localID: localID, fields: tidy))
+            try enqueue(.addRoutine(localID: localID, fields: tidy, workoutID: copied))
+            // Copied as the server has the workout, then made what was saved here.
+            if copied != nil { try enqueue(.updateRoutine(localID: localID, change: RoutineChange(tidy, changed: [.entries]))) }
+        }
         return localID
     }
 

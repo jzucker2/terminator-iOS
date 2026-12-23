@@ -271,6 +271,24 @@ public actor SyncStore {
         modelContext.insert(try PendingOperation(operation: operation))
     }
 
+    /// Whether an add is done already (Save tapped twice): in the store, not only in this context,
+    /// which can still find a row whose save failed, even once it's rolled back.
+    func isStored<Model: PersistentModel>(_ row: Predicate<Model>) throws -> Bool {
+        try ModelContext(modelContainer).fetchCount(FetchDescriptor(predicate: row)) > 0
+    }
+
+    /// Makes an add's changes and saves them, or undoes them all, so a later save doesn't store what
+    /// the user was told had failed.
+    func saveAdd(_ changes: () throws -> Void) throws {
+        do {
+            try changes()
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+
     func removeOperations(forKey key: String) throws {
         let matching = try modelContext.fetch(
             FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == key })

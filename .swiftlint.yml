@@ -65,3 +65,18 @@ identifier_name:
 
 nesting:
   type_level: 2
+
+custom_rules:
+  # SwiftUI can draw a screen opened this way without end when it holds a query (OpenedScreens.swift).
+  opened_screen:
+    name: "What a navigationDestination opens"
+    regex: 'navigationDestination\((?:[^(){}]|\([^()]*\))*(?:\)\s*\{|\bdestination:\s*\{)(?!\s*(?:\w+\s+in\s+)?\w+Screen\()'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Open an Equatable view named …Screen (see OpenedScreens.swift)."
+    severity: error
+  opened_screen_equatable:
+    name: "An opened screen that isn't Equatable"
+    regex: 'struct\s+\w+Screen\b(?![^{]*\bEquatable\b)'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Make it Equatable, so it can't hold a @Query (see OpenedScreens.swift)."
+    severity: error

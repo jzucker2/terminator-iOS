@@ -295,6 +295,7 @@ struct PairingCodeSheet: View {
     }
 
     private func logIn() async {
+        guard !isWorking, !model.isLoggingIn else { return }  // Return, then Log in: a code works once
         isWorking = true
         error = nil
         defer { isWorking = false }

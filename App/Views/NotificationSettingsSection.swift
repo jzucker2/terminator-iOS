@@ -15,6 +15,8 @@ struct NotificationSettingsSection: View {
     @Binding var message: String?
     /// Nil while it's being read.
     @State private var permission: PushPermission?
+    /// A test or sample is being asked for: a second tap would say the first is already on its way.
+    @State private var isSending = false
 
     private var profile: CachedProfile? { profiles.first }
 
@@ -87,12 +89,14 @@ struct NotificationSettingsSection: View {
         standalone
         NotSentYetLabel(.notifications)
         Button("Send a test notification") { send(nil) }
+            .disabled(isSending)
         // A real activity's notifications, every button offered, to try them without a new one.
         Menu("Send a sample") {
             ForEach(SampleKind.allCases) { kind in
                 Button("Sample \(kind.rawValue)") { send(kind) }
             }
         }
+        .disabled(isSending)
         .accessibilityIdentifier("settings.notifications.sample")
     }
 
@@ -149,7 +153,10 @@ struct NotificationSettingsSection: View {
     }
 
     private func send(_ sample: SampleKind?) {
+        guard !isSending else { return }
+        isSending = true
         Task {
+            defer { isSending = false }
             do {
                 let job = try await model.sendTestPush(sample: sample)
                 let what = sample.map { "Sample \($0.rawValue) notification" } ?? "Test notification"

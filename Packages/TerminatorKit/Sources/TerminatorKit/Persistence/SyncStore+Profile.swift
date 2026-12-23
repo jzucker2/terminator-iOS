@@ -181,12 +181,15 @@ extension SyncStore {
     // MARK: Injuries changed here
 
     /// Adds it here at once and queues it; returns its local id. Checked first (``InjuryRules``).
+    /// Asked again with the same id (Save tapped twice), it's already here: nothing more is added.
     @discardableResult
     public func addInjury(_ fields: InjuryFields, localID: UUID = UUID(), today: DayKey = DayKey(date: .now)) throws -> UUID {
+        if try isStored(#Predicate<CachedInjury> { $0.localID == localID }) { return localID }
         let tidy = try InjuryRules.validated(fields, today: today)
-        modelContext.insert(CachedInjury(localID: localID, remoteID: nil, fields: tidy, createdAt: .now, syncState: .pendingCreate))
-        try enqueue(.addInjury(localID: localID, fields: tidy))
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(CachedInjury(localID: localID, remoteID: nil, fields: tidy, createdAt: .now, syncState: .pendingCreate))
+            try enqueue(.addInjury(localID: localID, fields: tidy))
+        }
         return localID
     }
 
@@ -232,29 +235,29 @@ extension SyncStore {
         try modelContext.save()
     }
 
-    /// Adds a check-in here at once and queues it; returns its local id.
+    /// Adds a check-in here at once and queues it; returns its local id. As for an injury, the same
+    /// id again adds nothing.
     @discardableResult
     public func checkIn(
         _ injuryLocalID: UUID, _ fields: CheckInFields, localID: UUID = UUID(), today: DayKey = DayKey(date: .now)
     ) throws -> UUID {
+        if try isStored(#Predicate<CachedCheckIn> { $0.localID == localID }) { return localID }
         guard let injury = try injury(injuryLocalID), let started = injury.startDay else {
             throw InjuryRules.Problem(message: "That injury is gone.")
         }
         let tidy = try InjuryRules.validated(fields, startedOn: started, today: today)
-        modelContext.insert(CachedCheckIn(
-            localID: localID, remoteID: nil, injuryLocalID: injuryLocalID, fields: tidy, createdAt: .now, syncState: .pendingCreate
-        ))
-        try enqueue(.addCheckIn(injuryLocalID: injuryLocalID, localID: localID, fields: tidy))
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(CachedCheckIn(
+                localID: localID, remoteID: nil, injuryLocalID: injuryLocalID, fields: tidy, createdAt: .now, syncState: .pendingCreate
+            ))
+            try enqueue(.addCheckIn(injuryLocalID: injuryLocalID, localID: localID, fields: tidy))
+        }
         return localID
     }
 
     /// Hides it at once and queues the delete. One that was never sent just goes.
     public func deleteCheckIn(_ localID: UUID) throws {
-        let target = localID
-        guard let row = try modelContext.fetch(
-            FetchDescriptor<CachedCheckIn>(predicate: #Predicate { $0.localID == target })
-        ).first else { return }
+        guard let row = try checkIn(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID))
         let addStays = dropQueued(queued, butAdd: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID) + "add")
         if row.remoteID == nil && !addStays {

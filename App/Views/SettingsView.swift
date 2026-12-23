@@ -7,8 +7,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Query private var profiles: [CachedProfile]
     @Query private var pending: [PendingOperation]
-    /// Workouts only on this phone. Counted, not queried: with a filtered `@Query` here, on a screen
-    /// a `navigationDestination` opens, SwiftUI made this view again without end (0.48.0).
+    /// Workouts only on this phone.
     @State private var refused = 0
     @Query(sort: \SyncIssue.createdAt, order: .reverse) private var issues: [SyncIssue]
     @State private var confirmingLogOut = false

@@ -124,8 +124,8 @@ public actor SyncEngine {
     }
 
     @discardableResult
-    public func addMeasurement(_ measurement: NewMeasurement) async throws -> UUID {
-        let localID = try await store.addMeasurement(measurement, now: now())
+    public func addMeasurement(_ measurement: NewMeasurement, localID: UUID = UUID()) async throws -> UUID {
+        try await store.addMeasurement(measurement, localID: localID, now: now())
         kick()
         return localID
     }
@@ -183,8 +183,8 @@ public actor SyncEngine {
     }
 
     @discardableResult
-    public func addInjury(_ fields: InjuryFields) async throws -> UUID {
-        let id = try await store.addInjury(fields)
+    public func addInjury(_ fields: InjuryFields, localID: UUID = UUID()) async throws -> UUID {
+        let id = try await store.addInjury(fields, localID: localID)
         kick()
         return id
     }
@@ -199,8 +199,8 @@ public actor SyncEngine {
         kick()
     }
 
-    public func checkIn(_ injuryLocalID: UUID, _ fields: CheckInFields) async throws {
-        try await store.checkIn(injuryLocalID, fields)
+    public func checkIn(_ injuryLocalID: UUID, _ fields: CheckInFields, localID: UUID = UUID()) async throws {
+        try await store.checkIn(injuryLocalID, fields, localID: localID)
         kick()
     }
 

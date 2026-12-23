@@ -31,8 +31,9 @@ extension AppModel {
         try await engine?.setRotation(rules)
     }
 
-    func addInjury(_ fields: InjuryFields) async throws {
-        try await engine?.addInjury(fields)
+    /// `localID`: the form's, the same each time it saves, so it's added once. Likewise a check-in's.
+    func addInjury(_ fields: InjuryFields, localID: UUID) async throws {
+        try await engine?.addInjury(fields, localID: localID)
     }
 
     func updateInjury(_ localID: UUID, _ fields: InjuryFields) async throws {
@@ -43,8 +44,8 @@ extension AppModel {
         try await engine?.deleteInjury(localID)
     }
 
-    func checkIn(_ injuryLocalID: UUID, _ fields: CheckInFields) async throws {
-        try await engine?.checkIn(injuryLocalID, fields)
+    func checkIn(_ injuryLocalID: UUID, _ fields: CheckInFields, localID: UUID) async throws {
+        try await engine?.checkIn(injuryLocalID, fields, localID: localID)
     }
 
     func deleteCheckIn(_ localID: UUID) async throws {
