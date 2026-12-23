@@ -187,7 +187,7 @@ private struct RunsWithoutDetails: Hashable {
 /// The runs in a period whose best efforts Records may be missing (`details=false`), newest first,
 /// a page at a time as the list scrolls. Each opens its run, whose page can fetch its full details. Online
 /// only: it's a list to act on, and it changes as they're fetched.
-struct RunsWithoutDetailsScreen: View {
+struct RunsWithoutDetailsView: View {
     @Environment(AppModel.self) private var model
     let period: RecordsPeriod
     let units: UnitSystem

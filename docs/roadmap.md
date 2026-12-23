@@ -228,7 +228,7 @@ logs directly from the Collector.
   looked at it, so it was drawn twice as it opened, and could have gone on. It's now opened
   behind a view that holds nothing, and is drawn once, even with the query that made it loop in 0.48.0
   put back. An injury's page and gear's, opened the same way from a reminder or a link, too. Two lint
-  rules keep queries off such screens. It's also the likely cause of CI's five-minute stalls opening
+  rules and the compiler keep queries off such screens. It's also the likely cause of CI's five-minute stalls opening
   Settings ([Testing](testing.md), "Known flakes").
 - [x] **A second tap on Save never does it twice** (0.49.1): two quick taps could add an injury, a
   check-in or a measurement twice. Each form now makes its id once and the store adds it once, as for

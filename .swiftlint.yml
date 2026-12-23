@@ -72,10 +72,11 @@ custom_rules:
     name: "What a navigationDestination opens"
     regex: 'navigationDestination\((?:[^(){}]|\([^()]*\))*(?:\)\s*\{|\bdestination:\s*\{)(?!\s*(?:\w+\s+in\s+)?\w+Screen\()'
     excluded_match_kinds: [comment, doccomment, string]
-    message: "Open a view named …Screen that holds no @Query (see OpenedScreens.swift)."
+    message: "Open an Equatable view named …Screen (see OpenedScreens.swift)."
     severity: error
-  opened_screen_query:
-    name: "A query on an opened screen"
-    regex: 'struct\s+\w+Screen\b[^{]*\{(?:(?!\n\}).)*?\n[ \t]*(?:@\w+[ \t]+)*@Query\b'
-    message: "Put the @Query in a view inside this one (see OpenedScreens.swift)."
+  opened_screen_equatable:
+    name: "An opened screen that isn't Equatable"
+    regex: 'struct\s+\w+Screen\b(?![^{]*\bEquatable\b)'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Make it Equatable, so it can't hold a @Query (see OpenedScreens.swift)."
     severity: error

@@ -253,7 +253,7 @@ warnings.
   pass a `@Model` object between contexts or actors.
 - Views read with `@Query` and call `AppModel` to change anything.
 - A `navigationDestination` opens a view named `…Screen` that holds only what it's given, never a
-  `@Query` (`OpenedScreens.swift`; two lint rules check it): SwiftUI makes that view again each time it
+  `@Query` (`OpenedScreens.swift`; lint wants it `Equatable`, and one with a query then doesn't compile): SwiftUI makes that view again each time it
   looks at the stack, and one with a query is never equal to the last, so it's drawn again, with a
   filtered query without end, at 100% CPU (0.48.0, 0.49.1). Put the query in a view inside it.
   `Self._logChanges()` in a body shows such a loop: "@self changed", thousands of times.
