@@ -85,9 +85,20 @@ class UITestCase: XCTestCase {
     /// times even once it was on screen, and one test spent 40 seconds looking.)
     func scrollTo(_ element: XCUIElement) {
         for _ in 0..<8 {
-            if isOnScreen(element) { return }
+            if isOnScreen(element) { return liftOffTabBar(element) }
             app.swipeUp()
         }
+    }
+
+    /// A row partly behind the tab bar says it can be tapped, but XCTest may tap it right at the bar's
+    /// edge, which opened Home instead (0.50.0). One small scroll, at most: on a sheet, or at a
+    /// form's end, there may be nothing more to scroll.
+    private func liftOffTabBar(_ element: XCUIElement) {
+        let bar = app.tabBars.firstMatch
+        guard bar.exists, element.frame.maxY > bar.frame.minY else { return }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     /// Scrolls a list a third of a screen at a time until it has made the row, for one just below

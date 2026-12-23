@@ -121,6 +121,14 @@ slower. Rebalance when they do, in the change that made them drift if you can.
 
 ## Known flakes
 
+- **A tap on a row behind the tab bar opened Home** (`SettingsUITests.testLogOutEverywhereCanBeCancelled`,
+  "XCTAssertTrue failed" at the alert, on 2026-12-23 in #93's third push, CI only). `scrollTo` stopped once the
+  button could be tapped, with part of it still behind the tab bar. XCTest then doesn't tap a row's
+  middle but another point of it that shows: here (60, 872.9), with the bar starting at 873. The saved
+  screen after it is Home, whose tab is just there. Not a lost tap, so trying again wouldn't have
+  helped. Not reproduced on an iPhone 18 Pro's simulator, where the tap still reached the button at each height tried; CI's
+  is 440 points wide. Fixed in `scrollTo` for every test: a row partly behind the tab bar is
+  scrolled clear of it first (`UITestCase.liftOffTabBar`).
 - **Five minutes closing the app after a test that passed** (`HomeUITests.testARunWithoutShoesOpensEdit`, on
   2026-12-23, in master's run after #91, CI only). Its last step was at 34 seconds, then "Tear Down", and the test was over at
   336. Nothing in between is logged, and it passed, so CI kept no samples. The cause isn't known; seen once.
