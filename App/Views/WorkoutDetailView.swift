@@ -11,6 +11,7 @@ struct WorkoutDetailView: View {
     var linksActivity = true
     @Query private var profiles: [CachedProfile]
     @State private var editing = false
+    @State private var savingAsRoutine = false
     @State private var confirming = false
     @State private var message: String?
 
@@ -52,6 +53,10 @@ struct WorkoutDetailView: View {
             }
             if let message { Text(message).foregroundStyle(.red) }
             Section {
+                if !fields.entries.isEmpty {
+                    Button("Save as a routine", systemImage: "list.bullet.clipboard") { savingAsRoutine = true }
+                        .accessibilityIdentifier("workout.saveAsRoutine")
+                }
                 Button("Delete", role: .destructive) { confirming = true }
                     .accessibilityIdentifier("workout.delete")
             }
@@ -64,6 +69,7 @@ struct WorkoutDetailView: View {
                 .accessibilityIdentifier("workout.edit")
         }
         .sheet(isPresented: $editing) { WorkoutFormSheet(workout: workout) }
+        .sheet(isPresented: $savingAsRoutine) { RoutineFormSheet(start: .workout(workout)) }
         .alert("Delete this workout?", isPresented: $confirming) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { delete() }

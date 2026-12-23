@@ -1,9 +1,10 @@
 import Foundation
 import TerminatorKit
 
-// Exercises and yoga poses (the server's 0.91.0): read as their screen opens, changed offline first.
+// Exercises and yoga poses (the server's 0.91.0): the library is read when first needed, and
+// each sync keeps it up to date. Changed offline first.
 extension AppModel {
-    /// Brings the cached ones up to date; the first time, that's the whole library.
+    /// Reads them again (pull to refresh); the first time, that's the whole library.
     func refreshExercises() async throws {
         try await engine?.refreshExercises()
     }

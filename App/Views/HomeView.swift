@@ -2,6 +2,11 @@ import SwiftData
 import SwiftUI
 import TerminatorKit
 
+/// The routine to log a workout from, by its server id.
+private struct RoutineStart: Identifiable {
+    let id: UUID
+}
+
 /// The first tab: today and this week at a glance, what needs doing, and how fresh it all is.
 /// Everything comes from the cache (``HomeSummary``), so it opens at once and offline: the
 /// totals and lists worked out from the cached activities, and what only the server knows (the
@@ -16,6 +21,7 @@ struct HomeView: View {
     @Query private var homes: [CachedHome]
     @State private var renaming: CachedActivity?
     @State private var editing: CachedActivity?
+    @State private var starting: RoutineStart?
 
     private var profile: CachedProfile? { profiles.first }
     private var units: UnitSystem { profile?.unitSystem ?? .metric }
@@ -48,7 +54,7 @@ struct HomeView: View {
                     goal: profile?.dailyStepGoal, units: units
                 )
                 if let rotation = homes.first?.rotation {
-                    RotationSection(rotation: rotation, now: now)
+                    RotationSection(rotation: rotation, now: now) { starting = RoutineStart(id: $0) }
                 }
                 WeekSection(
                     week: week, activities: thisWeek, lastWeek: totals.dropLast().last, units: units,
@@ -65,6 +71,7 @@ struct HomeView: View {
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
             .sheet(item: $renaming) { RenameActivitySheet(activity: $0) }
             .sheet(item: $editing) { EditActivitySheet(activity: $0) }
+            .sheet(item: $starting) { WorkoutFormSheet(workout: nil, routineID: $0.id) }
         }
     }
 

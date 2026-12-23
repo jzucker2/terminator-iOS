@@ -7,14 +7,25 @@ extension SyncStore {
 
     /// Stores a page read latest first. `upTo`: the day it was asked for back from (nil: today).
     /// `isLast`: there's nothing older. Synced ones of the days it covers that aren't in it were
-    /// deleted elsewhere (its last day may go on in the next page, so that one waits).
-    public func applyWorkouts(_ dtos: [WorkoutDTO], upTo: DayKey?, isLast: Bool) throws {
+    /// deleted elsewhere (its last day may go on in the next page, so that one waits), unless
+    /// `keepsMissing`: the reader finds out what became of each.
+    public func applyWorkouts(_ dtos: [WorkoutDTO], upTo: DayKey?, isLast: Bool, keepsMissing: Bool = false) throws {
         let missing = try storeWorkouts(dtos)
+        if keepsMissing { return try modelContext.save() }
         let oldest = dtos.last?.fields.doneOn.rawValue
         for row in missing where upTo.map({ row.dayKey <= $0.rawValue }) ?? true {
             if isLast || oldest.map({ row.dayKey > $0 }) ?? false { modelContext.delete(row) }
         }
         try modelContext.save()
+    }
+
+    /// The server's ids of those kept as it has them, nothing queued.
+    /// `upTo`: only of that day and before.
+    func syncedWorkoutIDs(upTo day: DayKey? = nil) throws -> Set<UUID> {
+        let synced = SyncState.synced.rawValue
+        let rows = try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.syncStateRaw == synced }))
+            .filter { row in day.map { row.dayKey <= $0.rawValue } ?? true }
+        return Set(rows.compactMap(\.remoteID))
     }
 
     /// Stores an activity's; returns the ids of those shown for it that aren't its any more.
@@ -31,7 +42,7 @@ extension SyncStore {
             FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.remoteID == target })
         ).first else { return }
         if let dto {
-            try row.setServer(dto)
+            try row.takeServer(dto)
             try showQueued(on: row)
         } else if row.syncState == .synced {
             modelContext.delete(row)
@@ -40,21 +51,27 @@ extension SyncStore {
     }
 
     /// Updates or adds each, and returns the synced rows that weren't there.
-    private func storeWorkouts(_ dtos: [WorkoutDTO]) throws -> [CachedWorkout] {
+    func storeWorkouts(_ dtos: [WorkoutDTO]) throws -> [CachedWorkout] {
         let rows = try modelContext.fetch(FetchDescriptor<CachedWorkout>())
         var byRemoteID: [UUID: CachedWorkout] = [:]
         for row in rows {
             if let id = row.remoteID { byRemoteID[id] = row }
         }
-        let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
+        // One added again after its copy on the server was deleted still has that one's id.
+        // (Before its add is dropped, which may be all that says so.)
+        let unsent = Self.byClientID(
+            rows.filter { $0.remoteID == nil || [.pendingCreate, .pendingDelete].contains($0.syncState) }, \.localID
+        )
+        try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.workoutKey)
         for dto in dtos {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
+                if let before = row.remoteID { byRemoteID[before] = nil }
                 // One given up on that was stored after all: what's been changed here since is
                 // sent, rather than undone by what the server has.
-                let edit = row.refusal == nil ? nil : row.editSinceStored
-                try row.setServer(dto)
+                let edit = row.refusal == nil || row.remoteID != nil ? nil : row.editSinceStored
+                try row.takeServer(dto)
                 if let edit, !edit.changed.isEmpty { try enqueue(.updateWorkout(localID: row.localID, change: edit)) }
                 try showQueued(on: row)
             } else {
@@ -68,11 +85,13 @@ extension SyncStore {
     }
 
     private func showQueued(on row: CachedWorkout) throws {
+        let operations = try operations(withPrefix: OutboxOperation.workoutKey(row.localID))
+        if row.refusal != nil, operations.isEmpty { return }  // as it was logged, till it's put right
         if let server = row.server { try row.show(server.fields) }
         var state = SyncState.synced
-        for queued in try operations(withPrefix: OutboxOperation.workoutKey(row.localID)).compactMap(\.operation) {
+        for queued in operations.compactMap(\.operation) {
             switch queued {
-            case let .addWorkout(_, fields):
+            case let .addWorkout(_, fields, _):
                 if row.server == nil { try row.show(fields) }
                 state = .pendingCreate
             case let .updateWorkout(_, change):
@@ -90,18 +109,25 @@ extension SyncStore {
     // MARK: Changed here
 
     /// Logs one here at once and queues it. Asked again with the same id (Save tapped twice), it's
-    /// already here: nothing more is added.
+    /// already here: nothing more is added. `routineID`: the local id of the routine it's logged from.
     @discardableResult
     public func addWorkout(
-        _ fields: WorkoutFields, localID: UUID = UUID(), serverTimeZone: String? = nil, now: Date = .now
+        _ fields: WorkoutFields, localID: UUID = UUID(), fromRoutine routineID: UUID? = nil,
+        serverTimeZone: String? = nil, now: Date = .now
     ) throws -> UUID {
         if try workout(localID) != nil { return localID }
-        let tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
+        var tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
+        tidy.startedFrom = routineID
         if let activityID = tidy.activityID, try modelContext.fetchCount(CachedWorkout.of(activity: activityID)) > 0 {
             throw WorkoutRules.Problem.activityTaken
         }
         modelContext.insert(try CachedWorkout(localID: localID, fields: tidy, createdAt: now))
-        try enqueue(.addWorkout(localID: localID, fields: tidy))
+        // Sent as it is here, rather than as the server has the routine, which may have changed.
+        // Only the routine can bring in an exercise that's been deleted: then it's logged from that,
+        // and made what was saved here.
+        let copied = try hasDeletedExercise(tidy.entries) ? routineID : nil
+        try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
+        if copied != nil { try enqueue(.updateWorkout(localID: localID, change: WorkoutChange(tidy, changed: [.name, .entries]))) }
         try modelContext.save()
         return localID
     }
@@ -118,7 +144,8 @@ extension SyncStore {
             let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
             try row.show(tidy)
             row.refusal = nil
-            try enqueue(.addWorkout(localID: localID, fields: tidy))
+            let copied = try hasDeletedExercise(tidy.entries) ? tidy.startedFrom : nil
+            try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
             // One given up on after errors may be stored all the same, and the server would answer
             // with that one: the change makes it as it is now.
             try enqueue(.updateWorkout(localID: localID, change: .everything(of: tidy)))
@@ -143,11 +170,18 @@ extension SyncStore {
     public func deleteWorkout(_ localID: UUID) throws {
         guard let row = try workout(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.workoutKey(localID))
-        let isBeingAdded = queued.contains { $0.id == sending }
-        for operation in queued where operation.id != sending { modelContext.delete(operation) }
-        if row.remoteID == nil, !isBeingAdded {
+        var addStays = dropQueued(queued, butAdd: OutboxOperation.workoutKey(localID) + "add")
+        // One given up on may be there all the same: only adding it again tells, and gives its id.
+        if !addStays, row.mayBeStored {
+            let fields = row.fields
+            let copied = try hasDeletedExercise(fields.entries) ? fields.startedFrom : nil
+            try enqueue(.addWorkout(localID: localID, fields: fields, routineID: copied))
+            addStays = true
+        }
+        if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
+            row.refusal = nil  // so a refused delete shows the server's
             try enqueue(.deleteWorkout(localID: localID))
             try showQueued(on: row)
         }
@@ -172,16 +206,22 @@ extension SyncStore {
     /// Its exercises by the server's ids: one added here had only a local one when it was picked,
     /// and its add was sent before this.
     func workoutToSend(_ fields: WorkoutFields) throws -> WorkoutFields {
-        let used = Set(fields.entries.map(\.exerciseID))
+        var sent = fields
+        sent.entries = try entriesToSend(fields.entries)
+        return sent
+    }
+
+    func entriesToSend(_ entries: [WorkoutEntry]) throws -> [WorkoutEntry] {
+        let used = Set(entries.map(\.exerciseID))
         var remote: [UUID: UUID] = [:]
         for row in try modelContext.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate { used.contains($0.localID) })) {
             remote[row.localID] = row.remoteID
         }
-        var sent = fields
-        for index in sent.entries.indices {
-            sent.entries[index].exerciseID = remote[sent.entries[index].exerciseID] ?? sent.entries[index].exerciseID
+        return entries.map { entry in
+            var sent = entry
+            sent.exerciseID = remote[entry.exerciseID] ?? entry.exerciseID
+            return sent
         }
-        return sent
     }
 
     func completeWorkout(_ outcome: OperationOutcome) throws {
@@ -202,7 +242,7 @@ extension SyncStore {
     /// and any changes made to it since, to be put right.
     func failWorkout(_ operation: OutboxOperation, message: String, gone: Bool, notStored: Bool) throws -> String {
         switch operation {
-        case let .addWorkout(localID, fields):
+        case let .addWorkout(localID, fields, routineID):
             if let row = try workout(localID) {
                 let isDeleted = row.syncState == .pendingDelete
                 try dropQueued(for: localID)
@@ -210,11 +250,21 @@ extension SyncStore {
                     modelContext.delete(row)
                 } else {
                     row.refusal = message
-                    if !notStored { try row.keepMaybeStored(fields) }
+                    if !notStored { try row.keepMaybeStored(routineID == nil ? fields : nil) }
                 }
             }
             return "Couldn't save a workout"
-        case let .updateWorkout(localID, _):
+        case let .updateWorkout(localID, change):
+            // The rest of an add: undone, it would be the routine's sets, not those that were done.
+            if let routineID = change.fields.startedFrom, let row = try workout(localID), row.syncState != .pendingDelete {
+                var logged = row.fields
+                logged.startedFrom = routineID
+                try dropQueued(for: localID)
+                try row.show(logged)
+                row.refusal = message
+                row.syncState = .pendingCreate
+                return "Couldn't save a workout"
+            }
             try undo(localID, gone: gone)
             return "Couldn't change a workout"
         case let .deleteWorkout(localID):

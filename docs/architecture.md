@@ -96,7 +96,7 @@ and the three switches that look them up; `SchemaV14.CachedActivity`, before 0.4
 added its route; `SchemaV15.CachedActivity`, before 0.42.0's SchemaV16 added its conditions
 summary); the rest are shared. A schema that only adds models (SchemaV5, 0.7.0's gear, injuries
 and check-ins; SchemaV6, 0.10.0's `CachedHome`; SchemaV7, 0.12.0's `CachedRotation`; SchemaV13,
-0.33.0's `CachedRecords`; SchemaV17, 0.43.0's `CachedNamePresets`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
+0.33.0's `CachedRecords`; SchemaV17, 0.43.0's `CachedNamePresets`; SchemaV18, 0.47.0's exercises; SchemaV19, 0.48.0's `CachedWorkout`; SchemaV20, 0.49.0's `CachedRoutine`) freezes nothing. `SyncTests`, `ProfileSyncTests`, `HomeSyncTests`,
 `RotationSyncTests`, `RetrySyncTests`, `PreferencesSyncTests`, `RecordsStoreTests`,
 `ConditionsStoreTests`, `RouteStoreTests`, `ConditionsSummaryStoreTests` and `NamePresetSyncTests` migrate
 stores of each older shape on disk.
@@ -226,17 +226,14 @@ outbox lines say what kind of change it was, never what it was about. An injury'
 cached: its activities can reach back further than the cached ones. One made here and not sent
 yet has none to read.
 
-Exercises and yoga poses (`CachedExercise`, 0.47.0) aren't part of a pull: the library is about
-860 KB and `GET /changes` doesn't list them, so they're read when their screen opens
-(`SyncEngine.refreshExercises`). The first time, and whenever `GET /version` answers a version
-other than the one kept (`CachedExerciseLibrary`), that's everything, 500 to a page; otherwise
-only what the user added or changed (`source=own` and `customized`), and any changed one no
-longer there is read by its id, since it was undone elsewhere. Pages go by offset, so each
-begins with the last row of the one before, unchanged: when it doesn't, or the total has changed, the list moved
-as it was read, and it's read again rather than missing one. That can't catch every move, so the
-library's rows are counted too, after reading it and at each refresh: a server version always has
-the same number (`source=library` and `customized` together), and having fewer reads it all again. All this runs inside a sync, after the queue is sent, so an answer read before a change was
-sent can't undo it; an error is the screen's to show and doesn't stop the sync. What a row shows
+Exercises and yoga poses (`CachedExercise`, 0.47.0) come with each sync since 0.49.0 (the server's
+0.96.0 has them in `GET /changes`), but for the library, about 860 KB, which is read the first time
+something needs it (`SyncEngine.readExerciseLibraryIfMissing`): most syncs, and people who never open
+it, do without. From then on `/changes` brings what the user added or changed, one of the library's
+whose changes were undone, and what they deleted, and says when the library itself changed
+(`refetch_exercises`), which reads it again. A full pull reads it again only when `GET /version`
+answers another version than the one kept (`CachedExerciseLibrary`), else what the user added or
+changed (`source=own` and `customized`), and by its id any changed one no longer there. What a row shows
 is always the server's with the queue on top (`SyncStore.showQueued`): the server's is kept
 beside it only while something is queued (`serverData`), so a refused change goes back without the
 network, and the library's own is kept under the user's version of it (`libraryData`), so "Undo my
@@ -247,14 +244,27 @@ field stays, and only those are checked, since a newer server may allow what thi
 doesn't. Changes queued for the same one are merged, the newest winning, but never across an undo. The search and its order are the
 server's (`ExerciseFilter`).
 
-Workouts (`CachedWorkout`, 0.48.0) aren't in `GET /changes` either, so they too are read as a
-screen opens, in the same way (`SyncEngine.startRead`: inside a sync, after the queue, each read
-with its own error). Workouts, from Profile, reads the latest 100 and then older ones as it scrolls,
-going back by day (`last=`) rather than by offset, so one added or deleted meanwhile doesn't make
-it miss another. More than a page in one day is read on by offset, each page beginning with the
-last of the one before, as for exercises: when it doesn't, the day is read again, up to three times. A cached one not among those of the days just read was deleted elsewhere, and
-goes; the last day of a page may go on in the next, so it waits for that. An activity's page reads its
-own (`activity_id=`), and by its id one that was the activity's and isn't any more. A row shows the
+Workouts (`CachedWorkout`, 0.48.0) come with each sync since 0.49.0 too. A full pull reads the latest
+100, then on past the oldest one kept here that hasn't been read again (`SyncEngine.pullWorkoutsAgain`),
+since a `reset` doesn't say what was deleted. One that isn't where it was may have moved to an earlier
+day rather than gone, so each is asked for by its id; when more than 20 are missing, the rest of the
+list is read instead. `/changes` then brings those logged, changed or deleted, whatever their day, also when only
+an exercise's name in them changed. Older ones are read as Workouts scrolls, going back by day
+(`last=`), a day of several pages to its end. How far back that has got is kept beside the
+`/changes` cursor (`WorkoutsRead`): an older one that a sync brings doesn't move it, since others
+around it may not have been read. When more than 100 changed (`refetch_workouts`: an exercise done
+every week was renamed), they're read again in the same way. An activity's page asks for its
+own (`activity_id=`) only while there are older ones to read.
+
+**Pages of exercises and workouts** go by `next_cursor`. One that moves in the list as its pages are
+read can come twice (the later is kept, `keepingLast`) or not at all, but the next `/changes`
+has it, as its cursor is from before the read. So a read that leaves a row out may delete it here
+until then. What a screen asks for is read inside a sync, after the queue is sent, so an answer read
+before a change was sent can't undo it, and its error is the screen's to show
+(`SyncEngine.startRead`). Screens read only what no sync has brought yet, and everything again on
+pull to refresh.
+
+A row shows the
 server's with the queue on top, and an edit sends only the fields changed, its exercises and
 sets always whole, as the server replaces them. A workout names its exercises by their local ids,
 swapped for the server's as it's sent (`SyncStore.workoutToSend`): one made offline and used at once
@@ -272,6 +282,24 @@ same, so what was sent is kept beside it (`serverData`): when a read finds it th
 changed here since is queued as an edit rather than lost to the server's older copy. One answered
 `422` wasn't stored, so it isn't kept. Given up on twice, either may be the one stored, so everything
 shown here is sent.
+
+Routines (`CachedRoutine`, 0.49.0) come whole (at most 100 of the user's and a few built in) whenever
+one changed. They're changed as workouts are, but a refused one is undone like other changes.
+
+A workout started from a routine is sent as it was saved on the phone (`entries`), not as
+`routine_id`, which would log the routine as the server has it by then. The exception is an exercise
+the user has deleted: the server takes one only as part of the routine that has it. So when there is
+one (`SyncStore.hasDeletedExercise`), the add names the routine and an edit queued right after it
+makes the workout what was saved here. "Save as a routine" does the same the other way, with
+`workout_id`; the server checks the whole workout as it copies it, so one too long for a routine is
+said at once (`RoutineRules.checkCanCopy`). If the edit is refused (the exercise was taken out of the
+routine meanwhile, say), the workout isn't undone to the routine's sets: it's kept as logged, like one
+whose add is refused, and saving it again changes the copy on the server. It keeps the routine it
+came from until the server has it as saved (`WorkoutFields.startedFrom`), for that next try too.
+
+What workouts add up to (`GET /workouts/totals`) and an exercise's progress
+(`GET /exercises/{id}/progress`) are read as they show and not kept, like activities' totals: the
+phone has only the workouts scrolled to. Progress is left out quietly when it can't be read.
 
 Activities' filter (`ActivityFilter`, 0.21.0: sports, gear, a date range) narrows the cached
 activities as the server's filters would match them (`unknown` for no sport, `none` for no
@@ -293,6 +321,15 @@ workout is a name preset is the server's to say, since the cached presets may be
 rotation still comes from `/home`, so it shows the old rules until the change is sent and the
 same sync pulls Home again.
 
+The rules also say which routine each name preset has (`routines`, 0.49.0). They're sent only when they were
+changed: left out, the server keeps its own, so a change to the days can't undo one made on the web
+(`SyncStore.setRotation`). One added offline is tied by its local id, swapped for the server's as
+the rules are sent; for one that's gone by then (its add refused), the workout keeps the
+routine it had (`SyncStore.rotationToSend`). The editor holds only what was picked in it, over the
+rules as they are when it's saved, so a sync while it's open isn't undone. The server ties them by the preset's name, so renaming a preset loses
+its routine: the app says so and asks for it to be picked again. It doesn't move it, since the rules
+naming the new preset would be refused if the rename were.
+
 ### The outbox
 
 A change made in the app is two writes in one save, on `SyncStore`:
@@ -304,7 +341,10 @@ A change made in the app is two writes in one save, on `SyncStore`:
 in a way that may pass (offline, a timeout, a `5xx`, a `429`), so changes reach the server in
 the order they were made. The next sync starts there again. Being offline doesn't count
 against a change, but one that fails five times otherwise (a `5xx` the server keeps giving for
-it) is given up on and reported, so it can't hold up the rest. A failed send doesn't stop the
+it) is given up on and reported, so it can't hold up the rest. An add the user has deleted since is
+set aside instead (`SetAside`, 0.49.0): the server may have stored it, and giving up on it would take
+its delete along. Both stay queued, tried every 2 hours or on pull to refresh, and the others
+are sent past them. A failed send doesn't stop the
 pull after it: a pull never overwrites a change still queued.
 
 A change that failed waits before its next try, so a struggling server isn't asked again at
@@ -312,7 +352,8 @@ every sync: 1 minute after the first failure, then 5 minutes, 30 minutes and 2 h
 `SyncEngine.Limits.retryWaits`), so it's given up on about 2.5 hours after it first failed.
 When it may be tried again is stored on its row (`PendingOperation.nextAttemptAt`, SchemaV8),
 so a restart doesn't ask at once. Until then a sync stops at it, and the changes after it wait
-behind it, in order; while the app runs, the engine syncs again when the wait ends. Pull to
+behind it, in order; while the app runs, the engine syncs again when the wait ends, with a
+pull (0.49.0). Pull to
 refresh is the user asking to try now: it sends a waiting change at once. A newer change to the
 same thing replaces it and is tried at once. The banner at the bottom of the tabs says when the
 next try is. The server sends `Retry-After` only from its login and bug report routes, never
@@ -397,7 +438,8 @@ again, so every cached activity gets its calories, temperature and perceived exe
 newest 600 at once, and of older ones as the list reads them again. 0.42.0 did again, likewise
 for its conditions summary (`conditions_summary`, SchemaV16), which the server's 0.87.0 sends on
 every activity and sends again through `/changes` whenever the activity's readings are looked
-up or replaced, so a row that showed none gets one once they are.
+up or replaced, so a row that showed none gets one once they are. 0.49.0 did again, since a cursor
+from before is newer than changes to exercises, workouts and routines the app never looked at.
 
 **Everything** is pulled (`SyncEngine.Pull.everything`, or the server's `reset`):
 
@@ -412,7 +454,7 @@ up or replaced, so a row that showed none gets one once they are.
   in the same sync or after a restart, is a `reset`;
 - on pull to refresh, as the way to put right anything the cache has wrong.
 
-A full pull fetches the newest activities (pages of 200, up to 600), measurements (500), daily
+A full pull also reads exercises, workouts and routines as described above, and fetches the newest activities (pages of 200, up to 600), measurements (500), daily
 totals (366 days), all the gear and all the injuries, and applies each with `SyncStore.apply…`.
 Activities' pages go by `next_cursor` (the server's 0.73.0, sent back as `cursor`), which starts
 right after the last page's last activity, so one added or deleted meanwhile never makes another
@@ -496,17 +538,32 @@ A request can reach the server and its answer be lost (a timeout, the connection
 the app then sends it again. So every request that stores something new on the server, one
 change or a batch, carries an id the server finds it again by: the client's own (`client_id`,
 the row's local id) or one it already has (a Health sample's UUID). Requests that set a value
-(a rename, a gear setting, a PATCH) are already safe to repeat. Audited for 0.7.0, against the server's 0.49.0:
+(a rename, a gear setting, a PATCH) are already safe to repeat.
+
+One added here and deleted before its answer came may be on the server too, and a pull would bring
+it back. So a delete drops the queued add only when no try can have reached the server; otherwise
+the add is sent again, which answers with the one stored, and the delete follows with its id
+(`SyncStore.dropQueued(_:butAdd:)`, 0.49.0). `PendingOperation.lastError` tells: it's set as a try starts,
+so also when the app is stopped before an answer, and put back when the try certainly never arrived
+(`APIError.neverArrived`: no connection, but not a timeout or a dropped one, `noAnswer`). Once a
+pull has found one by its `client_id`, its add is dropped (`SyncStore.dropStoredAdds`): tried again and
+given up on, it would take the changes and the delete behind it along, or make another if that one
+was deleted elsewhere since. So the automatic retries pull too. A workout given
+up on is added again in the same way before it's deleted.
+
+Audited for 0.7.0, against the server's 0.49.0:
 
 | Request | Sent again |
 | --- | --- |
 | `POST /apple-health/samples` (batches, and a backfill's older days, 0.30.0) | Safe: each sample by its UUID in Health, each daily total by its day, a delete by the sample's UUID |
-| `POST /apple-health/measurements` (0.46.0) | Safe: each sends its local id as `client_id` (the server's 0.41.0), and is answered with the one stored (`200`). A pull that brings it before then matches it by the same id. One deleted here after its answer was lost, before it's sent again, comes back with the next pull, to delete again (injuries too) |
+| `POST /apple-health/measurements` (0.46.0) | Safe: each sends its local id as `client_id` (the server's 0.41.0), and is answered with the one stored (`200`). A pull that brings it before then matches it by the same id. |
 | `POST /injuries`, `POST /injuries/{id}/check-ins` | Safe: each sends its local id as `client_id` (the server's 0.49.0) |
 | `POST /exercises` (0.47.0) | Safe: each sends its local id as `client_id` (the server's 0.91.0); a refresh that brings it before its answer matches it by the same id |
 | `PATCH /exercises/{id}`, `DELETE /exercises/{id}` | Safe: they set the fields given, or delete what may be gone. Undoing changes then reads the library's again (`GET`), and both are sent again if that answer is lost |
 | `POST /workouts` (0.48.0) | Safe: each sends its local id as `client_id`; a refresh that brings it before its answer matches it by the same id. One refused or given up on and then changed is sent again with that id, followed by the change, since the server answers an id it knows with the one it stored |
 | `PATCH /workouts/{id}`, `DELETE /workouts/{id}` | Safe: they set the fields given (exercises and sets all together), or delete what may be gone |
+| `POST /routines` (0.49.0) | Safe: each sends its local id as `client_id` (the server's 0.94.0); a refresh that brings it before its answer matches it by the same id |
+| `PATCH /routines/{id}`, `DELETE /routines/{id}` | Safe: they set the fields given (exercises and sets all together), or delete what may be gone |
 | `POST /auth/register` | Safe: the email is its key, so it takes no `client_id` (the server's 0.76.0). A lost answer is sent once more at once; a `409` then means the first made the account, and logging in with the same email and password finishes it. A `409` whose login is refused means the email had an account already, and says so (0.32.0) |
 | `POST /admin/invites` (0.38.0) | Safe: each invite sends its own `client_id` (a new one for each invite made, kept while it's tried again). A lost answer is sent once more at once, and within 10 minutes the server answers the same invite and code (`200`); later it answers `409`, which the app shows, and the next try makes a new invite. |
 | `POST /auth/device-login`, `/auth/device-pair` | Safe: the device sends the install's id (`identifierForVendor`) as `client_id` (the server's 0.49.0) |

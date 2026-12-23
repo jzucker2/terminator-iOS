@@ -36,7 +36,7 @@ public enum RotationRulesCheck {
         for name in rules.paused {
             if let spelled = spelling[NamePresets.key(name)], !paused.contains(spelled) { paused.append(spelled) }
         }
-        return RotationRules(days: days, showOnHome: rules.showOnHome, paused: days.isEmpty ? [] : paused)
+        return RotationRules(days: days, showOnHome: rules.showOnHome, paused: days.isEmpty ? [] : paused, routines: rules.routines)
     }
 
     /// A day's workouts tidied as renames are, without blanks or repeats (the first spelling kept).
@@ -86,7 +86,8 @@ public enum RotationRulesCheck {
     /// day, and its spelling, with new workouts after it; paused ones too. So an editor where
     /// nothing changed makes `current` again, and saving moves only what was moved.
     public static func rules(
-        choices: [Choice], current: RotationRules, dayOf: (String) -> Int?, isPaused: (String) -> Bool, showOnHome: Bool
+        choices: [Choice], current: RotationRules, dayOf: (String) -> Int?, isPaused: (String) -> Bool, showOnHome: Bool,
+        routines: [String: UUID]? = nil
     ) throws(Problem) -> RotationRules {
         let kept = Array(current.days.joined())
         let keptKeys = Set(kept.map(NamePresets.key))
@@ -95,7 +96,30 @@ public enum RotationRulesCheck {
         let pausedKeys = Set(current.paused.map(NamePresets.key))
         let paused = current.paused.filter { isPaused(NamePresets.key($0)) }
             + ordered.filter { isPaused(NamePresets.key($0)) && !pausedKeys.contains(NamePresets.key($0)) }
-        return try validated(RotationRules(days: days, showOnHome: showOnHome, paused: paused))
+        return try validated(RotationRules(days: days, showOnHome: showOnHome, paused: paused, routines: routines))
+    }
+
+    /// Each preset's routine in the editor, by ``NamePresets/key(_:)``: as they are in `current`, which
+    /// a sync may have changed since it opened, but for those the user picked (`edits`, nil: none).
+    public static func picked(current: RotationRules, edits: [String: UUID?]) -> [String: UUID] {
+        var picked: [String: UUID] = [:]
+        for (name, id) in current.routines ?? [:] { picked[NamePresets.key(name)] = id }
+        for (key, id) in edits { picked[key] = id }
+        return picked
+    }
+
+    /// The routines picked in the editor (`picked`, by ``NamePresets/key(_:)``), under the names
+    /// they had in `current`, so one where nothing changed makes `current`'s again. Only name presets
+    /// are picked for: what else is tied stays.
+    public static func routines(choices: [Choice], current: RotationRules, picked: [String: UUID]) -> [String: UUID]? {
+        let offered = Dictionary(choices.filter { $0.sport != nil }.map { ($0.id, $0.name) }) { first, _ in first }
+        var names = offered
+        var routines: [String: UUID] = [:]
+        for (name, id) in current.routines ?? [:] {
+            if offered[NamePresets.key(name)] == nil { routines[name] = id } else { names[NamePresets.key(name)] = name }
+        }
+        for (key, name) in names { routines[name] = picked[key] }
+        return routines.isEmpty && current.routines == nil ? nil : routines
     }
 
     /// The days from the editor, as the server's web page builds them: a day number (1 on) for

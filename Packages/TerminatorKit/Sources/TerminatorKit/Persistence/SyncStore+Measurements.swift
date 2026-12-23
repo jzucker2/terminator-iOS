@@ -25,11 +25,13 @@ extension SyncStore {
         for row in existing {
             if let remoteID = row.remoteID { byRemoteID[remoteID] = row } else { unsent[row.localID.uuidString] = row }
         }
+        let added = try dropStoredAdds(dtos.map(\.clientID)) { OutboxOperation.measurementKey(localID: $0) + ":" }
         for dto in dtos {
-            if let made = dto.clientID.flatMap({ unsent[$0] }) {
-                // Added here, stored, and its answer lost: it's this one, with its add still queued.
-                made.remoteID = dto.id
-            } else if let row = byRemoteID.removeValue(forKey: dto.id) {
+            // Added here, stored, and its answer lost: it's this one.
+            let made = dto.clientID.flatMap { unsent[$0] }
+            if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
+                row.remoteID = dto.id
+                if row.syncState == .pendingCreate, added.contains(row.localID) { row.syncState = .synced }
                 if row.syncState == .synced {
                     row.update(from: dto)
                 }
@@ -61,12 +63,10 @@ extension SyncStore {
     public func deleteMeasurement(localID: UUID) throws {
         guard let row = try measurement(localID: localID) else { return }
         let addKey = OutboxOperation.addMeasurementKey(localID: localID)
-        try removeOperations(forKey: addKey)
-        // What's left is the add being sent now: the delete follows it, and finds its server id then.
-        let addBeingSent = try modelContext.fetchCount(
-            FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == addKey })
-        ) > 0
-        if row.remoteID == nil, !addBeingSent {
+        let adds = try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.entityKey == addKey }))
+        // One that stays: the delete follows it, and finds its server id then.
+        let addStays = dropQueued(adds, butAdd: addKey)
+        if row.remoteID == nil, !addStays {
             modelContext.delete(row)
         } else {
             row.syncState = .pendingDelete

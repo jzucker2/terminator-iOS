@@ -16,7 +16,8 @@ public final class CachedWorkout {
     /// The server's ``WorkoutDTO``, as JSON: what shows again when a change is refused. Of
     /// one given up on, what was sent (``keepMaybeStored(_:)``). Nil for one never stored.
     public var serverData: Data?
-    /// Why the server refused to add it. It's kept, to be put right and saved again.
+    /// Why the server refused to add it, or to make its copy of a routine what was logged (it has a
+    /// ``remoteID`` then). It's kept, to be put right and saved again.
     public var refusal: String?
     public var syncStateRaw: String
 
@@ -56,15 +57,27 @@ public final class CachedWorkout {
         refusal = nil
     }
 
+    /// What the server has now. One refused here stays as it's shown, to be put right.
+    func takeServer(_ dto: WorkoutDTO) throws {
+        let why = remoteID == nil ? nil : refusal
+        try setServer(dto)
+        refusal = why
+    }
+
     /// Its add was given up on, but the server may have stored it: what was sent is kept, to tell
     /// what's been changed here since. Two adds given up on may each be the one stored, so then
-    /// nothing tells it (empty, which ``server`` can't read). One the server said no to isn't kept.
-    func keepMaybeStored(_ sent: WorkoutFields) throws {
-        guard serverData == nil else { return serverData = Data() }
+    /// nothing tells it (empty, which ``server`` can't read), nor for one copied from a routine
+    /// (`sent` nil). One the server said no to isn't kept.
+    func keepMaybeStored(_ sent: WorkoutFields?) throws {
+        guard let sent, serverData == nil else { return serverData = Data() }
         serverData = try JSONCoding.makeEncoder().encode(
             WorkoutDTO(id: localID, fields: sent, createdAt: createdAt, clientID: localID.uuidString)
         )
     }
+
+    /// Whether an add given up on (``keepMaybeStored(_:)``) may be on the server, under an id that
+    /// isn't known here. (With another's id, that was deleted there, and it was being added again.)
+    var mayBeStored: Bool { serverData.map { remoteID == nil || $0.isEmpty } ?? false }
 
     /// Of a refused one the server turns out to have: how it differs from what was stored, or all
     /// of it when that isn't known.

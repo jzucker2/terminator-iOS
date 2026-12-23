@@ -71,6 +71,22 @@ final class ScreenshotUITests: UITestCase {
         save("workout")
         tap(app.buttons["workout.edit"], until: app.buttons["workout.save"])
         save("workout-edit")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["workout.edit"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tap(app.buttons["workouts.totals"], until: app.descendants(matching: .any)["workoutTotals.chart"])
+        save("workout-totals")
+        app.buttons["Done"].tap()
+
+        XCTAssertTrue(app.buttons["workouts.totals"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let routines = app.buttons["profile.routines"]
+        XCTAssertTrue(routines.waitForExistence(timeout: 10))
+        tap(routines, until: app.navigationBars["Routines"])
+        let legs = app.buttons.matching(NSPredicate(format: "identifier == 'routines.row' AND label CONTAINS 'Leg day'")).firstMatch
+        XCTAssertTrue(legs.waitForExistence(timeout: 15))
+        tap(legs, until: app.buttons["routine.start"])
+        save("routine")
     }
 
     private func save(_ name: String) {

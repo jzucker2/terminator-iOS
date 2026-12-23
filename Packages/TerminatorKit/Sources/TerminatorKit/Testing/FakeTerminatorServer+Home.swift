@@ -15,7 +15,9 @@ extension FakeTerminatorServer {
     }
 
     /// The rotation `sampleHome` shows: a day for each sample preset.
-    public static let sampleRotationRules = RotationRules(days: [["Leg day"], ["Upper body"], ["Full body"]])
+    public static let sampleRotationRules = RotationRules(
+        days: [["Leg day"], ["Upper body"], ["Full body"]], routines: ["Upper body": sampleRoutines[0].id]
+    )
 
     /// `GET`/`PUT /rotation/rules`, with the server's checks (`services/rotation.py`): workouts
     /// must be presets or already in the rotation. Home's rotation goes with the rules: none
@@ -34,10 +36,13 @@ extension FakeTerminatorServer {
                 guard unknown.isEmpty else {
                     return (422, try encoder.encode(["detail": "Not one of your name presets: \(unknown.joined(separator: ", "))."]))
                 }
+                if let problem = linkProblem(rules, state: state) { return (422, try encoder.encode(["detail": problem])) }
                 state.rotationRules = rules
+                state.rotationRules.routines = rules.routines ?? current.routines
                 state.rotationPuts += 1
+                showLinks(state: &state)
                 if !rules.isSetUp || !rules.showOnHome { state.home.rotation = nil }
-                return (200, try encoder.encode(rules))
+                return (200, try encoder.encode(state.rotationRules))
             } catch let problem as RotationRulesCheck.Problem {
                 return (422, try encoder.encode(["detail": problem.message]))
             }
@@ -46,15 +51,29 @@ extension FakeTerminatorServer {
         }
     }
 
+    /// Why the server would refuse the routines sent. One sent back as it was is fine, whatever's gone.
+    private func linkProblem(_ rules: RotationRules, state: State) -> String? {
+        let presets = Set(state.presets.map(NamePresets.key))
+        for (name, id) in rules.routines ?? [:] where state.rotationRules.routine(for: name) != id {
+            if !presets.contains(NamePresets.key(name)) { return "Not one of your name presets: \(name)." }
+            if routine(id, state: state) == nil { return "The routine for \(name) isn't there any more: pick another." }
+        }
+        return nil
+    }
+
     /// A linked Strava account heard from lately, and a rotation of the sample presets in which
     /// yesterday's leg day was done.
     static func sampleHome(now: Date) -> HomeDTO {
         let day: TimeInterval = 86400
+        var today = RotationDayDTO(date: DayKey(date: now), rotationDay: 2, workouts: ["Upper body"])
+        today.routines = [
+            RotationRoutineDTO(workout: "Upper body", routineID: sampleRoutines[0].id, name: sampleRoutines[0].fields.name)
+        ]
         return HomeDTO(
             strava: StravaAccountDTO(lastSyncedAt: now - day * 0.5, lastEventAt: now - 600, webhook: true),
             rotation: RotationStatusDTO(
                 yesterday: RotationDayDTO(date: DayKey(date: now - day), rotationDay: 1, workouts: ["Leg day"], done: ["Leg day"]),
-                today: RotationDayDTO(date: DayKey(date: now), rotationDay: 2, workouts: ["Upper body"]),
+                today: today,
                 tomorrow: RotationDayDTO(date: DayKey(date: now + day), rotationDay: 3, workouts: ["Full body"])
             )
         )

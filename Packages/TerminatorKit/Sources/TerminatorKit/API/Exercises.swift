@@ -180,12 +180,20 @@ public struct ExerciseDTO: Codable, Sendable, Equatable, Identifiable {
 public struct ExerciseListDTO: Codable, Sendable, Equatable {
     public var total: Int
     public var items: [ExerciseDTO]
+    /// Sent back as `cursor` for the next page; nil on the last.
+    public var nextCursor: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case total, items
+        case nextCursor = "next_cursor"
+    }
 }
 
 public extension API {
     /// A page of the library with the user's own, or of one `source`: the server sends at most 500.
-    static func exercises(source: String? = nil, limit: Int, offset: Int = 0) -> Endpoint<ExerciseListDTO> {
-        var query = [URLQueryItem(name: "limit", value: String(limit)), URLQueryItem(name: "offset", value: String(offset))]
+    static func exercises(source: String? = nil, limit: Int, cursor: String? = nil) -> Endpoint<ExerciseListDTO> {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         if let source { query.append(URLQueryItem(name: "source", value: source)) }
         return Endpoint(.get, "exercises", query: query)
     }

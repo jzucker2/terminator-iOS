@@ -7,6 +7,8 @@ import TerminatorKit
 struct RotationSection: View {
     let rotation: RotationStatusDTO
     let now: Date
+    /// Logs a workout from the routine with this server id.
+    let onStart: (UUID) -> Void
 
     var body: some View {
         let days = HomeSummary.rotationDays(rotation, now: now)
@@ -23,6 +25,15 @@ struct RotationSection: View {
                         }
                     }
                     .accessibilityElement(children: .combine)
+                    // Not on the section, which would give it to the buttons too.
+                    .accessibilityIdentifier("home.rotation")
+                    if shown.offset == 0 {
+                        ForEach(shown.day.routinesToStart) { routine in
+                            Button("Start \(routine.name)", systemImage: "play.circle") { onStart(routine.routineID) }
+                                .accessibilityHint("Logs a workout for \(routine.workout)")
+                                .accessibilityIdentifier("home.startRoutine")
+                        }
+                    }
                 }
             } header: {
                 // In the header, not a row: Home keeps its rows for what's to do.
@@ -38,7 +49,6 @@ struct RotationSection: View {
                     Text(footer)
                 }
             }
-            .accessibilityIdentifier("home.rotation")
         }
     }
 

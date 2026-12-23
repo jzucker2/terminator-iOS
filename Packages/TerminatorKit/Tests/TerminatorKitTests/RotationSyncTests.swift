@@ -36,7 +36,10 @@ extension StoreSuites {
             try ModelContext(container).fetch(FetchDescriptor<SyncIssue>()).map(\.message)
         }
 
-        static let twoDays = RotationRules(days: [["Leg day", "Full body"], ["Upper body"]], showOnHome: false, paused: ["Full body"])
+        static let routines = FakeTerminatorServer.sampleRotationRules.routines
+        static let twoDays = RotationRules(
+            days: [["Leg day", "Full body"], ["Upper body"]], showOnHome: false, paused: ["Full body"], routines: routines
+        )
 
         @Test func aPullKeepsTheServersRules() async throws {
             let engine = try await makeEngine()
@@ -78,7 +81,7 @@ extension StoreSuites {
             server.isOffline = false
             await engine.sync()
             #expect(server.withState { $0.rotationPuts } == 1)
-            #expect(server.withState { $0.rotationRules } == RotationRules.none)
+            #expect(server.withState { $0.rotationRules } == RotationRules(days: [], routines: Self.routines))
             #expect(try rotation().first?.rules.isSetUp == false)
         }
 
@@ -113,7 +116,7 @@ extension StoreSuites {
             server.gate.hold("PUT rotation/rules")
             try await engine.setRotation(Self.twoDays)
             await server.gate.arrival(of: "PUT rotation/rules")  // being sent
-            let newer = RotationRules(days: [["Upper body"], ["Leg day"]])
+            let newer = RotationRules(days: [["Upper body"], ["Leg day"]], routines: Self.routines)
             try await engine.setRotation(newer)
             #expect(try pending().count == 2)  // the one being sent isn't replaced
             server.gate.release("PUT rotation/rules")

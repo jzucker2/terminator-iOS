@@ -36,7 +36,7 @@ public actor SyncEngine {
         public var days = 366
         public var historyPageSize = 5000
         /// The most the server sends at once.
-        public var exercisePageSize = 500  // at least 2: each page repeats one
+        public var exercisePageSize = 500
         public var workoutPageSize = 100
         /// Of each kind of measurement, how many of the newest ``SyncEngine/freeUpSpace()`` keeps
         /// whatever the others' number: enough for the list, and its changes over a month.
@@ -290,7 +290,7 @@ public actor SyncEngine {
             _ = await task.value
         }
         for read in screenReads.running.values { _ = await read.result }
-        screenReads.workoutsReadTo = nil  // what's been read may be about to go
+        screenReads.workoutsRead = nil  // what's been read may be about to go
         await stopHistoryReads()
         // A sync cancelled after sending may have scheduled a try before it ended.
         retry?.cancel()
@@ -330,7 +330,7 @@ public actor SyncEngine {
             outcome = .cancelled
         } catch let error as APIError {
             switch error {
-            case .offline: outcome = .offline
+            case .offline, .noAnswer: outcome = .offline
             case .unauthorized, .notLoggedIn: outcome = .unauthorized
             default: outcome = .failed(error.localizedDescription)
             }
@@ -354,6 +354,8 @@ public actor SyncEngine {
         // Before the profile is stored: without it the cache is new, and a cursor from before
         // would bring only changes into it.
         let cacheIsNew = try await !store.hasProfile(profile.id)
+        // Forgotten, so the same goes for the next sync if this one fails partway.
+        if cacheIsNew { cursors.forgetWhatsPulled() }
         try await store.applyProfile(profile)
 
         let server = await api.currentCredentials?.serverURL
@@ -406,6 +408,7 @@ public actor SyncEngine {
         // After the injuries, so a new injury's check-ins have it to go under.
         try Task.checkCancellation()
         try await store.applyCheckInChanges(changes.checkIns)
+        try await applyTraining(changes)
     }
 
     /// Everything `/changes` covers, the usual way: after a `reset`.
@@ -428,6 +431,7 @@ public actor SyncEngine {
         // for those that may have changed.
         let injuries = try await api.send(API.injuries())
         try await pullInjuries(injuries, checkIns: try await store.injuriesNeedingCheckIns(injuries))
+        try await pullTraining()
     }
 
     /// The newest activities, in pages, as the server has them now. Each page starts right after

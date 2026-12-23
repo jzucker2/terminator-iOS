@@ -7,6 +7,7 @@ struct WorkoutsView: View {
     @Environment(AppModel.self) private var model
     @Query(CachedWorkout.latestFirst) private var workouts: [CachedWorkout]
     @State private var adding = false
+    @State private var showsTotals = false
     @State private var isReading = false
     @State private var hasRead = false
     @State private var hasOlder = false
@@ -41,14 +42,17 @@ struct WorkoutsView: View {
         .overlay { emptyState }
         .navigationTitle("Workouts")
         .toolbar {
+            Button("Totals", systemImage: "chart.bar") { showsTotals = true }
+                .accessibilityIdentifier("workouts.totals")
             Button("Add", systemImage: "plus") { adding = true }
                 .accessibilityIdentifier("workouts.add")
         }
-        .task { if !hasRead { await read() } }
+        .task { if !hasRead { await read(again: false) } }
         .refreshable { await read() }
         // Reset in Settings: they're on the server still.
         .onChange(of: workouts.isEmpty) { if workouts.isEmpty { Task { await read() } } }
         .sheet(isPresented: $adding) { WorkoutFormSheet(workout: nil) }
+        .sheet(isPresented: $showsTotals) { WorkoutTotalsView() }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -71,10 +75,11 @@ struct WorkoutsView: View {
         }
     }
 
-    private func read() async {
+    /// `again`: also what a sync has brought already.
+    private func read(again: Bool = true) async {
         isReading = true
         defer { isReading = false }
-        await show { try await model.refreshWorkouts() }
+        await show { try await again ? model.refreshWorkouts() : model.readWorkoutsIfMissing() }
     }
 
     private func readOlder() async { await show { try await model.loadOlderWorkouts() } }

@@ -18,6 +18,8 @@ public actor SyncStore {
     /// The operation ``SyncEngine`` is sending now. A later change never replaces or merges into
     /// it: it's queued beside it, so the answer (or a refusal) still finds the one it's for.
     var sending: UUID?
+    /// Its ``PendingOperation/lastError`` before this try.
+    var errorBefore: String?
     /// Renames and edits the server refused since launch, by activity, for telling the user at
     /// once about a change made from a notification's button (``refusals(of:since:)``). Kept in
     /// memory only: the ``SyncIssue`` is what lasts.
@@ -312,6 +314,10 @@ public actor SyncStore {
               let operation = row.operation
         else { return nil }
         sending = operationID
+        errorBefore = row.lastError
+        // Kept at once: the app may be stopped before there's an answer.
+        row.lastError = errorBefore ?? "no answer yet"
+        try modelContext.save()
         return operation
     }
 
@@ -348,9 +354,10 @@ public actor SyncStore {
             try completePreferences(dto)
         case let .namePresetsChanged(presets):
             try completeNamePresets(presets)
-        case .exerciseSaved, .exerciseDeleted, .workoutSaved, .workoutDeleted:
+        case .exerciseSaved, .exerciseDeleted, .workoutSaved, .workoutDeleted, .routineSaved, .routineDeleted:
             try completeExercise(outcome)
             try completeWorkout(outcome)
+            try completeRoutine(outcome)
         default:
             try completeProfile(outcome)
         }
@@ -389,10 +396,8 @@ public actor SyncStore {
             modelContext.insert(SyncIssue(message: "Couldn't delete \(day.rawValue): \(message)"))
         case .updateGear, .setRotation, .updatePreferences, .changeNamePresets:
             try failSetting(operation, message: message)
-        case let .some(operation) where operation.isExercise || operation.isWorkout:
-            let what = try operation.isWorkout
-                ? failWorkout(operation, message: message, gone: activityGone, notStored: notStored)
-                : failExercise(operation, gone: activityGone)
+        case let .some(operation) where operation.isTraining:
+            let what = try failTraining(operation, message: message, gone: activityGone, notStored: notStored)
             modelContext.insert(SyncIssue(message: what + ": \(message)"))
         case let .some(operation):
             // Injuries say nothing of what they're about: they're health information.

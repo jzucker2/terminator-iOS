@@ -94,6 +94,9 @@ public struct WorkoutFields: Codable, Sendable, Equatable {
     /// The activity it was, if any: one has at most one workout.
     public var activityID: UUID?
     public var entries: [WorkoutEntry]
+    /// The local id of the routine it's logged from: never sent, and kept until the server has it
+    /// as it was saved here. (What the server answers has none.)
+    var startedFrom: UUID?
 
     public init(name: String? = nil, doneOn: DayKey, note: String? = nil, activityID: UUID? = nil, entries: [WorkoutEntry] = []) {
         self.name = name
@@ -110,7 +113,9 @@ public struct WorkoutFields: Codable, Sendable, Equatable {
     }
 
     /// "3 exercises, 8 sets"; nil for none.
-    public var summary: String? {
+    public var summary: String? { Self.summary(of: entries) }
+
+    static func summary(of entries: [WorkoutEntry]) -> String? {
         guard !entries.isEmpty else { return nil }
         let sets = entries.reduce(0) { $0 + $1.sets.count }
         let done = entries.count == 1 ? "1 exercise" : "\(entries.count) exercises"
@@ -150,10 +155,13 @@ public struct WorkoutChange: Codable, Sendable, Equatable {
         if old.entries.map(WorkoutEntrySent.init) != new.entries.map(WorkoutEntrySent.init) { changed.insert(.entries) }
     }
 
+    init(_ fields: WorkoutFields, changed: Set<WorkoutField>) {
+        self.fields = fields
+        self.changed = changed
+    }
+
     static func everything(of fields: WorkoutFields) -> WorkoutChange {
-        var change = WorkoutChange(from: fields, to: fields)
-        change.changed = Set(WorkoutField.allCases)
-        return change
+        WorkoutChange(fields, changed: Set(WorkoutField.allCases))
     }
 
     /// This one, then a newer one, as one.
@@ -187,6 +195,10 @@ struct WorkoutPatch: Encodable, Sendable {
 
 struct NewWorkout: Encodable, Sendable {
     var fields: WorkoutFields
+    /// Copies this routine's exercises instead of `entries`: the server refuses both.
+    var routineID: UUID?
+
+    private enum RoutineKey: String, CodingKey { case routineID = "routine_id" }
 
     func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: WorkoutField.self)
@@ -194,7 +206,12 @@ struct NewWorkout: Encodable, Sendable {
         try values.encode(fields.doneOn, forKey: .doneOn)
         try values.encodeIfPresent(fields.note, forKey: .note)
         try values.encodeIfPresent(fields.activityID, forKey: .activityID)
-        try values.encode(fields.entries.map(WorkoutEntrySent.init), forKey: .entries)
+        if let routineID {
+            var routine = encoder.container(keyedBy: RoutineKey.self)
+            try routine.encode(routineID, forKey: .routineID)
+        } else {
+            try values.encode(fields.entries.map(WorkoutEntrySent.init), forKey: .entries)
+        }
     }
 }
 
@@ -252,12 +269,22 @@ public struct WorkoutListDTO: Codable, Sendable {
     /// How many match, on every page.
     public var total: Int
     public var items: [WorkoutDTO]
+    /// Sent back as `cursor`, with the same filters, for the next page; nil on the last.
+    public var nextCursor: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case total, items
+        case nextCursor = "next_cursor"
+    }
 }
 
 extension API {
     /// Latest day first, at most 100. `last`: done on that day or before.
-    static func workouts(last: DayKey? = nil, activityID: UUID? = nil, limit: Int, offset: Int = 0) -> Endpoint<WorkoutListDTO> {
-        var query = [URLQueryItem(name: "limit", value: String(limit)), URLQueryItem(name: "offset", value: String(offset))]
+    static func workouts(
+        last: DayKey? = nil, activityID: UUID? = nil, limit: Int, cursor: String? = nil
+    ) -> Endpoint<WorkoutListDTO> {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         if let last { query.append(URLQueryItem(name: "last", value: last.rawValue)) }
         if let activityID { query.append(URLQueryItem(name: "activity_id", value: activityID.uuidString.lowercased())) }
         return Endpoint(.get, "workouts", query: query)
@@ -268,8 +295,8 @@ extension API {
     }
 
     /// With its local id as its `client_id`, so a retry gets the one stored the first time.
-    static func addWorkout(_ fields: WorkoutFields, clientID: UUID) -> Endpoint<WorkoutDTO> {
-        Endpoint(.post, "workouts", json: WithClientID(body: NewWorkout(fields: fields), clientID: clientID))
+    static func addWorkout(_ fields: WorkoutFields, routineID: UUID? = nil, clientID: UUID) -> Endpoint<WorkoutDTO> {
+        Endpoint(.post, "workouts", json: WithClientID(body: NewWorkout(fields: fields, routineID: routineID), clientID: clientID))
     }
 
     static func updateWorkout(_ id: UUID, _ change: WorkoutChange) -> Endpoint<WorkoutDTO> {

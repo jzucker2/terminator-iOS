@@ -1,9 +1,15 @@
 import Foundation
 import TerminatorKit
 
-// Workouts (the server's 0.92.0): read as their screen or an activity's page opens, changed offline first.
+// Workouts (the server's 0.92.0): each sync brings the latest and what changed, and
+// older ones are read as their list scrolls. Changed offline first.
 extension AppModel {
-    /// Reads the latest; returns whether there are older ones to read.
+    /// For their screen as it opens: reads only what a sync hasn't brought yet.
+    func readWorkoutsIfMissing() async throws -> Bool {
+        try await engine?.readWorkoutsIfMissing() ?? false
+    }
+
+    /// Reads the latest again; returns whether there are older ones to read.
     func refreshWorkouts() async throws -> Bool {
         try await engine?.refreshWorkouts() ?? false
     }
@@ -12,15 +18,17 @@ extension AppModel {
         try await engine?.loadOlderWorkouts() ?? false
     }
 
-    /// Quietly: the page shows what's cached when it can't be read.
+    /// An activity's, when it may be older than what's been read. Quietly: the page shows what's
+    /// cached when it can't be.
     func loadWorkout(ofActivity id: UUID) async {
         guard phase == .loggedIn, !isOffline else { return }
-        try? await engine?.refreshWorkout(ofActivity: id)
+        try? await engine?.readWorkoutIfMissing(ofActivity: id)
     }
 
-    /// `localID`: the form's, the same each time it saves, so it's added once.
-    func addWorkout(_ fields: WorkoutFields, localID: UUID) async throws {
-        try await engine?.addWorkout(fields, localID: localID)
+    /// `localID`: the form's, the same each time it saves, so it's added once. `fromRoutine`: the
+    /// local id of the routine it was filled in from.
+    func addWorkout(_ fields: WorkoutFields, localID: UUID, fromRoutine routineID: UUID?) async throws {
+        try await engine?.addWorkout(fields, localID: localID, fromRoutine: routineID)
     }
 
     /// `old`: what the form opened with.

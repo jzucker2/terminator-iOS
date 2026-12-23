@@ -50,12 +50,11 @@ extension StoreSuites {
             return item.id
         }
 
-        @Test(arguments: [(2, 7), (3, 4), (4, 3), (7, 2), (8, 1), (9, 1), (500, 1)])
+        @Test(arguments: [(1, 8), (2, 4), (3, 3), (7, 2), (8, 1), (9, 1), (500, 1)])
         func theLibraryIsReadWholeInPages(of size: Int, pages: Int) async throws {
             _ = try await makeEngine(pageSize: size)
             #expect(Set(try rows().map(\.name)) == Set(FakeTerminatorServer.sampleExercises.map(\.fields.name)))
-            // Each but the first begins with the last before it; then the two counts.
-            #expect(asked("GET exercises") == pages + 2)
+            #expect(asked("GET exercises") == pages)
             #expect(try rows().allSatisfy { $0.syncState == .synced && $0.serverData == nil })
             for item in FakeTerminatorServer.sampleExercises { #expect(try row(item.fields.name)?.fields == item.fields) }
         }
@@ -69,9 +68,9 @@ extension StoreSuites {
 
         @Test func theLibraryIsReadAgainOnlyForANewServerVersion() async throws {
             let engine = try await makeEngine(pageSize: 3)
-            #expect(asked("GET exercises") == 6)
+            #expect(asked("GET exercises") == 3)
             try await engine.refreshExercises()
-            #expect(asked("GET exercises") == 10)  // the user's own, those they changed, and the two counts
+            #expect(asked("GET exercises") == 5)  // the user's own, and those they changed
             server.withState {
                 $0.serverVersion = "0.99.0"
                 $0.exercises.library.removeAll { $0.fields.name == "Plank" }
@@ -124,80 +123,53 @@ extension StoreSuites {
         /// What's done on the web between two pages, to the user's own two (first in the list).
         enum Move: CaseIterable {
             case oneDeleted
-            /// As many as before, so no count shows it.
             case oneDeletedAndOneAdded
-            /// And the last of the page read is in the same place, by a new name: one of the
-            /// library's has gone past it.
-            case theLastReadRenamedToo
+            /// Goes past the end of the page read, so it comes twice.
+            case oneRenamedToLater
+            /// The library's, by the user's name for it, goes back to its own.
+            case oneUndone
         }
 
-        @Test(arguments: Move.allCases, [2, 3, 4]) func aListThatMovesWhileItsReadIsReadAgain(move: Move, size: Int) async throws {
+        /// None of the others is missed or comes twice, and the sync after has the one that moved.
+        @Test(arguments: Move.allCases, [1, 2, 3, 4]) func aListThatMovesWhileItsRead(move: Move, size: Int) async throws {
+            let engine = try await makeEngine(pageSize: size, read: false)
             let (first, second) = (addOnTheWeb("Aaa"), addOnTheWeb("Aab"))
-            server.withState { state in
-                state.exercises.afterPage = { exercises in
-                    exercises.afterPage = nil  // once
-                    exercises.theirs[first] = nil
-                    if move == .oneDeleted { return }
-                    let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Zzz"))
-                    exercises.theirs[added.id] = added
-                    if move == .theLastReadRenamedToo { exercises.theirs[second]?.fields.name = "Bb" }
-                }
-            }
-            _ = try await makeEngine(pageSize: size)
-            let expected = server.withState { $0.exercises.all.map(\.fields.name) }
-            #expect(try rows().map(\.name).sorted() == expected.sorted())
-        }
-
-        /// One of the library's, changed, goes back to its own name and past the last row read, which
-        /// is just as it was. It's then the library's, so reading the user's own wouldn't find it.
-        @Test func anUndoOnTheWebWhileItsReadLeavesNoneOut() async throws {
-            let first = addOnTheWeb("Aaa")
             var squat = try onServer("Barbell Squat")
-            squat.source = "customized"
-            squat.fields.name = "Cz"
+            (squat.source, squat.fields.name) = ("customized", "Aac")
+            server.withState { [squat] in $0.exercises.theirs[squat.id] = squat }
+            await engine.sync()  // the cursor from before
             server.withState { [squat] state in
-                state.exercises.theirs[squat.id] = squat
                 state.exercises.afterPage = { exercises in
                     exercises.afterPage = nil  // once
-                    exercises.theirs[first] = nil
-                    exercises.theirs[squat.id] = nil
-                    let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Zzz"))
-                    exercises.theirs[added.id] = added
+                    switch move {
+                    case .oneDeleted: exercises.theirs[first] = nil
+                    case .oneDeletedAndOneAdded:
+                        exercises.theirs[first] = nil
+                        let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Zzz"))
+                        exercises.theirs[added.id] = added
+                    case .oneRenamedToLater: exercises.theirs[second]?.fields.name = "Zzz"
+                    case .oneUndone: exercises.theirs[squat.id] = nil
+                    }
                 }
             }
-            _ = try await makeEngine(pageSize: 2)
+            try await engine.refreshExercises()
+            await engine.sync()
             let expected = server.withState { $0.exercises.all.map(\.fields.name) }
             #expect(try rows().map(\.name).sorted() == expected.sorted())
         }
 
-        /// However it came to be missing.
-        @Test func oneOfTheLibrarysMissingHereIsFoundByTheNextRefresh() async throws {
-            let engine = try await makeEngine()
-            try await edit(engine, try #require(try row("Tree Pose"))) { $0.holdSeconds = 45 }
-            let context = ModelContext(container)
-            try context.delete(model: CachedExercise.self, where: #Predicate { $0.name == "Plank" })
-            try context.save()
-            #expect(try row("Plank") == nil)
-            try await engine.refreshExercises()
-            #expect(try row("Plank")?.source == "library")
-            #expect(try row("Tree Pose")?.fields.holdSeconds == 45)
-            #expect(try rows().count == 8)
-        }
-
-        @Test func aListThatNeverHoldsStillIsGivenUpAndKeepsWhatsThere() async throws {
-            let engine = try await makeEngine(pageSize: 4)
+        /// One is added before the rest at every page: it's still read to the end, once.
+        @Test func aListThatNeverHoldsStillIsReadToItsEnd() async throws {
+            let engine = try await makeEngine(pageSize: 4, read: false)
             server.withState { state in
-                state.serverVersion = "0.99.0"
                 state.exercises.afterPage = { exercises in
                     let added = ExerciseDTO(id: UUID(), kind: "exercise", source: "own", fields: ExerciseFields(name: "Aaa"))
                     exercises.theirs[added.id] = added
                 }
             }
-            let before = asked("GET exercises")
-            await #expect(throws: APIError.self) { try await engine.refreshExercises() }
-            #expect(asked("GET exercises") == before + 6)  // two pages, three times
+            try await engine.refreshExercises()
+            #expect(asked("GET exercises") == 2)
             #expect(try rows().count == 8)
-            #expect(try await engine.store.exerciseLibraryVersion() != "0.99.0")
         }
 
         @Test func loggingOutForgetsThem() async throws {

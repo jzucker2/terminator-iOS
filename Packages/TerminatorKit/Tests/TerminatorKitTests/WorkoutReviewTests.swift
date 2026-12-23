@@ -101,12 +101,13 @@ extension StoreSuites.WorkoutSyncTests {
 
     // MARK: Reading a day of several pages
 
-    /// One read already is deleted between two pages of the same day: none of the rest is missed.
+    /// One read already is deleted between two pages of the same day: none of the rest is missed,
+    /// and the next sync says it's gone.
     @Test func oneDeletedBetweenPagesOfADayDoesntHideAnother() async throws {
         for number in 0..<5 { addOnTheWeb("\(number)", daysAgo: 1) }
         let engine = try await makeEngine(pageSize: 2)
-        var hasOlder = try await engine.refreshWorkouts()
-        while hasOlder { hasOlder = try await engine.loadOlderWorkouts() }
+        await engine.sync()
+        while try await engine.loadOlderWorkouts() {}
         #expect(try rows().count == 5)
 
         try await engine.refreshWorkouts()
@@ -118,11 +119,13 @@ extension StoreSuites.WorkoutSyncTests {
             }
         }
         while try await engine.loadOlderWorkouts() {}
+        #expect(try rows().count == 5)
+        await engine.sync()
         #expect(try Set(names()) == Set((0..<5).map { "\($0)" }).subtracting([newest]))
     }
 
-    /// It stops when they never hold still, and nothing is deleted for it.
-    @Test func aDayThatKeepsMovingIsGivenUpOn() async throws {
+    /// It stops, though one is added at every page.
+    @Test func aDayThatKeepsMovingIsReadToItsEnd() async throws {
         for number in 0..<5 { addOnTheWeb("\(number)", daysAgo: 1) }
         let engine = try await makeEngine(pageSize: 2)
         try await engine.refreshWorkouts()
@@ -133,12 +136,9 @@ extension StoreSuites.WorkoutSyncTests {
                 state.workouts.append(WorkoutDTO(id: UUID(), fields: fields, createdAt: .now))
             }
         }
-        await #expect(throws: APIError.self) { try await engine.loadOlderWorkouts() }
-        #expect(server.requests.count - before == 6)  // two pages, three times
-        #expect(try rows().count == 2)
-        server.withState { $0.afterWorkoutsPage = nil }
         #expect(try await engine.loadOlderWorkouts() == false)
-        #expect(try rows().count == onServer().count)
+        #expect(server.requests.count - before == 3)
+        #expect(try Set(names()).isSuperset(of: (0..<5).map { "\($0)" }))
     }
 
     /// The list opened again: pages that are all cached already are still gone past.
@@ -190,7 +190,9 @@ extension StoreSuites.WorkoutSyncTests {
         server.withState { $0.serverTimeZone = "Asia/Tokyo" }
         let activity = try #require(server.withState { $0.activities.first }).id
         let engine = try await makeEngine()
-        await engine.sync()
+        server.withState { $0.failingRoutes["GET workouts"] = 503 }
+        await engine.sync()  // the account, but not its workouts
+        server.withState { $0.failingRoutes = [:] }
         #expect(try await engine.serverTimeZone() == nil)
         try await engine.refreshWorkout(ofActivity: activity)
         #expect(try await engine.serverTimeZone() == "Asia/Tokyo")
@@ -240,7 +242,9 @@ extension StoreSuites.WorkoutSyncTests {
         await #expect(throws: APIError.self) { try await engine.readExerciseLibraryIfMissing() }
         server.isOffline = false
         try await engine.readExerciseLibraryIfMissing()
-        #expect(try await engine.store.builtInExerciseCount() == FakeTerminatorServer.sampleExercises.count)
+        let own = ExerciseWords.own
+        let builtIn = try ModelContext(container).fetchCount(FetchDescriptor<CachedExercise>(predicate: #Predicate { $0.source != own }))
+        #expect(builtIn == FakeTerminatorServer.sampleExercises.count)
         let asked = server.requests.count
         try await engine.readExerciseLibraryIfMissing()  // there now: not asked again
         #expect(server.requests.count == asked)

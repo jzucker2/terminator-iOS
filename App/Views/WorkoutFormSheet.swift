@@ -2,13 +2,19 @@ import SwiftData
 import SwiftUI
 import TerminatorKit
 
-/// Logs a workout, for an activity or on its own, or changes one.
+/// Logs a workout, for an activity or on its own, from a routine or not, or changes one.
 struct WorkoutFormSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     let workout: CachedWorkout?
     var activity: CachedActivity?
+    /// The routine to start from: either of its ids. Without one, an activity's is the one tied to
+    /// its name preset in the rotation.
+    var routineID: UUID?
     @Query private var profiles: [CachedProfile]
+    @Query private var rotations: [CachedRotation]
+    @Query(filter: CachedRoutine.visible) private var routines: [CachedRoutine]
 
     @State private var name = ""
     @State private var day = Date.now
@@ -23,10 +29,13 @@ struct WorkoutFormSheet: View {
     /// The units it opened with: what's typed is in them, also if Settings changes meanwhile.
     @State private var units = UnitSystem.metric
     @State private var loaded = false
-    @State private var picking = false
     @State private var isSaving = false
     /// A new one's id, for as long as the form is open: saved twice, it's still one.
     @State private var newID = UUID()
+    /// The routine it was filled in from, which can be deleted elsewhere while this is open.
+    @State private var startedFrom: (id: UUID, name: String)?
+    /// The one to start from, till it's been read.
+    @State private var wantedRoutine: UUID?
     @State private var error: String?
 
     var body: some View {
@@ -40,16 +49,8 @@ struct WorkoutFormSheet: View {
                     }
                     TextField("Note", text: $note, axis: .vertical).lineLimit(1...8)
                 }
-                ForEach($entries) { $entry in
-                    WorkoutEntrySection(entry: $entry, units: units) { menu(for: entry.id) }
-                }
-                Section {
-                    Button("Add exercises", systemImage: "plus") { picking = true }
-                        .accessibilityIdentifier("workout.addExercises")
-                }
-                if let credit = entries.lazy.compactMap(\.entry.attribution).first {
-                    Section { Text(ExerciseCredit.linked(credit)).font(.footnote).foregroundStyle(.secondary) }
-                }
+                if workout == nil { routineSection }
+                WorkoutEntriesEditor(entries: $entries, units: units)
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("workout.error") }
             }
             .navigationTitle(workout == nil ? "Log a workout" : "Edit workout")
@@ -64,28 +65,62 @@ struct WorkoutFormSheet: View {
             }
             .onAppear(perform: load)
             .interactiveDismissDisabled(!entries.isEmpty)  // a swipe would lose what's typed
-            .sheet(isPresented: $picking) {
-                ExercisePicker { chosen in
-                    entries += chosen.map { WorkoutEntryDraft(exercise: $0) }
+            .task { await readRoutines() }
+        }
+    }
+
+    @ViewBuilder private var routineSection: some View {
+        if let startedFrom, !entries.isEmpty {
+            Section {
+                LabeledContent("Routine", value: startedFrom.name)
+                    .accessibilityIdentifier("workout.startedFrom")
+                Button("Start empty instead", role: .destructive, action: startEmpty)
+            } footer: {
+                Text("Filled in with the sets to aim for: change what went differently.")
+            }
+        } else if wantedRoutine != nil {
+            Section { ProgressView("Getting the routine…") }
+        } else if entries.isEmpty, !routines.isEmpty {
+            Section {
+                Menu("Start from a routine") {
+                    ForEach(CachedRoutine.inOrder(routines).filter { !$0.fields.entries.isEmpty }) { routine in
+                        Button(routine.fields.name) { start(from: routine) }
+                    }
                 }
+                .accessibilityIdentifier("workout.routine")
             }
         }
     }
 
-    private func menu(for id: UUID) -> some View {
-        let index = entries.firstIndex { $0.id == id } ?? 0
-        return Menu {
-            Button("Move up", systemImage: "arrow.up") { move(id, by: -1) }.disabled(index == 0)
-            Button("Move down", systemImage: "arrow.down") { move(id, by: 1) }.disabled(index >= entries.count - 1)
-            Button("Remove", systemImage: "trash", role: .destructive) { entries.removeAll { $0.id == id } }
-        } label: {
-            Image(systemName: "ellipsis.circle").accessibilityLabel("Move or remove")
-        }
+    private func start(from routine: CachedRoutine) {
+        let fields = routine.fields
+        if name.isEmpty { name = fields.name }
+        entries = fields.entries.map { WorkoutEntryDraft($0, units: units) }
+        startedFrom = (routine.localID, fields.name)
+        wantedRoutine = nil
     }
 
-    private func move(_ id: UUID, by offset: Int) {
-        guard let index = entries.firstIndex(where: { $0.id == id }), entries.indices.contains(index + offset) else { return }
-        entries.swapAt(index, index + offset)
+    private func startEmpty() {
+        if name == startedFrom?.name { name = "" }
+        entries = []
+        startedFrom = nil
+    }
+
+    /// So the ones offered are up to date, and the one to start from is here. What's been filled in
+    /// already stays.
+    private func readRoutines() async {
+        guard workout == nil else { return }
+        await model.loadRoutines(again: wantedRoutine != nil)
+        guard let wanted = wantedRoutine else { return }
+        wantedRoutine = nil
+        guard entries.isEmpty else { return }
+        // Not from `routines`, which may not show what's just been read yet.
+        let cached = try? context.fetch(FetchDescriptor<CachedRoutine>(predicate: CachedRoutine.visible))
+        if let routine = cached?.first(where: { $0.isKnown(as: wanted) }) {
+            start(from: routine)
+        } else {
+            error = "Its routine isn't on this phone, and couldn't be read. Add the exercises here, or try again online."
+        }
     }
 
     private func load() {
@@ -107,6 +142,10 @@ struct WorkoutFormSheet: View {
         latestDay = max(day, today.date() ?? .now)
         activityID = shown.activityID
         entries = shown.entries.map { WorkoutEntryDraft($0, units: units) }
+        guard workout == nil else { return }
+        let itsOwn = activity.flatMap { rotations.first?.rules.routine(for: $0.presetName ?? $0.displayName) }
+        guard let wanted = routineID ?? itsOwn else { return }
+        if let routine = routines.first(where: { $0.isKnown(as: wanted) }) { start(from: routine) } else { wantedRoutine = wanted }
     }
 
     private func save() async {
@@ -124,160 +163,12 @@ struct WorkoutFormSheet: View {
             if let workout, let original {
                 try await model.updateWorkout(workout.localID, from: original, to: fields)
             } else {
-                try await model.addWorkout(fields, localID: newID)
+                try await model.addWorkout(fields, localID: newID, fromRoutine: startedFrom?.id)
             }
             dismiss()
         } catch {
             self.error = error.localizedDescription
             isSaving = false
-        }
-    }
-}
-
-/// An exercise in the form: its sets, a row each, and its note.
-private struct WorkoutEntrySection<Actions: View>: View {
-    @Binding var entry: WorkoutEntryDraft
-    let units: UnitSystem
-    @ViewBuilder let actions: () -> Actions
-
-    var body: some View {
-        Section {
-            if !entry.sets.isEmpty {
-                // Once filled in, a row doesn't say which number is which.
-                HStack {
-                    Text("Set").frame(minWidth: 20)
-                    ForEach(["Reps", WorkoutRules.weightUnit(units), "Seconds"], id: \.self) {
-                        Text($0).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)  // each field says it
-            }
-            ForEach($entry.sets) { $set in
-                let number = (entry.sets.firstIndex { $0.id == set.id } ?? 0) + 1
-                HStack {
-                    Text("\(number)").foregroundStyle(.secondary).monospacedDigit().frame(minWidth: 20)
-                    field("Reps", $set.reps, .numberPad, "workout.reps")
-                    field(WorkoutRules.weightUnit(units), $set.weight, .decimalPad, "workout.weight")
-                    field("Seconds", $set.seconds, .numberPad, "workout.seconds")
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Set \(number)")
-            }
-            .onDelete { entry.sets.remove(atOffsets: $0) }
-            if entry.sets.count < WorkoutRules.setsMax {
-                // Like the last: most sets are.
-                Button("Add set", systemImage: "plus") { entry.sets.append(entry.sets.last?.copy() ?? WorkoutSetDraft()) }
-                    .accessibilityIdentifier("workout.addSet")
-            }
-            TextField("Note", text: $entry.note, axis: .vertical).lineLimit(1...4)
-        } header: {
-            HStack {
-                Text(entry.entry.name)
-                Spacer()
-                actions()
-            }
-        }
-    }
-
-    private func field(_ title: String, _ text: Binding<String>, _ keyboard: UIKeyboardType, _ identifier: String) -> some View {
-        TextField(title, text: text)
-            .keyboardType(keyboard)
-            .multilineTextAlignment(.trailing)
-            .accessibilityLabel(title)
-            .accessibilityIdentifier(identifier)
-    }
-}
-
-/// Picks from the library, one or several, in the order they're tapped.
-private struct ExercisePicker: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let onPick: ([CachedExercise]) -> Void
-    @Query(filter: CachedExercise.visible) private var exercises: [CachedExercise]
-    @State private var filter = ExerciseFilter()
-    @State private var search = ""
-    @State private var chosen: [UUID] = []
-    @State private var isReading = false
-    @State private var problem: String?
-
-    var body: some View {
-        NavigationStack {
-            let found = filter.results(in: exercises, search: search)
-            List {
-                // Some of the user's own can be here before the library is.
-                if !exercises.isEmpty {
-                    if isReading {
-                        ProgressView("Getting the library…").frame(maxWidth: .infinity)
-                    } else if let problem {
-                        Text("The library isn't on this phone yet. \(problem)").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                Section {
-                    ForEach(found) { exercise in
-                        Button { toggle(exercise.localID) } label: {
-                            HStack {
-                                ExerciseRow(exercise: exercise)
-                                if chosen.contains(exercise.localID) { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(chosen.contains(exercise.localID) ? .isSelected : [])
-                        .accessibilityIdentifier("picker.row")
-                    }
-                } footer: {
-                    if let credit = found.lazy.compactMap(\.attribution).first { Text(ExerciseCredit.linked(credit)) }
-                }
-            }
-            .overlay {
-                if exercises.isEmpty {
-                    if let problem {
-                        ContentUnavailableView("No exercises yet", systemImage: "dumbbell", description: Text(problem))
-                    } else {
-                        ProgressView("Getting the library…")
-                    }
-                } else if found.isEmpty {
-                    ContentUnavailableView("Nothing matches", systemImage: "magnifyingglass")
-                }
-            }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name")
-            .navigationTitle("Exercises")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem { ExerciseFilterMenu(filter: $filter) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)", action: add)
-                        .disabled(chosen.isEmpty)
-                        .accessibilityIdentifier("picker.add")
-                }
-            }
-            .task { await read() }
-        }
-    }
-
-    private func toggle(_ id: UUID) {
-        if chosen.contains(id) { chosen.removeAll { $0 == id } } else { chosen.append(id) }
-    }
-
-    private func add() {
-        let byID = Dictionary(exercises.map { ($0.localID, $0) }) { first, _ in first }
-        onPick(chosen.compactMap { byID[$0] })
-        dismiss()
-    }
-
-    /// Only when the library hasn't been read yet: this is to pick from what's cached.
-    private func read() async {
-        isReading = true
-        defer { isReading = false }
-        do {
-            try await model.readExerciseLibraryIfMissing()
-        } catch is CancellationError {
-            // Closed.
-        } catch {
-            problem = error.localizedDescription
         }
     }
 }

@@ -90,10 +90,11 @@ public enum WorkoutRules {
 
     public static func weightUnit(_ units: UnitSystem) -> String { units == .imperial ? "lb" : "kg" }
 
+    static func weight(_ kg: Double, _ units: UnitSystem) -> Double { units == .imperial ? kg / kgPerPound : kg }
+
     /// The number alone, to two decimals at most, as it's typed.
     public static func weightNumber(_ kg: Double, _ units: UnitSystem, locale: Locale = .current) -> String {
-        let value = units == .imperial ? kg / kgPerPound : kg
-        return value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(locale))
+        weight(kg, units).formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(locale))
     }
 
     public static func weightText(_ kg: Double, _ units: UnitSystem, locale: Locale = .current) -> String {

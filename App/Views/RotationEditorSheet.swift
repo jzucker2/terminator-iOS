@@ -17,10 +17,15 @@ struct RotationEditorSheet: View {
     /// Each workout's day (1 on), by ``NamePresets/key(_:)``; none: not in the rotation.
     @State private var dayOf: [String: Int] = [:]
     @State private var paused: Set<String> = []
+    /// The routines picked here, by the same key; nil: none. The others follow `current`.
+    @State private var routineEdits: [String: UUID?] = [:]
+    @Query(filter: CachedRoutine.visible) private var routines: [CachedRoutine]
     @State private var showOnHome = true
     @State private var loaded = false
     @State private var error: String?
     @State private var confirmingClear = false
+
+    private var routineOf: [String: UUID] { RotationRulesCheck.picked(current: current, edits: routineEdits) }
 
     private var choices: [RotationRulesCheck.Choice] {
         RotationRulesCheck.choices(presets: presetRows.first?.presets, rules: current)
@@ -30,7 +35,8 @@ struct RotationEditorSheet: View {
     private var draft: Result<RotationRules, RotationRulesCheck.Problem> {
         do throws(RotationRulesCheck.Problem) {
             return .success(try RotationRulesCheck.rules(
-                choices: choices, current: current, dayOf: { dayOf[$0] }, isPaused: { paused.contains($0) }, showOnHome: showOnHome
+                choices: choices, current: current, dayOf: { dayOf[$0] }, isPaused: { paused.contains($0) }, showOnHome: showOnHome,
+                routines: RotationRulesCheck.routines(choices: choices, current: current, picked: routineOf)
             ))
         } catch {
             return .failure(error)
@@ -55,6 +61,7 @@ struct RotationEditorSheet: View {
                         }
                     }
                     pausedSection
+                    routinesSection
                     Section {
                         Toggle("Show on Home", isOn: $showOnHome)
                             .accessibilityIdentifier("rotation.showOnHome")
@@ -84,9 +91,10 @@ struct RotationEditorSheet: View {
                 .confirmationDialog("Clear the rotation?", isPresented: $confirmingClear, titleVisibility: .visible) {
                     Button("Clear rotation", role: .destructive) { Task { await save(.none) } }
                 } message: {
-                    Text("Every workout loses its day. Your presets and activities stay as they are.")
+                    Text("Every workout loses its day. Your presets, their routines and your activities stay as they are.")
                 }
                 .onAppear(perform: load)
+                .task { await model.loadRoutines() }
                 // After the first pass has drawn the switches that `load` turned on.
                 .task {
                     if showsPaused, let first = choices.first(where: { dayOf[$0.id] != nil }) {
@@ -146,6 +154,43 @@ struct RotationEditorSheet: View {
                 )
             }
         }
+    }
+
+    /// Only name presets can have one, in a day or not.
+    @ViewBuilder private var routinesSection: some View {
+        let presets = choices.filter { $0.sport != nil }
+        if !presets.isEmpty, !routines.isEmpty || !routineOf.isEmpty {
+            let offered = CachedRoutine.inOrder(routines)
+            Section {
+                ForEach(presets) { choice in
+                    let picked = routineOf[choice.id]
+                    Picker(choice.name, selection: routine(of: choice)) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(offered) { routine in
+                            // By the id it's tied by already, if it is.
+                            Text(routine.fields.name)
+                                .tag(Optional(picked.flatMap { routine.isKnown(as: $0) ? $0 : nil } ?? routine.linkID))
+                        }
+                        if let picked, !offered.contains(where: { $0.isKnown(as: picked) }) {
+                            Text("Not on this phone").tag(Optional(picked))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("rotation.routine.\(choice.name)")
+                }
+            } header: {
+                Text("Routines")
+            } footer: {
+                Text(
+                    "Home offers to start a workout from today's, and it's filled in when you log exercises for an activity "
+                        + "with that name."
+                )
+            }
+        }
+    }
+
+    private func routine(of choice: RotationRulesCheck.Choice) -> Binding<UUID?> {
+        Binding { routineOf[choice.id] } set: { routineEdits.updateValue($0, forKey: choice.id) }
     }
 
     private func day(of choice: RotationRulesCheck.Choice) -> Binding<Int?> {

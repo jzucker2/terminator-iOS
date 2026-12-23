@@ -59,13 +59,9 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
-- [ ] **Workout totals and each exercise's progress**
-  ([#86](https://github.com/jzucker2/terminator-iOS/issues/86)): the server's 0.93.0 works them out.
-  It builds on 0.48.0's workouts, and raises the oldest server supported.
-- [ ] **Routines** (a workout to repeat): the server's next step, with an issue here when it's built.
 - [ ] **Workouts, further**: attach one logged on its own to an activity (the form can only detach one;
   the server takes both), start one from the last time's sets, and log as you go, with a rest timer.
-  To decide: which of them are worth it once routines exist.
+  To decide: which of them are worth it now that routines exist.
 - [ ] **Exercises in "Open in the app" and "Open on the server"**, once the server has the links' cases
   (`tests/app_link_cases.json`).
 
@@ -253,6 +249,25 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Exercises, workouts and routines with each sync** (0.49.0;
+  [#90](https://github.com/jzucker2/terminator-iOS/issues/90)): what's changed on the web or another
+  phone comes with the next sync, so these screens open at once, offline too, instead of reading them
+  each time. The exercise library is still read only once it's needed. The oldest server supported is now
+  0.96.0.
+- [x] **What you delete stays deleted when an answer was lost** (0.49.0): something added here,
+  stored by the server without the app hearing back, then deleted here, came back with the next sync.
+  Now the delete reaches the server too, for measurements, injuries, check-ins, exercises, workouts
+  and routines.
+- [x] **Routines** (0.49.0; [#87](https://github.com/jzucker2/terminator-iOS/issues/87),
+  [#88](https://github.com/jzucker2/terminator-iOS/issues/88)): Routines, from Profile, has the
+  server's built-in ones and the user's own, added, changed, copied and deleted offline. A workout
+  starts filled in from one, and a workout can be saved as one. Each name preset can have a routine, picked in the
+  rotation's editor: Home offers to start today's, and logging exercises for an activity with that name
+  fills it in.
+- [x] **Workout totals and each exercise's progress** (0.49.0;
+  [#86](https://github.com/jzucker2/terminator-iOS/issues/86)): Totals, from Workouts, adds them up by
+  week, month or year, muscle and exercise, and an exercise's page has its best sets and a chart.
+  Both are worked out by the server, so they need the network.
 - [x] **Log workouts: exercises with their sets, for an activity or on their own** (0.48.0;
   [#84](https://github.com/jzucker2/terminator-iOS/issues/84)): from an activity's page, which then
   shows it, or from Profile › Workouts, with exercises and poses picked from the library, each set's

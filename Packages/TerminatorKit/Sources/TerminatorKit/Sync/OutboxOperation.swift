@@ -37,10 +37,15 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     case updateExercise(localID: UUID, change: ExerciseChange)
     /// `undoes`: the user's changes to one of the library's, which stays.
     case deleteExercise(localID: UUID, undoes: Bool)
-    /// Workouts likewise.
-    case addWorkout(localID: UUID, fields: WorkoutFields)
+    /// Workouts likewise. `routineID`: the local id of the routine to copy it from, when one of its
+    /// exercises has been deleted.
+    case addWorkout(localID: UUID, fields: WorkoutFields, routineID: UUID? = nil)
     case updateWorkout(localID: UUID, change: WorkoutChange)
     case deleteWorkout(localID: UUID)
+    /// Routines likewise, `workoutID` being the workout's to copy.
+    case addRoutine(localID: UUID, fields: RoutineFields, workoutID: UUID? = nil)
+    case updateRoutine(localID: UUID, change: RoutineChange)
+    case deleteRoutine(localID: UUID)
 
     /// What it changes. A later change to the same thing replaces (or cancels) it.
     public var entityKey: String {
@@ -79,12 +84,18 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
             Self.exerciseKey(id) + "update"
         case let .deleteExercise(id, _):
             Self.exerciseKey(id) + "delete"
-        case let .addWorkout(id, _):
+        case let .addWorkout(id, _, _):
             Self.workoutKey(id) + "add"
         case let .updateWorkout(id, _):
             Self.workoutKey(id) + "update"
         case let .deleteWorkout(id):
             Self.workoutKey(id) + "delete"
+        case let .addRoutine(id, _, _):
+            Self.routineKey(id) + "add"
+        case let .updateRoutine(id, _):
+            Self.routineKey(id) + "update"
+        case let .deleteRoutine(id):
+            Self.routineKey(id) + "delete"
         }
     }
 
@@ -111,6 +122,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         case .addWorkout: "add a workout"
         case .updateWorkout: "change a workout"
         case .deleteWorkout: "delete a workout"
+        case .addRoutine: "add a routine"
+        case .updateRoutine: "change a routine"
+        case .deleteRoutine: "delete a routine"
         }
     }
 
@@ -125,6 +139,9 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     /// What every operation on a workout starts its key with.
     static func workoutKey(_ id: UUID) -> String { "workout:\(id.uuidString):" }
 
+    /// What every operation on a routine starts its key with.
+    static func routineKey(_ id: UUID) -> String { "routine:\(id.uuidString):" }
+
     /// What every name preset change starts its key with.
     static let namePresetsKeyPrefix = "namePresets:"
 
@@ -132,6 +149,24 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
     static func editKey(activityID: UUID) -> String { "activity:\(activityID.uuidString):edit" }
     static func measurementKey(localID: UUID) -> String { "measurement:\(localID.uuidString)" }
     static func addMeasurementKey(localID: UUID) -> String { measurementKey(localID: localID) + ":add" }
+
+    /// The local id of what it adds.
+    var adds: UUID? {
+        switch self {
+        case let .addMeasurement(id, _), let .addInjury(id, _), let .addCheckIn(_, id, _), let .addExercise(id, _, _),
+             let .addWorkout(id, _, _), let .addRoutine(id, _, _): id
+        default: nil
+        }
+    }
+
+    /// The local id of what it deletes, of what can be added here.
+    var deletes: UUID? {
+        switch self {
+        case let .deleteMeasurement(id, _), let .deleteInjury(id), let .deleteCheckIn(_, id), let .deleteExercise(id, _),
+             let .deleteWorkout(id), let .deleteRoutine(id): id
+        default: nil
+        }
+    }
 
     var isExercise: Bool {
         switch self {
@@ -146,6 +181,15 @@ public enum OutboxOperation: Codable, Sendable, Equatable {
         default: false
         }
     }
+
+    var isRoutine: Bool {
+        switch self {
+        case .addRoutine, .updateRoutine, .deleteRoutine: true
+        default: false
+        }
+    }
+
+    var isTraining: Bool { isExercise || isWorkout || isRoutine }
 
     var isMeasurement: Bool {
         switch self {
@@ -192,6 +236,8 @@ public enum OperationOutcome: Sendable {
     case exerciseDeleted(localID: UUID)
     case workoutSaved(localID: UUID, WorkoutDTO)
     case workoutDeleted(localID: UUID)
+    case routineSaved(localID: UUID, RoutineDTO)
+    case routineDeleted(localID: UUID)
     /// Nothing to send any more (a change to an injury that was never added): just drop it.
     case skipped
 }

@@ -105,14 +105,18 @@ extension SyncStore {
             if let remoteID = row.remoteID { byRemoteID[remoteID] = row }
         }
         let unsent = Self.byClientID(existing.filter { $0.remoteID == nil }, \.localID)
+        let added = try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.injuryKey)
         for dto in dtos {
             let row: CachedInjury
-            if let made = dto.clientID.flatMap({ unsent[$0] }) {
-                // Added here, stored, and its answer lost: it's this one, with its change still queued.
-                made.remoteID = dto.id
-                row = made
-            } else if let cached = byRemoteID.removeValue(forKey: dto.id) {
+            // Added here, stored, and its answer lost: it's this one, with any change still queued.
+            let made = dto.clientID.flatMap { unsent[$0] }
+            if let cached = byRemoteID.removeValue(forKey: dto.id) ?? made {
                 row = cached
+                row.remoteID = dto.id
+                if row.syncState == .pendingCreate, added.contains(row.localID) {
+                    let change = OutboxOperation.injuryKey(row.localID) + "update"
+                    row.syncState = try operations(withPrefix: change).isEmpty ? .synced : .pendingUpdate
+                }
                 if row.syncState == .synced {
                     row.apply(dto.fields)
                     row.createdAt = dto.createdAt
@@ -157,10 +161,12 @@ extension SyncStore {
             if let remoteID = row.remoteID { byRemoteID[remoteID] = row }
         }
         let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
+        let added = try dropStoredAdds(dtos.map(\.clientID)) { OutboxOperation.checkInKey(injury: injuryLocalID, $0) }
         for dto in dtos {
-            if let made = dto.clientID.flatMap({ unsent[$0] }) {
-                made.remoteID = dto.id  // as for an injury: its add's answer was lost
-            } else if let row = byRemoteID.removeValue(forKey: dto.id) {
+            let made = dto.clientID.flatMap { unsent[$0] }  // as for an injury: its add's answer was lost
+            if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
+                row.remoteID = dto.id
+                if row.syncState == .pendingCreate, added.contains(row.localID) { row.syncState = .synced }
                 if row.syncState == .synced { row.update(from: dto) }
             } else {
                 modelContext.insert(CachedCheckIn(dto: dto, injuryLocalID: injuryLocalID))
@@ -216,11 +222,8 @@ extension SyncStore {
     public func deleteInjury(_ localID: UUID) throws {
         guard let row = try injury(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.injuryKey(localID))
-        let addBeingSent = queued.contains { $0.id == sending && $0.entityKey.hasSuffix(":add") && !$0.entityKey.contains(":checkin:") }
-        for operation in queued where operation.id != sending {
-            modelContext.delete(operation)
-        }
-        if row.remoteID == nil && !addBeingSent {
+        let addStays = dropQueued(queued, butAdd: OutboxOperation.injuryKey(localID) + "add")
+        if row.remoteID == nil && !addStays {
             try deleteInjuryRow(row)
         } else {
             row.syncState = .pendingDelete
@@ -253,11 +256,8 @@ extension SyncStore {
             FetchDescriptor<CachedCheckIn>(predicate: #Predicate { $0.localID == target })
         ).first else { return }
         let queued = try operations(withPrefix: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID))
-        let addBeingSent = queued.contains { $0.id == sending }
-        for operation in queued where operation.id != sending {
-            modelContext.delete(operation)
-        }
-        if row.remoteID == nil && !addBeingSent {
+        let addStays = dropQueued(queued, butAdd: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID) + "add")
+        if row.remoteID == nil && !addStays {
             modelContext.delete(row)
         } else {
             row.syncState = .pendingDelete

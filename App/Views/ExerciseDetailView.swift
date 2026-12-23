@@ -6,6 +6,8 @@ struct ExerciseDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let exercise: CachedExercise
+    /// Nil when it can't be read: the page goes without it.
+    @State private var progress: ExerciseProgressDTO?
     @State private var editing = false
     @State private var confirming = false
     @State private var message: String?
@@ -23,6 +25,7 @@ struct ExerciseDetailView: View {
     private func details(_ fields: ExerciseFields) -> some View {
         List {
             Section { header(fields) }
+            if let progress { ExerciseProgressSection(progress: progress) }
             facts(fields)
             howTo(fields)
             lines("Easier ways", fields.modifications)
@@ -40,6 +43,9 @@ struct ExerciseDetailView: View {
             }
         }
         .accessibilityIdentifier("exercise.page")
+        .task(id: exercise.remoteID) {
+            if let id = exercise.remoteID, let read = await model.exerciseProgress(id) { progress = read }
+        }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
