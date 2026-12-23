@@ -274,7 +274,9 @@ back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`).
 An activity has one workout at most, so the order in which workouts are attached and detached
 matters: taken off one and given to another offline, the first must reach the server first. So a
 queued edit that changes the activity keeps its place, and later edits are queued after it rather
-than merged with it; a delete that replaces such an edit takes its place. The form offers the
+than merged with it; a delete leaves
+the first of them, only to detach, and goes last itself (`SyncStore.keepDetaching`), since a routine copied
+from the workout may need it there. The form offers the
 day's activities without a workout, as far as the phone knows (`WorkoutActivityChoice`); one
 taken on the web meanwhile is refused, and undone with a `SyncIssue`.
 

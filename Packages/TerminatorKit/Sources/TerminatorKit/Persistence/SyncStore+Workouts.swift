@@ -175,31 +175,44 @@ extension SyncStore {
     public func deleteWorkout(_ localID: UUID) throws {
         guard let row = try workout(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.workoutKey(localID))
-        // Sent where the first change of its activity was, which it replaces: another workout may be
-        // attached to that one since.
-        var freed = queued.first { row in
-            guard row.id != sending, case let .updateWorkout(_, change) = row.operation else { return false }
-            return change.changed.contains(.activityID)
-        }?.createdAt
-        var addStays = dropQueued(queued, butAdd: OutboxOperation.workoutKey(localID) + "add")
+        let addKey = OutboxOperation.workoutKey(localID) + "add"
+        // An add sent again since it was given up on keeps its place too, before what follows it.
+        let kept = queued.filter { row.mayBeStored && $0.entityKey == addKey }
+        let detach = try keepDetaching(localID, in: queued)
+        let dropped = queued.filter { operation in operation.id != detach?.id && !kept.contains { $0.id == operation.id } }
+        var addStays = dropQueued(dropped, butAdd: addKey) || !kept.isEmpty
         // One given up on may be there all the same: only adding it again tells, and gives its id.
         if !addStays, row.mayBeStored {
             let fields = row.fields
             let copied = try hasDeletedExercise(fields.entries) ? fields.startedFrom : nil
             try enqueue(.addWorkout(localID: localID, fields: fields, routineID: copied))
             addStays = true
-            freed = nil  // the delete goes after this add
         }
         if row.remoteID == nil, !addStays {
+            if let detach { modelContext.delete(detach) }
             modelContext.delete(row)
         } else {
             row.refusal = nil  // so a refused delete shows the server's
-            let delete = OutboxOperation.deleteWorkout(localID: localID)
-            try removeOperations(forKey: delete.entityKey)
-            modelContext.insert(try PendingOperation(operation: delete, createdAt: freed ?? .now))
+            try enqueue(.deleteWorkout(localID: localID))
             try showQueued(on: row)
         }
         try modelContext.save()
+    }
+
+    /// Of a workout being deleted: the first queued change of its activity, made to only take it off.
+    /// Another may be attached to that activity since, before the delete is sent. It's the same
+    /// operation, in its place, so a push under way finds it; and the delete still goes last,
+    /// after what may need the workout (a routine copied from it).
+    private func keepDetaching(_ localID: UUID, in queued: [PendingOperation]) throws -> PendingOperation? {
+        for row in queued where row.id != sending {
+            guard case let .updateWorkout(_, change) = row.operation, change.changed.contains(.activityID) else { continue }
+            var fields = change.fields
+            fields.activityID = nil
+            let detach = OutboxOperation.updateWorkout(localID: localID, change: WorkoutChange(fields, changed: [.activityID]))
+            row.payload = try JSONCoding.makeEncoder().encode(detach)
+            return row
+        }
+        return nil
     }
 
     /// An activity has one workout at most: throws when another has this one, as far as it's known here.

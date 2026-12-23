@@ -15,7 +15,9 @@ public struct WorkoutActivityChoice: Identifiable, Equatable, Sendable {
     ) throws -> [WorkoutActivityChoice] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
-        guard let start = day.date(calendar: calendar), let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
+        // Not a day after its start: where the clocks change at midnight, it starts at 01:00.
+        guard let interval = day.date(calendar: calendar).flatMap({ calendar.dateInterval(of: .day, for: $0) }) else { return [] }
+        let (start, end) = (interval.start, interval.end)
         let deleted = SyncState.pendingDelete.rawValue
         let distantPast = Date.distantPast
         let ofDay = try context.fetch(FetchDescriptor<CachedActivity>(

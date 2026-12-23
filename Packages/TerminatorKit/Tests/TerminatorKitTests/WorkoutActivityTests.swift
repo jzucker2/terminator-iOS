@@ -97,6 +97,71 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(try rows().allSatisfy { $0.syncState == .synced })
     }
 
+    /// A push goes through what was queued as it began: the detach must still be there to be sent.
+    @Test func oneDeletedDuringAPushStillFreesItsActivityFirst() async throws {
+        let run = try activities()[0]
+        addOnTheWeb("A", activityID: run)
+        for name in ["B", "C"] { addOnTheWeb(name) }
+        let engine = try await makeEngine()
+        try await engine.refreshWorkouts()
+        try await edit(engine, try row("C")) { $0.note = "First" }
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        try await edit(engine, try row("B")) { $0.activityID = run }
+        server.gate.hold("PATCH workouts/")
+        let push = Task { await engine.sync(pull: false) }
+        await server.gate.arrival(of: "PATCH workouts/")
+        try await engine.store.deleteWorkout(try row("A").localID)
+        server.gate.release("PATCH workouts/")
+        _ = await push.value
+        await engine.sync()
+        #expect(onServer("B")?.activityID == run && onServer("A") == nil)
+        #expect(try issues().isEmpty && queued() == 0)
+    }
+
+    /// The server copies a deleted exercise only from a workout that has it.
+    @Test func aRoutineSavedFromOneDetachedAndDeletedIsKept() async throws {
+        let run = try activities()[0]
+        let gone = WorkoutEntry(exerciseID: UUID(), name: "Sled", kind: "exercise", exerciseDeleted: true, sets: [WorkoutSet(reps: 5)])
+        let id = addOnTheWeb("A", activityID: run)
+        server.withState { state in
+            state.routines = []
+            for index in state.workouts.indices where state.workouts[index].id == id { state.workouts[index].fields.entries = [gone] }
+        }
+        let engine = try await makeEngine()
+        await engine.sync()
+        server.isOffline = true
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        let workout = try row("A")
+        try await engine.store.addRoutine(RoutineFields(name: "Sleds", entries: workout.fields.entries), fromWorkout: workout.localID)
+        try await engine.store.deleteWorkout(workout.localID)
+        server.isOffline = false
+        await engine.sync()
+        #expect(server.withState { $0.routines.map(\.fields.name) } == ["Sleds"])
+        #expect(try onServer("A") == nil && issues().isEmpty && queued() == 0)
+    }
+
+    /// Given up on though it was stored, detached here and its activity given to another, then deleted.
+    @Test func oneGivenUpOnButStoredFreesItsActivityToo() async throws {
+        let run = try activities()[0]
+        addOnTheWeb("B")
+        let engine = try await makeEngine()
+        await engine.sync()
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: today, activityID: run))
+        server.withState { $0.lostAnswers = ["POST workouts"] }
+        await engine.sync(pull: false)
+        server.withState { $0.lostAnswers = []; $0.failingRoutes = ["POST workouts": 503, "GET workouts": 503] }
+        for _ in 0..<5 { await engine.sync(.everything) }
+        #expect(try row("A").refusal != nil && onServer("A")?.activityID == run)
+        server.isOffline = true
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        try await edit(engine, try row("B")) { $0.activityID = run }
+        try await engine.store.deleteWorkout(try row("A").localID)
+        server.withState { $0.failingRoutes = [:]; $0.isOffline = false }
+        await engine.sync(pull: false)
+        #expect(onServer("B")?.activityID == run && onServer("A") == nil)
+        #expect(try queued() == 0)
+    }
+
     // MARK: Which are offered
 
     private func offered(
@@ -133,6 +198,16 @@ extension StoreSuites.WorkoutSyncTests {
             ("day before", "2026-03-08T07:59:59Z"), ("undated", nil)
         ]
         #expect(try offered(starts) == ["first", "last"])
+    }
+
+    /// In Santiago, 7 September 2025 starts at 01:00.
+    @Test(arguments: [("2025-09-07", ["first", "last"]), ("2025-09-08", ["next day"])])
+    func aDayWithoutAMidnightEndsAtTheNext(day: String, names: [String]) throws {
+        let starts = [
+            ("day before", "2025-09-07T03:59:59Z"), ("first", "2025-09-07T04:00:00Z"),
+            ("last", "2025-09-08T02:59:59Z"), ("next day", "2025-09-08T03:00:00Z")
+        ]
+        #expect(try offered(starts, on: day, timeZone: "America/Santiago") == names)
     }
 
     @Test func notOnesWithAWorkoutOrBeingDeleted() throws {
