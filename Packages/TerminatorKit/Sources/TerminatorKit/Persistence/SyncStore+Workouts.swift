@@ -164,7 +164,9 @@ extension SyncStore {
             guard case let .updateWorkout(_, earlier) = queued.operation else { continue }
             if earlier.changed.contains(.activityID) { waiting = [] } else { waiting.append((queued, earlier)) }
         }
-        let whole = (waiting.map(\.change) + [change]).reduce(WorkoutChange(shown, changed: [])) { $0.merged(with: $1) }
+        // From the oldest, which says when it's the rest of a routine's copy (`startedFrom`).
+        var whole = waiting.first?.change ?? change
+        for newer in waiting.dropFirst().map(\.change) + [change] { whole = whole.merged(with: newer) }
         for earlier in waiting { modelContext.delete(earlier.row) }
         modelContext.insert(try PendingOperation(operation: .updateWorkout(localID: localID, change: whole)))
         try showQueued(on: row)

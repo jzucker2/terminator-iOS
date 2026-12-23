@@ -53,9 +53,21 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
-- [ ] **Workouts, further**: start one from the last time's sets, and log as you go, with a rest timer.
-  To decide: which of them are worth it now that routines exist. (Attaching one to an activity
-  shipped in 0.50.0, from the workout's form; an activity's page could offer that day's workouts too.)
+- [ ] **Attach from the activity's page**: an activity without a workout could offer that day's
+  workouts that have no activity, beside "Log exercises and sets". (0.50.0 attaches one from the
+  workout's form.) Small, and nothing needed from the server.
+- [ ] **Start a workout from last time**: filled in with the sets done the last time, as a routine
+  fills it in with those to aim for. To decide: the last workout whole, each exercise's last sets as
+  it's added, or both; and what's offered first now that routines exist. The phone may not have
+  read a workout that old: then it needs the network.
+- [ ] **Log a workout as you go**: tick off each set as it's done, with a rest timer. The biggest of
+  these. To decide: how it's kept while it's under way (closing the app mustn't lose it, which may
+  need a new schema version), how long rests are and where that's set, how the timer shows with the
+  phone locked (a Live Activity, a notification), and what's sent if it's never finished.
+- [ ] **Pictures of exercises and poses**, once the server has them (on its roadmap: users' own
+  first). To decide then: how many to keep on the phone for offline.
+- [ ] **Instructions for the built-in exercises**, once the server has them (on its roadmap); poses
+  have theirs already. Each one's credit has to show with it.
 - [ ] **Exercises in "Open in the app" and "Open on the server"**, once the server has the links' cases
   (`tests/app_link_cases.json`).
 
@@ -93,7 +105,8 @@ where it fails, how, since when, and what it covered. None at the moment.
 - [ ] **Write by-hand measurements to Health too** (the app adds them since 0.46.0), so they're in
   both places. To decide: HealthKit's permission to write, and how one written there and then read
   back by the Health sync isn't stored on the server twice.
-- [ ] **Workouts from Health** once the server keeps them (on its roadmap).
+- [ ] **Workouts from Health** once the server keeps them (on its roadmap, "Apple Health workouts",
+  with how they're counted beside Strava's still to decide there).
 
 ### Offline and sync
 

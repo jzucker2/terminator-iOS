@@ -162,6 +162,60 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(try queued() == 0)
     }
 
+    /// Stored with its answer lost, then failing for good: what waits for its activity waits with it.
+    @Test(arguments: [false, true]) func oneSetAsideHoldsUpOnlyWhatNeedsIt(isNew: Bool) async throws {
+        let run = try activities()[0]
+        for name in ["B", "C"] { addOnTheWeb(name) }
+        let engine = try await makeEngine()
+        await engine.sync()
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: today, activityID: run))
+        server.withState { $0.lostAnswers = ["POST workouts"] }
+        await engine.sync(pull: false)
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        if isNew {
+            try await engine.store.addWorkout(WorkoutFields(name: "New", doneOn: today, activityID: run))
+        } else {
+            try await edit(engine, try row("B")) { $0.activityID = run }
+            try await edit(engine, try row("B")) { $0.note = "After" }
+        }
+        try await edit(engine, try row("C")) { $0.note = "Meanwhile" }
+        try await engine.store.deleteWorkout(try row("A").localID)
+        server.withState { $0.lostAnswers = []; $0.failingRoutes = ["POST workouts": 503, "GET ": 503] }
+        for _ in 0..<7 { await engine.sync(.everything) }
+        #expect(onServer("C")?.note == "Meanwhile")
+        #expect(try queued() == (isNew ? 4 : 5) && issues().isEmpty)
+        server.withState { $0.failingRoutes = [:] }
+        for _ in 0..<2 { await engine.sync(.everything) }
+        #expect(onServer(isNew ? "New" : "B")?.activityID == run && onServer("A") == nil)
+        #expect(isNew || onServer("B")?.note == "After")
+        #expect(try issues().isEmpty && queued() == 0)
+    }
+
+    /// Its sets were the rest of a routine's copy, still to be sent when it was attached.
+    @Test func aRefusedAttachmentKeepsWhatWasLoggedFromARoutine() async throws {
+        let run = try activities()[0]
+        var sled = WorkoutEntry(exerciseID: UUID(), name: "Sled", kind: "exercise", exerciseDeleted: true, sets: [WorkoutSet(reps: 4)])
+        let routine = UUID()
+        server.withState { [sled] in $0.routines = [RoutineDTO(id: routine, fields: .init(name: "Sleds", entries: [sled]))] }
+        let engine = try await makeEngine()
+        await engine.sync()
+        sled.sets = [WorkoutSet(reps: 17)]
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: today, entries: [sled]), fromRoutine: routine)
+        server.withState { $0.failingRoutes = ["PATCH workouts/": 503] }
+        await engine.sync(pull: false)
+        #expect(onServer("A") != nil || onServer("Sleds") != nil)  // the copy is there, its sets aren't yet
+        try await edit(engine, try row("A")) { $0.activityID = run }
+        addOnTheWeb("Theirs", activityID: run)
+        server.withState { $0.failingRoutes = [:] }
+        await engine.sync(.everything)
+        let kept = try row("A")
+        #expect(kept.fields.entries.first?.sets.first?.reps == 17)
+        #expect(kept.refusal?.contains("has a workout already") == true)
+        try await edit(engine, kept) { $0.activityID = nil }
+        await engine.sync(.everything)
+        #expect(onServer("A")?.entries.first?.sets.first?.reps == 17)
+    }
+
     // MARK: Which are offered
 
     private func offered(

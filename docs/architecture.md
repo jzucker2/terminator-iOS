@@ -355,7 +355,8 @@ against a change, but one that fails five times otherwise (a `5xx` the server ke
 it) is given up on and reported, so it can't hold up the rest. An add the user has deleted since is
 set aside instead (`SetAside`, 0.49.0): the server may have stored it, and giving up on it would take
 its delete along. Both stay queued, tried every 2 hours or on pull to refresh, and the others
-are sent past them. A failed send doesn't stop the
+are sent past them, except what needs them (0.50.0): later changes to the same thing, and, for a
+workout, others given an activity, which it may still have on the server, and a routine copied from it. A failed send doesn't stop the
 pull after it: a pull never overwrites a change still queued.
 
 A change that failed waits before its next try, so a struggling server isn't asked again at
