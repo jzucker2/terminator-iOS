@@ -89,9 +89,15 @@ extension AppModelTests {
         server.gate.hold(route)
         let first = Task { await model.lookUpMissingConditions() }
         await server.gate.arrival(of: route)
+        // Released at once below. If the second asked too, it would wait here for good: then after 5
+        // seconds, so the test fails rather than hangs.
+        let release = Task {
+            try? await Task.sleep(for: .seconds(5))
+            server.gate.release(route)
+        }
         await model.lookUpMissingConditions()
         #expect(model.conditionsLookup?.running == true)
-        server.gate.release(route)
+        release.cancel()
         await first.value
         #expect(server.withState { $0.conditions.lookupsAsked } == 1)
         #expect(model.conditionsLookup?.running == false)

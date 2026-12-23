@@ -49,15 +49,16 @@ extension SyncStore {
     /// already here: nothing more is added.
     @discardableResult
     public func addMeasurement(_ measurement: NewMeasurement, localID: UUID = UUID(), now: Date = .now) throws -> UUID {
-        if try self.measurement(localID: localID) != nil { return localID }
+        if try isStored(#Predicate<CachedMeasurement> { $0.localID == localID }) { return localID }
         try measurement.validate(now: now)
-        modelContext.insert(CachedMeasurement(
-            localID: localID, remoteID: nil, kind: measurement.kind.rawValue, value: measurement.storedValue,
-            unit: measurement.kind.storedUnit, measuredAt: measurement.measuredAt, source: "manual", sourceName: nil,
-            syncState: .pendingCreate
-        ))
-        try enqueue(.addMeasurement(localID: localID, measurement: measurement))
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(CachedMeasurement(
+                localID: localID, remoteID: nil, kind: measurement.kind.rawValue, value: measurement.storedValue,
+                unit: measurement.kind.storedUnit, measuredAt: measurement.measuredAt, source: "manual", sourceName: nil,
+                syncState: .pendingCreate
+            ))
+            try enqueue(.addMeasurement(localID: localID, measurement: measurement))
+        }
         return localID
     }
 

@@ -97,9 +97,9 @@ public enum TerminatorStore {
     }
 
     /// A container for the store at `url`, migrated to the current schema (for testing migrations).
-    static func makeContainer(url: URL) throws -> ModelContainer {
+    static func makeContainer(url: URL, allowsSave: Bool = true) throws -> ModelContainer {
         let schema = Schema(versionedSchema: CurrentSchema.self)
-        let configuration = ModelConfiguration(schema: schema, url: url, allowsSave: true)
+        let configuration = ModelConfiguration(schema: schema, url: url, allowsSave: allowsSave)
         return try ModelContainer(
             for: schema, migrationPlan: TerminatorMigrationPlan.self, configurations: [configuration]
         )

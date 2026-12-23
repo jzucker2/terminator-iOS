@@ -184,11 +184,12 @@ extension SyncStore {
     /// Asked again with the same id (Save tapped twice), it's already here: nothing more is added.
     @discardableResult
     public func addInjury(_ fields: InjuryFields, localID: UUID = UUID(), today: DayKey = DayKey(date: .now)) throws -> UUID {
-        if try injury(localID) != nil { return localID }
+        if try isStored(#Predicate<CachedInjury> { $0.localID == localID }) { return localID }
         let tidy = try InjuryRules.validated(fields, today: today)
-        modelContext.insert(CachedInjury(localID: localID, remoteID: nil, fields: tidy, createdAt: .now, syncState: .pendingCreate))
-        try enqueue(.addInjury(localID: localID, fields: tidy))
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(CachedInjury(localID: localID, remoteID: nil, fields: tidy, createdAt: .now, syncState: .pendingCreate))
+            try enqueue(.addInjury(localID: localID, fields: tidy))
+        }
         return localID
     }
 
@@ -240,16 +241,17 @@ extension SyncStore {
     public func checkIn(
         _ injuryLocalID: UUID, _ fields: CheckInFields, localID: UUID = UUID(), today: DayKey = DayKey(date: .now)
     ) throws -> UUID {
-        if try checkIn(localID) != nil { return localID }
+        if try isStored(#Predicate<CachedCheckIn> { $0.localID == localID }) { return localID }
         guard let injury = try injury(injuryLocalID), let started = injury.startDay else {
             throw InjuryRules.Problem(message: "That injury is gone.")
         }
         let tidy = try InjuryRules.validated(fields, startedOn: started, today: today)
-        modelContext.insert(CachedCheckIn(
-            localID: localID, remoteID: nil, injuryLocalID: injuryLocalID, fields: tidy, createdAt: .now, syncState: .pendingCreate
-        ))
-        try enqueue(.addCheckIn(injuryLocalID: injuryLocalID, localID: localID, fields: tidy))
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(CachedCheckIn(
+                localID: localID, remoteID: nil, injuryLocalID: injuryLocalID, fields: tidy, createdAt: .now, syncState: .pendingCreate
+            ))
+            try enqueue(.addCheckIn(injuryLocalID: injuryLocalID, localID: localID, fields: tidy))
+        }
         return localID
     }
 

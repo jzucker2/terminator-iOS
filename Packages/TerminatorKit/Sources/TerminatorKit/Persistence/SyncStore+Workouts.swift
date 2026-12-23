@@ -115,20 +115,21 @@ extension SyncStore {
         _ fields: WorkoutFields, localID: UUID = UUID(), fromRoutine routineID: UUID? = nil,
         serverTimeZone: String? = nil, now: Date = .now
     ) throws -> UUID {
-        if try workout(localID) != nil { return localID }
+        if try isStored(#Predicate<CachedWorkout> { $0.localID == localID }) { return localID }
         var tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
         tidy.startedFrom = routineID
         if let activityID = tidy.activityID, try modelContext.fetchCount(CachedWorkout.of(activity: activityID)) > 0 {
             throw WorkoutRules.Problem.activityTaken
         }
-        modelContext.insert(try CachedWorkout(localID: localID, fields: tidy, createdAt: now))
-        // Sent as it is here, rather than as the server has the routine, which may have changed.
-        // Only the routine can bring in an exercise that's been deleted: then it's logged from that,
-        // and made what was saved here.
-        let copied = try hasDeletedExercise(tidy.entries) ? routineID : nil
-        try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
-        if copied != nil { try enqueue(.updateWorkout(localID: localID, change: WorkoutChange(tidy, changed: [.name, .entries]))) }
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(try CachedWorkout(localID: localID, fields: tidy, createdAt: now))
+            // Sent as it is here, rather than as the server has the routine, which may have changed.
+            // Only the routine can bring in an exercise that's been deleted: then it's logged from that,
+            // and made what was saved here.
+            let copied = try hasDeletedExercise(tidy.entries) ? routineID : nil
+            try enqueue(.addWorkout(localID: localID, fields: tidy, routineID: copied))
+            if copied != nil { try enqueue(.updateWorkout(localID: localID, change: WorkoutChange(tidy, changed: [.name, .entries]))) }
+        }
         return localID
     }
 

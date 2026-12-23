@@ -105,12 +105,13 @@ extension SyncStore {
     /// with the same id (Save tapped twice), it's already here: nothing more is added.
     @discardableResult
     public func addExercise(kind: String, _ fields: ExerciseFields, localID: UUID = UUID()) throws -> UUID {
-        if try exercise(localID) != nil { return localID }
+        if try isStored(#Predicate<CachedExercise> { $0.localID == localID }) { return localID }
         let tidy = try ExerciseRules.validated(fields, kind: kind)
         try checkRoomForExercise()
-        modelContext.insert(try CachedExercise(localID: localID, kind: kind, fields: tidy))
-        try enqueue(.addExercise(localID: localID, kind: kind, fields: tidy))
-        try modelContext.save()
+        try saveAdd {
+            modelContext.insert(try CachedExercise(localID: localID, kind: kind, fields: tidy))
+            try enqueue(.addExercise(localID: localID, kind: kind, fields: tidy))
+        }
         return localID
     }
 

@@ -70,12 +70,12 @@ custom_rules:
   # SwiftUI can draw a screen opened this way without end when it holds a query (OpenedScreens.swift).
   opened_screen:
     name: "What a navigationDestination opens"
-    regex: 'navigationDestination\([^\n]*\)\s*\{(?!\s*(?:\w+\s+in\s+)?\w+Screen\()'
+    regex: 'navigationDestination\((?:[^(){}]|\([^()]*\))*(?:\)\s*\{|\bdestination:\s*\{)(?!\s*(?:\w+\s+in\s+)?\w+Screen\()'
     excluded_match_kinds: [comment, doccomment, string]
     message: "Open a view named …Screen that holds no @Query (see OpenedScreens.swift)."
     severity: error
   opened_screen_query:
     name: "A query on an opened screen"
-    regex: 'struct\s+\w+Screen\b[^{]*\{(?:(?!\n\}).)*?@Query'
+    regex: 'struct\s+\w+Screen\b[^{]*\{(?:(?!\n\}).)*?\n[ \t]*(?:@\w+[ \t]+)*@Query\b'
     message: "Put the @Query in a view inside this one (see OpenedScreens.swift)."
     severity: error
