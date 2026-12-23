@@ -46,6 +46,61 @@ extension StoreSuites.SyncTests {
         #expect(try here(kind) == before.here)
     }
 
+    /// Deleted while its last try is under way, or just as that ends, before it's known here.
+    @Test(arguments: Added.allCases, [true, false]) func oneDeletedDuringTheLastTryStaysDeleted(
+        kind: Added, asItEnds: Bool
+    ) async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let before = (there: onServer(kind), here: try here(kind))
+        let id = try await add(kind, with: engine.store)
+        let route = try #require(Self.route[kind])
+        server.withState { $0.lostAnswers = [route] }
+        await engine.sync(pull: false)
+        server.withState { $0.lostAnswers = []; $0.failingRoutes = [route: 503, "GET ": 503] }
+        for _ in 1..<SyncEngine.Limits().maxAttempts { await engine.sync(.everything) }
+        let store = engine.store
+        if asItEnds {
+            // As the engine does on the last failure, with the delete just before it.
+            let queued = try #require(try await store.pendingOperations().first)
+            #expect(try await store.beginSending(queued.id) != nil)
+            try await delete(kind, id, with: store)
+            #expect(try await !store.giveUp(queued.id, message: "gave up", error: "503", nextAttemptAt: clock.now()))
+            await store.endSending()
+        } else {
+            let line = try #require(server.requests.last { $0.hasPrefix(route) })
+            server.gate.hold(line)
+            let last = Task { await engine.sync(.everything) }
+            await server.gate.arrival(of: line)
+            try await delete(kind, id, with: store)
+            server.gate.release(line)
+            _ = await last.value
+        }
+        #expect(try fetch(PendingOperation.self).count == 2 && fetch(SyncIssue.self).isEmpty)
+        server.withState { $0.failingRoutes = [:] }
+        await engine.sync(.everything)
+        #expect(onServer(kind) == before.there)
+        await engine.sync(.everything)
+        #expect(try here(kind) == before.here && fetch(PendingOperation.self).isEmpty)
+    }
+
+    /// With no delete queued it's given up on, and a workout deleted right after goes there too.
+    @Test func oneDeletedRightAfterItsGivenUpOnGoesToo() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let before = onServer(.workout)
+        let id = try await add(.workout, with: engine.store)
+        server.withState { $0.lostAnswers = ["POST workouts"] }
+        await engine.sync(pull: false)
+        server.withState { $0.lostAnswers = [] }
+        let queued = try #require(try await engine.store.pendingOperations().first)
+        #expect(try await engine.store.giveUp(queued.id, message: "gave up", error: "503", nextAttemptAt: clock.now()))
+        try await engine.store.deleteWorkout(id)
+        await engine.sync()
+        #expect(onServer(.workout) == before)
+        #expect(try fetch(PendingOperation.self).isEmpty)
+    }
+
     /// The one the server says no to in the end isn't there, so nothing's left to delete.
     @Test func oneRefusedInTheEndGoes() async throws {
         let engine = try await makeEngine()

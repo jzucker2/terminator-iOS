@@ -12,8 +12,22 @@ extension SyncStore {
         try modelContext.save()
     }
 
+    /// Gives up on one that has failed for the last time, and returns true; or, for an add deleted here
+    /// since, keeps it until `nextAttemptAt`, with the delete that needs its answer. One call, so
+    /// that a delete made just now comes either before, and is seen, or after.
+    func giveUp(_ operationID: UUID, message: String, error: String, nextAttemptAt: Date) throws -> Bool {
+        let target = operationID
+        let row = try modelContext.fetch(FetchDescriptor<PendingOperation>(predicate: #Predicate { $0.id == target })).first
+        if let operation = row?.operation, try isDeletedSince(operation) {
+            try recordAttempt(operationID, error: error, nextAttemptAt: nextAttemptAt)
+            return false
+        }
+        try fail(operationID, message: message)
+        return true
+    }
+
     /// Whether what it adds has been deleted here since, so that its delete waits for it.
-    func isDeletedSince(_ operation: OutboxOperation) throws -> Bool {
+    private func isDeletedSince(_ operation: OutboxOperation) throws -> Bool {
         guard let id = operation.adds else { return false }
         return try modelContext.fetch(FetchDescriptor<PendingOperation>()).contains { $0.operation?.deletes == id }
     }

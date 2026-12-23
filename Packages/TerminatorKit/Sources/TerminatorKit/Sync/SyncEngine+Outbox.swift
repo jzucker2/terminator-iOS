@@ -83,16 +83,16 @@ extension SyncEngine {
     /// After an error that may pass: returns when to go on, or nil when the rest needn't wait for
     /// it (given up on, or set aside).
     private func keep(_ queued: QueuedOperation, after error: APIError, aside: inout SetAside) async throws -> Date? {
-        let isLastTry = queued.attempts + 1 >= limits.maxAttempts
-        if isLastTry, try await !store.isDeletedSince(queued.operation) {
-            try await store.fail(queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))")
-            cursors.forgetWhatsPulled()
-            return nil
-        }
         let next = now() + limits.retryWait(afterFailedTries: queued.attempts + 1)
-        try await store.recordAttempt(queued.id, error: error.localizedDescription, nextAttemptAt: next)
-        guard isLastTry else { return aside.earliest(with: next) }
-        aside.add(queued.operation, until: next)
+        guard queued.attempts + 1 >= limits.maxAttempts else {
+            try await store.recordAttempt(queued.id, error: error.localizedDescription, nextAttemptAt: next)
+            return aside.earliest(with: next)
+        }
+        let isGivenUp = try await store.giveUp(
+            queued.id, message: "gave up after \(limits.maxAttempts) tries (\(error.localizedDescription))",
+            error: error.localizedDescription, nextAttemptAt: next
+        )
+        if isGivenUp { cursors.forgetWhatsPulled() } else { aside.add(queued.operation, until: next) }
         return nil
     }
 
