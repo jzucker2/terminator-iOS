@@ -164,7 +164,7 @@ extension StoreSuites {
                 return fields
             }())
             _ = try await engine.store.applyOwnExercises([])
-            try await engine.store.applyExerciseLibrary(FakeTerminatorServer.sampleExercises, version: "0.92.0")
+            try await engine.store.applyExerciseLibrary(FakeTerminatorServer.sampleExercises, version: "0.99.0")
             #expect(try row("Plank")?.fields.holdSeconds == 90)
             #expect(try row("Plank")?.syncState == .pendingUpdate)
         }

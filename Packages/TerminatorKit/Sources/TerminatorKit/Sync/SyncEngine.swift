@@ -37,6 +37,7 @@ public actor SyncEngine {
         public var historyPageSize = 5000
         /// The most the server sends at once.
         public var exercisePageSize = 500  // at least 2: each page repeats one
+        public var workoutPageSize = 100
         /// Of each kind of measurement, how many of the newest ``SyncEngine/freeUpSpace()`` keeps
         /// whatever the others' number: enough for the list, and its changes over a month.
         public var measurementsKeptPerKind = 60
@@ -73,7 +74,7 @@ public actor SyncEngine {
     let api: APIClient
     nonisolated public let store: SyncStore
     let limits: Limits
-    let cursors: ChangesCursors
+    nonisolated let cursors: ChangesCursors
     /// The time now: a fixed one in tests, which then don't wait for real.
     let now: @Sendable () -> Date
     /// A sync for when the oldest queued change's wait ends (``scheduleRetry(at:)``).
@@ -85,12 +86,10 @@ public actor SyncEngine {
     /// too, so an answer arriving after logging out isn't stored in the wiped cache.
     private var resetting: Task<Void, any Error>?
     private var followUpPull = Pull.none
-    /// The next sync also reads the exercises (``refreshExercises()``), and how it last went.
-    var exercisesWanted = false
-    var exercisesRefresh: Task<Void, any Error>?
-    /// More than 0 while ``cancelSyncs()`` runs: no exercises refresh starts then.
+    /// What screens have asked the next sync to read too (``startRead(_:)``).
+    var screenReads = ScreenReads()
+    /// More than 0 while ``cancelSyncs()`` runs: no screen's read starts then.
     var stoppingSyncs = 0
-    var exercisesError: (any Error)?
     /// The histories a chart's "All" has read in full since launch, by name (`days`, a kind),
     /// with the oldest row each brought: while that's still cached, there's nothing to read again.
     var historyRead: [String: String] = [:]
@@ -271,7 +270,7 @@ public actor SyncEngine {
         stoppingSyncs += 1
         defer { stoppingSyncs -= 1 }
         // Before any wait here: one asked for whose sync hasn't started isn't among those below.
-        exercisesRefresh?.cancel()
+        screenReads.running.values.forEach { $0.cancel() }
         retry?.cancel()
         retry = nil
         if let resetting {
@@ -290,7 +289,8 @@ public actor SyncEngine {
         for task in tasks {
             _ = await task.value
         }
-        _ = await exercisesRefresh?.result
+        for read in screenReads.running.values { _ = await read.result }
+        screenReads.workoutsReadTo = nil  // what's been read may be about to go
         await stopHistoryReads()
         // A sync cancelled after sending may have scheduled a try before it ended.
         retry?.cancel()
@@ -322,7 +322,7 @@ public actor SyncEngine {
                 // overwrites a change still queued, and the app should show fresh data.
                 outcome = .failed(stuck.localizedDescription)
             }
-            try await pullExercisesIfWanted()
+            try await readForScreens()
             if pull != .none {
                 try await pullAll(everything: pull == .everything)
             }

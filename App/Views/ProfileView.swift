@@ -157,6 +157,19 @@ struct ProfileView: View {
     private var exercisesSection: some View {
         Section {
             NavigationLink {
+                WorkoutsView()
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Workouts")
+                        Text("What you did, with your sets").font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "list.bullet.clipboard").foregroundStyle(.tint)
+                }
+            }
+            .accessibilityIdentifier("profile.workouts")
+            NavigationLink {
                 ExercisesView()
             } label: {
                 Label {

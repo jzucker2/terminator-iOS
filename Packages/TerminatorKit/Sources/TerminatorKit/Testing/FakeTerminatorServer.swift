@@ -16,8 +16,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// Invite codes from Admin › Invites. Each works once.
         public var inviteCodes: Set<String> = [FakeTerminatorServer.sampleInviteCode]
         public var invites: [String: CreatedInvite] = [:]  // `POST /admin/invites`' by `client_id`
-        /// Too many sign-ups from this address: `POST /auth/register` answers `429`.
-        public var signupsLimited = false
+        public var signupsLimited = false  // too many from this address: `POST /auth/register`'s `429`
         public var user: UserDTO
         public var activities: [ActivityDTO]
         public var measurements: [MeasurementDTO]
@@ -31,6 +30,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         public var webApp = true
         public var conditions = FakeConditions()  // weather and air quality (+Conditions)
         public var exercises = FakeExercises()  // and yoga poses (+Exercises)
+        public var workouts = FakeTerminatorServer.sampleWorkouts, afterWorkoutsPage: (@Sendable (inout State) -> Void)?
         /// The notification payload version each device said it reads (`push_payload_version`).
         public var payloadVersions: [UUID: Int] = [:]
         /// The samples asked for (`run`, `workout`, `yoga`), in order.
@@ -86,7 +86,7 @@ public final class FakeTerminatorServer: HTTPTransport {
         /// is under way, hold it with `gate` instead).
         public var responseDelay: Duration?
         /// What `GET /version` answers.
-        public var serverVersion = "0.91.0"
+        public var serverVersion = "0.92.0"
         public var tokenCounter = 0
         public var requests: [String] = []
         /// Requests being answered now, and the most there have been at once. One sync sends
@@ -374,8 +374,8 @@ public final class FakeTerminatorServer: HTTPTransport {
             return try routeCreateInvite(body: body, state: &state)
         case ("POST", "bug-reports"):
             return try routeBugReport(body: body, state: &state)
-        case _ where parts.first == "exercises":
-            return try routeExercises(method: method, parts: parts, url: url, body: body, state: &state)
+        case _ where ["exercises", "workouts"].contains(parts.first):
+            return try (parts[0] == "workouts" ? routeWorkouts : routeExercises)(method, parts, url, body, &state)
         case (_, "rotation/rules"):
             return try routeRotationRules(method: method, body: body, state: &state)
         default:

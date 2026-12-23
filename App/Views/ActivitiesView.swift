@@ -297,6 +297,7 @@ struct ActivityDetailView: View {
                     ActivityConditionsSection(conditions: conditions, units: units)
                 }
 
+                ActivityWorkoutSection(activity: activity, units: units)
                 FullDetailsButton(activity: activity)
                 if SampleKind.forSport(activity.sportType) != nil {
                     NotifyAgainButton(activityID: activity.remoteID)

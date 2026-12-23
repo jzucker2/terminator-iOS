@@ -1,0 +1,253 @@
+import Foundation
+import SwiftData
+
+// Workouts, as exercises are kept: what a row shows is the server's, then what's queued for it.
+extension SyncStore {
+    // MARK: Pulled
+
+    /// Stores a page read latest first. `upTo`: the day it was asked for back from (nil: today).
+    /// `isLast`: there's nothing older. Synced ones of the days it covers that aren't in it were
+    /// deleted elsewhere (its last day may go on in the next page, so that one waits).
+    public func applyWorkouts(_ dtos: [WorkoutDTO], upTo: DayKey?, isLast: Bool) throws {
+        let missing = try storeWorkouts(dtos)
+        let oldest = dtos.last?.fields.doneOn.rawValue
+        for row in missing where upTo.map({ row.dayKey <= $0.rawValue }) ?? true {
+            if isLast || oldest.map({ row.dayKey > $0 }) ?? false { modelContext.delete(row) }
+        }
+        try modelContext.save()
+    }
+
+    /// Stores an activity's; returns the ids of those shown for it that aren't its any more.
+    public func applyWorkouts(_ dtos: [WorkoutDTO], ofActivity activityID: UUID) throws -> [UUID] {
+        let missing = try storeWorkouts(dtos).filter { $0.activityID == activityID }.compactMap(\.remoteID)
+        try modelContext.save()
+        return missing
+    }
+
+    /// One read by its id; nil: the server has none.
+    public func applyWorkout(_ id: UUID, _ dto: WorkoutDTO?) throws {
+        let target: UUID? = id
+        guard let row = try modelContext.fetch(
+            FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.remoteID == target })
+        ).first else { return }
+        if let dto {
+            try row.setServer(dto)
+            try showQueued(on: row)
+        } else if row.syncState == .synced {
+            modelContext.delete(row)
+        }
+        try modelContext.save()
+    }
+
+    /// Updates or adds each, and returns the synced rows that weren't there.
+    private func storeWorkouts(_ dtos: [WorkoutDTO]) throws -> [CachedWorkout] {
+        let rows = try modelContext.fetch(FetchDescriptor<CachedWorkout>())
+        var byRemoteID: [UUID: CachedWorkout] = [:]
+        for row in rows {
+            if let id = row.remoteID { byRemoteID[id] = row }
+        }
+        let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
+        for dto in dtos {
+            // Added here, stored, and its answer lost: it's this one.
+            let made = dto.clientID.flatMap { unsent[$0] }
+            if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
+                // One given up on that was stored after all: what's been changed here since is
+                // sent, rather than undone by what the server has.
+                let edit = row.refusal == nil ? nil : row.editSinceStored
+                try row.setServer(dto)
+                if let edit, !edit.changed.isEmpty { try enqueue(.updateWorkout(localID: row.localID, change: edit)) }
+                try showQueued(on: row)
+            } else {
+                let row = try CachedWorkout(localID: dto.id, fields: dto.fields, createdAt: dto.createdAt)
+                try row.setServer(dto)
+                row.syncState = .synced
+                modelContext.insert(row)
+            }
+        }
+        return byRemoteID.values.filter { $0.syncState == .synced }
+    }
+
+    private func showQueued(on row: CachedWorkout) throws {
+        if let server = row.server { try row.show(server.fields) }
+        var state = SyncState.synced
+        for queued in try operations(withPrefix: OutboxOperation.workoutKey(row.localID)).compactMap(\.operation) {
+            switch queued {
+            case let .addWorkout(_, fields):
+                if row.server == nil { try row.show(fields) }
+                state = .pendingCreate
+            case let .updateWorkout(_, change):
+                try row.show(change.applied(to: row.fields))
+                if state == .synced { state = .pendingUpdate }
+            case .deleteWorkout:
+                state = .pendingDelete
+            default:
+                break
+            }
+        }
+        row.syncState = state
+    }
+
+    // MARK: Changed here
+
+    /// Logs one here at once and queues it. Asked again with the same id (Save tapped twice), it's
+    /// already here: nothing more is added.
+    @discardableResult
+    public func addWorkout(
+        _ fields: WorkoutFields, localID: UUID = UUID(), serverTimeZone: String? = nil, now: Date = .now
+    ) throws -> UUID {
+        if try workout(localID) != nil { return localID }
+        let tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
+        if let activityID = tidy.activityID, try modelContext.fetchCount(CachedWorkout.of(activity: activityID)) > 0 {
+            throw WorkoutRules.Problem.activityTaken
+        }
+        modelContext.insert(try CachedWorkout(localID: localID, fields: tidy, createdAt: now))
+        try enqueue(.addWorkout(localID: localID, fields: tidy))
+        try modelContext.save()
+        return localID
+    }
+
+    /// Changes one here at once, and queues what was edited, with any change still queued as one.
+    /// One the server refused to add is added again as it is now.
+    public func updateWorkout(
+        _ localID: UUID, from old: WorkoutFields, to new: WorkoutFields, serverTimeZone: String? = nil, now: Date = .now
+    ) throws {
+        guard let row = try workout(localID), row.syncState != .pendingDelete else { throw WorkoutRules.Problem.gone }
+        let edit = WorkoutChange(from: old, to: new)
+        let shown = row.fields
+        if row.refusal != nil {
+            let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
+            try row.show(tidy)
+            row.refusal = nil
+            try enqueue(.addWorkout(localID: localID, fields: tidy))
+            // One given up on after errors may be stored all the same, and the server would answer
+            // with that one: the change makes it as it is now.
+            try enqueue(.updateWorkout(localID: localID, change: .everything(of: tidy)))
+            try showQueued(on: row)
+            try modelContext.save()
+            return
+        }
+        let today = try accountDay(now, serverTimeZone)
+        let tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
+        let change = WorkoutChange(from: shown, to: tidy)
+        guard !change.changed.isEmpty else { return }
+        var waiting: WorkoutChange?
+        for queued in try operations(withPrefix: OutboxOperation.workoutKey(localID)) where queued.id != sending {
+            if case let .updateWorkout(_, earlier) = queued.operation { waiting = waiting?.merged(with: earlier) ?? earlier }
+        }
+        try enqueue(.updateWorkout(localID: localID, change: waiting?.merged(with: change) ?? change))
+        try showQueued(on: row)
+        try modelContext.save()
+    }
+
+    /// Hides it at once and queues the delete. One never sent just goes.
+    public func deleteWorkout(_ localID: UUID) throws {
+        guard let row = try workout(localID) else { return }
+        let queued = try operations(withPrefix: OutboxOperation.workoutKey(localID))
+        let isBeingAdded = queued.contains { $0.id == sending }
+        for operation in queued where operation.id != sending { modelContext.delete(operation) }
+        if row.remoteID == nil, !isBeingAdded {
+            modelContext.delete(row)
+        } else {
+            try enqueue(.deleteWorkout(localID: localID))
+            try showQueued(on: row)
+        }
+        try modelContext.save()
+    }
+
+    /// What clearing this phone would lose: the changes queued, and workouts the server refused.
+    public func unsentCount() throws -> Int {
+        try pendingCount() + refusedWorkoutCount()
+    }
+
+    /// Only on this phone, though nothing's queued for them.
+    public func refusedWorkoutCount() throws -> Int {
+        try modelContext.fetchCount(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.refusal != nil }))
+    }
+
+    // MARK: Sending
+
+    /// The server's id for one, known once its add has been sent.
+    public func workoutRemoteID(_ localID: UUID) throws -> UUID? { try workout(localID)?.remoteID }
+
+    /// Its exercises by the server's ids: one added here had only a local one when it was picked,
+    /// and its add was sent before this.
+    func workoutToSend(_ fields: WorkoutFields) throws -> WorkoutFields {
+        let used = Set(fields.entries.map(\.exerciseID))
+        var remote: [UUID: UUID] = [:]
+        for row in try modelContext.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate { used.contains($0.localID) })) {
+            remote[row.localID] = row.remoteID
+        }
+        var sent = fields
+        for index in sent.entries.indices {
+            sent.entries[index].exerciseID = remote[sent.entries[index].exerciseID] ?? sent.entries[index].exerciseID
+        }
+        return sent
+    }
+
+    func completeWorkout(_ outcome: OperationOutcome) throws {
+        switch outcome {
+        case let .workoutSaved(localID, dto):
+            guard let row = try workout(localID) else { return }
+            try row.setServer(dto)
+            try showQueued(on: row)
+        case let .workoutDeleted(localID):
+            if let row = try workout(localID) { modelContext.delete(row) }
+        default:
+            break
+        }
+    }
+
+    /// Undoes a refused change, and says what it was. `gone`: the server has no such one. A
+    /// refused add isn't undone: it may be all there is of an hour's work, so it stays, with why,
+    /// and any changes made to it since, to be put right.
+    func failWorkout(_ operation: OutboxOperation, message: String, gone: Bool, notStored: Bool) throws -> String {
+        switch operation {
+        case let .addWorkout(localID, fields):
+            if let row = try workout(localID) {
+                let isDeleted = row.syncState == .pendingDelete
+                try dropQueued(for: localID)
+                if isDeleted {
+                    modelContext.delete(row)
+                } else {
+                    row.refusal = message
+                    if !notStored { try row.keepMaybeStored(fields) }
+                }
+            }
+            return "Couldn't save a workout"
+        case let .updateWorkout(localID, _):
+            try undo(localID, gone: gone)
+            return "Couldn't change a workout"
+        case let .deleteWorkout(localID):
+            try undo(localID, gone: false)
+            return "Couldn't delete a workout"
+        default:
+            return "Couldn't send a change"
+        }
+    }
+
+    private func undo(_ localID: UUID, gone: Bool) throws {
+        guard let row = try workout(localID) else { return }
+        guard gone else { return try showQueued(on: row) }
+        try dropQueued(for: localID)
+        modelContext.delete(row)
+    }
+
+    private func dropQueued(for localID: UUID) throws {
+        for later in try operations(withPrefix: OutboxOperation.workoutKey(localID)) { modelContext.delete(later) }
+    }
+
+    private func workout(_ localID: UUID) throws -> CachedWorkout? {
+        let target = localID
+        return try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.localID == target })).first
+    }
+
+    /// Today where the account is: in the server's time zone when it has none.
+    private func accountDay(_ now: Date, _ serverTimeZone: String?) throws -> DayKey {
+        WorkoutRules.day(of: now, timeZone: try accountTimeZone() ?? serverTimeZone)
+    }
+
+    /// The account's own time zone; nil: it goes by the server's.
+    func accountTimeZone() throws -> String? {
+        try modelContext.fetch(FetchDescriptor<CachedProfile>()).first?.ownTimeZone
+    }
+}

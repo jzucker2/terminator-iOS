@@ -30,7 +30,8 @@ sport labels (`app/services/labels.py`, `static/icons.svg`), or to which sport t
 or does in each kind of gear (`app/services/sports.py`), means copying its
 tables into `ServerIconTests` and its SVGs into `ServerIcon/`; a change to exercises' words, categories
 or limits (`app/models/exercise.py`, `app/services/exercises.py`), into `ExerciseWords`,
-`ExerciseRules` and their tests; a change to a measurement's
+`ExerciseRules` and their tests; a change to workouts' limits or refusals (`app/models/workout.py`,
+`app/services/workouts.py`), into `WorkoutRules` and `WorkoutRulesTests`; a change to a measurement's
 sensible range (`KINDS` in `app/models/apple_health.py`), into `storedRange` and `MeasurementEntryTests`; a change to how it tidies names
 means copying its `tests/name_cases.json` into `TerminatorKitTests/Resources/`, as it is, and a
 change to how it works out a measurement's change over a week and a month its
@@ -57,8 +58,8 @@ buttons and the app's own screens stay the app's.
 
 ### Which endpoints and versions the app supports
 
-The app supports the server's current version only; the oldest it supports is **0.91.0**
-(the library of exercises and yoga poses, `/exercises`; with what 0.76.0 to 0.88.0 brought:
+The app supports the server's current version only; the oldest it supports is **0.92.0**
+(workouts, `/workouts`; with what 0.76.0 to 0.91.0 brought: the library of exercises and yoga poses,
 signing up in the app, invites' `link`, Records' `years`, crash reports' `source` and `signature`,
 weather and air quality from every source, and which sources it offers, `conditions` in
 `GET /client-config`, following "Look up missing" until its lookups are done, and each activity's
@@ -249,6 +250,10 @@ warnings.
 - Only `Sendable` values cross actors: DTOs, `UUID`s, `PersistentIdentifier`s, reports. Never
   pass a `@Model` object between contexts or actors.
 - Views read with `@Query` and call `AppModel` to change anything.
+- Never put a filtered `@Query` directly on a screen `navigationDestination` opens (Settings):
+  SwiftUI then makes the screen again without end, at 100% CPU, and every UI test on it times out
+  (0.48.0). Put it in a view inside the screen, or count in a `.task`. `Self._logChanges()` in a
+  body shows such a loop: "@self changed", thousands of times.
 
 **Offline first.** Every change a user makes to server data goes through the outbox:
 
