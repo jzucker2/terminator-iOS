@@ -12,16 +12,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Test speed
 
-- [ ] **Settings keeps the app busy as it opens** (CI only, from 0.36.0): on a slow runner,
-  after the tap that opens Settings the app doesn't go idle for 60 seconds, and the test's next
-  step waits up to 3 minutes more; five runs so far, the last in #77's first run (testing.md's
-  "Known flakes"). Tests still pass, but each stall adds 3 to 5 minutes to a shard. 0.44.0
-  profiled it on a Mac: opening Settings costs 0.3 to 0.7 seconds of main-thread hang, about
-  half of it the Swift runtime looking up protocol conformances for SwiftUI, the same in Release,
-  which doesn't explain a minute. CI now samples the app's threads when it stalls and keeps them
-  (`scripts/watch-ui-stalls.sh`, the shard's `test-results-<shard>`): what's left is to read the
-  next stall's samples, then make Settings lighter to open where they point (fewer views made at
-  once, Devices and the like loaded only when opened).
+- [ ] **Settings keeps the app busy as it opens** (CI only, from 0.36.0): sometimes, on a slow runner,
+  the app was busy for about five minutes after the tap that opens Settings. 0.49.1 changed how it's opened, which is
+  the likely cause (Done). What's left: watch the next runs, and take this out once about ten have
+  passed with no stall there; if one comes, read its samples (`test-results-<shard>`).
 
 ### Look and feel
 
@@ -188,25 +182,6 @@ logs directly from the Collector.
 
 ### Smaller follow-ups
 
-- [ ] **Settings redrawing without end: the rest of it** (found and fixed for Settings while building 0.48.0,
-  never released): a filtered `@Query` directly on a screen `navigationDestination` opens made SwiftUI
-  make the screen again thousands of times, at 100% CPU. Settings now counts in a `.task` instead. Left
-  to do: watch the CPU on the two other screens opened that way with a filtered query, an injury's page
-  (`InjuryDetailView`, from a check-in reminder) and a sport's name presets (`SportPresetsView`); see whether the filtered query inside Settings'
-  weather section (`ConditionsSettingsSection`) has any part in "Settings keeps the app busy as it opens"
-  above, which isn't known; and find a cheap check that catches it (a lint rule can't tell how a
-  screen is opened), since only the UI tests' timeouts did.
-- [ ] **A second tap on Save never does it twice** (found reviewing 0.47.0): a form that adds
-  something makes a new id each time it saves, so two quick taps add two, and the server can't tell
-  they're one. The exercise form is fixed: it makes the id once, as it opens, and the store ignores an
-  add it already has (`SyncStore.addExercise`), which a unit test covers. Do the same for the others:
-  **adding an injury and a check-in have no protection** (`InjuryViews.swift`), so start there; adding a
-  measurement has only a flag (`isSaving`), set once its task starts and cleared before the sheet has
-  closed, which leaves a moment on each side. Then go through every other button that starts a `Task`:
-  those that only set a value (renaming, editing an activity, the rotation) are safe to repeat but may
-  show an error or close twice, and those that ask the server for something need checking one by one (an
-  invite is guarded in `makeInvite`, and a bug report is sent with one `client_id` until it changes: both
-  are safe).
 - [ ] **`TerminatorKit`'s API reference** (from 0.36.0), maybe: DocC's, beside the Sphinx pages.
   To decide: whether it's worth it for a package only this app uses, and how the site would host
   it (DocC builds a static site of its own, which `docs.yml` would build and copy in).
@@ -249,6 +224,17 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Settings redrawing without end: the rest of it** (0.49.1): SwiftUI took Settings for a new view each time it
+  looked at it, so it was drawn twice as it opened, and could have gone on. It's now opened
+  behind a view that holds nothing, and is drawn once, even with the query that made it loop in 0.48.0
+  put back. An injury's page and gear's, opened the same way from a reminder or a link, too. Two lint
+  rules keep queries off such screens. It's also the likely cause of CI's five-minute stalls opening
+  Settings ([Testing](testing.md), "Known flakes").
+- [x] **A second tap on Save never does it twice** (0.49.1): two quick taps could add an injury, a
+  check-in or a measurement twice. Each form now makes its id once and the store adds it once, as for
+  exercises, workouts and routines. Every other button that starts something was gone through: a second
+  tap on "Look up missing", a test notification, changing the password, logging in with a typed code,
+  sending a bug report or refreshing gear now does nothing until the first is done.
 - [x] **Exercises, workouts and routines with each sync** (0.49.0;
   [#90](https://github.com/jzucker2/terminator-iOS/issues/90)): what's changed on the web or another
   phone comes with the next sync, so these screens open at once, offline too, instead of reading them

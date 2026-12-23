@@ -378,7 +378,7 @@ struct AppModelTests {
         await model.start()
         try await model.logIn(server: "http://localhost:8847", email: "ada@example.com", password: "password")
         let calf = try #require(try model.container.mainContext.fetch(FetchDescriptor<CachedInjury>()).first { $0.isCurrent })
-        try await model.checkIn(calf.localID, CheckInFields(checkedOn: DayKey(date: .now), pain: 2, feeling: .better))
+        try await model.checkIn(calf.localID, CheckInFields(checkedOn: DayKey(date: .now), pain: 2, feeling: .better), localID: UUID())
         await model.refresh()
         let onServer = server.withState { $0.injuries.first { $0.name == "Sore calf" }?.checkIns ?? [] }
         #expect(onServer.map(\.pain) == [2, 3])

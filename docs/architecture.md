@@ -551,6 +551,9 @@ given up on, it would take the changes and the delete behind it along, or make a
 was deleted elsewhere since. So the automatic retries pull too. A workout given
 up on is added again in the same way before it's deleted.
 
+The same id keeps a second tap on Save from adding a second one: a form makes it once, as it opens, and
+the store ignores an add with an id it already has (every kind of add since 0.49.1).
+
 Audited for 0.7.0, against the server's 0.49.0:
 
 | Request | Sent again |

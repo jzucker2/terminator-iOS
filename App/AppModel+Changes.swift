@@ -23,8 +23,9 @@ extension AppModel {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
-    func addMeasurement(_ measurement: NewMeasurement) async throws {
-        try await engine?.addMeasurement(measurement)
+    /// `localID`: the form's, the same each time it saves, so it's added once.
+    func addMeasurement(_ measurement: NewMeasurement, localID: UUID) async throws {
+        try await engine?.addMeasurement(measurement, localID: localID)
     }
 
     func deleteMeasurement(localID: UUID) async throws {

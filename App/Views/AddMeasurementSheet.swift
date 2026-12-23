@@ -13,6 +13,8 @@ struct AddMeasurementSheet: View {
     @State private var measuredAt = Date.now
     @State private var error: String?
     @State private var isSaving = false
+    /// Made once, so a second tap on Save can't add it twice.
+    @State private var newID = UUID()
     @FocusState private var valueFocused: Bool
 
     private var value: Double? { NewMeasurement.number(from: text) }
@@ -61,13 +63,13 @@ struct AddMeasurementSheet: View {
 
     private func save() async {
         guard let value, !isSaving else { return }
-        isSaving = true  // a second tap while it's stored would add it twice
-        defer { isSaving = false }
+        isSaving = true  // until it closes, or there's something to put right
         do {
-            try await model.addMeasurement(NewMeasurement(kind: kind, value: value, unit: unit, measuredAt: measuredAt))
+            try await model.addMeasurement(NewMeasurement(kind: kind, value: value, unit: unit, measuredAt: measuredAt), localID: newID)
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            isSaving = false
         }
     }
 }

@@ -79,4 +79,43 @@ extension StoreSuites.ProfileSyncTests {
         try await engine.store.applyCheckInChanges([CheckInChangeDTO(injuryID: UUID(), checkIn: newCheckIn(pain: 2))])
         #expect(try fetch(CachedCheckIn.self).count == count)
     }
+
+    /// Save tapped twice, before or after the first was sent: a check-in, and an injury. The
+    /// second doesn't change the first, even with something else typed.
+    @Test(arguments: [false, true]) func oneSavedTwiceIsAddedOnce(sentBetween: Bool) async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let calf = try #require(try injury("Sore calf"))
+        let count = try checkIns(of: calf).count
+        let stored = server.withState { $0.injuries.count }
+        let (checkInID, injuryID) = (UUID(), UUID())
+        server.isOffline = !sentBetween
+        for pain in [3, 9] {
+            try await engine.checkIn(calf.localID, CheckInFields(checkedOn: today, pain: pain), localID: checkInID)
+            try await engine.addInjury(InjuryFields(name: "Knee \(pain)", startedOn: today), localID: injuryID)
+            await engine.sync()
+        }
+        #expect(try fetch(PendingOperation.self).count == (sentBetween ? 0 : 2))
+        server.isOffline = false
+        await engine.sync()
+        #expect(try fetch(PendingOperation.self).isEmpty)
+        #expect(try checkIns(of: calf).count == count + 1)
+        #expect(try checkIns(of: calf).filter { $0.localID == checkInID }.map(\.pain) == [3])
+        #expect(try fetch(CachedInjury.self).filter { $0.name.hasPrefix("Knee") }.map(\.name) == ["Knee 3"])
+        server.withState {
+            #expect($0.injuries.count == stored + 1)
+            #expect($0.injuries.first { $0.name == "Sore calf" }?.checkIns?.count == count + 1)
+        }
+    }
+
+    /// Two on one day are two when they're saved from two forms.
+    @Test func twoCheckInsAlikeFromTwoFormsAreBothKept() async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let calf = try #require(try injury("Sore calf"))
+        let count = try checkIns(of: calf).count
+        for _ in 0..<2 { try await engine.checkIn(calf.localID, CheckInFields(checkedOn: today, pain: 3)) }
+        await engine.sync()
+        #expect(try checkIns(of: calf).count == count + 2)
+    }
 }

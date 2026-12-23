@@ -57,6 +57,24 @@ extension StoreSuites.SyncTests {
         #expect(try measurement(id)?.syncState == .synced)
     }
 
+    /// Save tapped twice, before or after the first was sent.
+    @Test(arguments: [false, true]) func aMeasurementSavedTwiceIsAddedOnce(sentBetween: Bool) async throws {
+        let engine = try await makeEngine()
+        await engine.sync()
+        let id = UUID()
+        server.isOffline = !sentBetween
+        for _ in 0..<2 {
+            try await engine.addMeasurement(waist, localID: id)
+            await engine.sync()
+        }
+        #expect(try fetch(PendingOperation.self).count == (sentBetween ? 0 : 1))
+        server.isOffline = false
+        await engine.sync()
+        #expect(stored(id).count == 1)
+        #expect(try fetch(CachedMeasurement.self).count == 3)
+        #expect(try measurement(id)?.syncState == .synced)
+    }
+
     @Test func aMeasurementTheServerRefusesGoesAndIsReported() async throws {
         let engine = try await makeEngine()
         await engine.sync()

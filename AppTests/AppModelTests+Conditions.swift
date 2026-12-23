@@ -81,6 +81,25 @@ extension AppModelTests {
         #expect(server.withState { $0.conditions.lookupProgressAsked } == 2)  // not asked again once done
     }
 
+    /// The button tapped twice: asked once, followed once, and what the first says stays.
+    @Test func lookingUpTwiceAtOnceAsksOnce() async throws {
+        try await loggedInAndSynced()
+        followQuickly()
+        let route = "POST activities/conditions/lookup-missing"
+        server.gate.hold(route)
+        let first = Task { await model.lookUpMissingConditions() }
+        await server.gate.arrival(of: route)
+        await model.lookUpMissingConditions()
+        #expect(model.conditionsLookup?.running == true)
+        server.gate.release(route)
+        await first.value
+        #expect(server.withState { $0.conditions.lookupsAsked } == 1)
+        #expect(model.conditionsLookup?.running == false)
+        // Done: it can be asked again.
+        await model.lookUpMissingConditions()
+        #expect(server.withState { $0.conditions.lookupsAsked } == 2)
+    }
+
     @Test func lookupsStillGoingWhenItStopsFollowingSaySo() async throws {
         try await loggedInAndSynced()
         followQuickly()

@@ -252,10 +252,11 @@ warnings.
 - Only `Sendable` values cross actors: DTOs, `UUID`s, `PersistentIdentifier`s, reports. Never
   pass a `@Model` object between contexts or actors.
 - Views read with `@Query` and call `AppModel` to change anything.
-- Never put a filtered `@Query` directly on a screen `navigationDestination` opens (Settings):
-  SwiftUI then makes the screen again without end, at 100% CPU, and every UI test on it times out
-  (0.48.0). Put it in a view inside the screen, or count in a `.task`. `Self._logChanges()` in a
-  body shows such a loop: "@self changed", thousands of times.
+- A `navigationDestination` opens a view named `…Screen` that holds only what it's given, never a
+  `@Query` (`OpenedScreens.swift`; two lint rules check it): SwiftUI makes that view again each time it
+  looks at the stack, and one with a query is never equal to the last, so it's drawn again, with a
+  filtered query without end, at 100% CPU (0.48.0, 0.49.1). Put the query in a view inside it.
+  `Self._logChanges()` in a body shows such a loop: "@self changed", thousands of times.
 
 **Offline first.** Every change a user makes to server data goes through the outbox:
 
@@ -293,6 +294,11 @@ measurements' `client_id`), add a roadmap item for the app's side, and say in th
 `docs/architecture.md` what the app does until then. The table in `docs/architecture.md`
 ("Sending again safely") lists every such request and how it's safe; add a row for a new one,
 and check it again when the server changes.
+
+**A second tap never does it twice.** A form that adds something makes its id once, as it opens
+(`newID`), and the store ignores an add with an id it already has; its `isSaving` stays set until the
+form closes, or there's something to put right. A button that asks the server for something checks and
+sets its flag before the first `await`. Test it: the same id saved twice, before and after the first was sent.
 
 **SwiftData schema.** The models' versions are in `Persistence/Schema.swift` (`SchemaV1` on).
 Changing a stored property means a new schema version, the model's old shape frozen in the

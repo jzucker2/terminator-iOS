@@ -45,9 +45,11 @@ extension SyncStore {
     // MARK: Changed here
 
     /// Adds it here at once and queues it; returns its local id. Checked first
-    /// (``NewMeasurement/validate(now:)``).
+    /// (``NewMeasurement/validate(now:)``). Asked again with the same id (Save tapped twice), it's
+    /// already here: nothing more is added.
     @discardableResult
     public func addMeasurement(_ measurement: NewMeasurement, localID: UUID = UUID(), now: Date = .now) throws -> UUID {
+        if try self.measurement(localID: localID) != nil { return localID }
         try measurement.validate(now: now)
         modelContext.insert(CachedMeasurement(
             localID: localID, remoteID: nil, kind: measurement.kind.rawValue, value: measurement.storedValue,

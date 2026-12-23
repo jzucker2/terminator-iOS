@@ -199,6 +199,7 @@ struct GearDetailView: View {
     }
 
     private func refresh() async {
+        guard !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
         do {

@@ -35,25 +35,9 @@ struct ProfileView: View {
                 Button("Settings", systemImage: "gearshape") { model.showsSettings = true }
                     .accessibilityIdentifier("profile.settings")
             }
-            .navigationDestination(isPresented: $model.showsSettings) { SettingsView() }
-            .navigationDestination(item: $model.openedInjuryID) { id in
-                // A check-in reminder's injury, by its server id; gone since, if not cached.
-                if let injury = injuries.first(where: { $0.remoteID == id }) {
-                    InjuryDetailView(injury: injury)
-                } else {
-                    ContentUnavailableView("Injury not found", systemImage: "bandage", description: Text("It may have been deleted."))
-                }
-            }
-            .navigationDestination(item: $model.openedGearID) { id in
-                // An "Open in the app" link's gear, by Strava's id; not cached if it's gone.
-                if let item = gear.first(where: { $0.gearID == id }) {
-                    GearDetailView(gear: item)
-                } else {
-                    ContentUnavailableView(
-                        "Gear not found", systemImage: "shoe", description: Text("Pull to refresh on Profile, then open the link again.")
-                    )
-                }
-            }
+            .navigationDestination(isPresented: $model.showsSettings) { SettingsScreen() }
+            .navigationDestination(item: $model.openedInjuryID) { id in InjuryScreen(id: id) }
+            .navigationDestination(item: $model.openedGearID) { id in GearScreen(id: id) }
             .refreshable { await model.refresh(everything: true) }
             .safeAreaInset(edge: .bottom) { SyncStatusBanner(pending: pending) }
             .sheet(isPresented: $addingInjury) { InjuryFormSheet(injury: nil) }

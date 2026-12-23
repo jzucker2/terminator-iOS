@@ -312,6 +312,9 @@ struct InjuryFormSheet: View {
     @State private var note = ""
     @State private var loaded = false
     @State private var error: String?
+    @State private var isSaving = false
+    /// Made once, so a second tap on Save can't add it twice.
+    @State private var newID = UUID()
 
     /// Suggestions only: any text will do, as on the server.
     private static let places = [
@@ -358,7 +361,7 @@ struct InjuryFormSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
                         .accessibilityIdentifier("injury.save")
                 }
             }
@@ -379,6 +382,8 @@ struct InjuryFormSheet: View {
     }
 
     private func save() async {
+        guard !isSaving else { return }
+        isSaving = true  // until it closes, or there's something to put right
         let fields = InjuryFields(
             name: name, bodyPart: bodyPart, side: side, startedOn: DayKey(date: startedOn),
             endedOn: isOver ? DayKey(date: max(endedOn, startedOn)) : nil, note: note
@@ -387,11 +392,12 @@ struct InjuryFormSheet: View {
             if let injury {
                 try await model.updateInjury(injury.localID, fields)
             } else {
-                try await model.addInjury(fields)
+                try await model.addInjury(fields, localID: newID)
             }
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            isSaving = false
         }
     }
 }
@@ -408,6 +414,9 @@ struct CheckInSheet: View {
     @State private var feeling: CheckInFeeling?
     @State private var note = ""
     @State private var error: String?
+    @State private var isSaving = false
+    /// Made once, so a second tap on Save can't add it twice.
+    @State private var newID = UUID()
 
     /// Its earlier check-ins (any order): the pain starts where the last one scored left it.
     init(injury: CachedInjury, previous: [CachedCheckIn]) {
@@ -464,7 +473,7 @@ struct CheckInSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
-                        .disabled(!hasSomething)
+                        .disabled(!hasSomething || isSaving)
                         .accessibilityIdentifier("checkIn.save")
                 }
             }
@@ -473,14 +482,17 @@ struct CheckInSheet: View {
     }
 
     private func save() async {
+        guard !isSaving else { return }
+        isSaving = true  // until it closes, or there's something to put right
         let fields = CheckInFields(
             checkedOn: DayKey(date: day), pain: scoresPain ? Int(pain) : nil, feeling: feeling, note: note
         )
         do {
-            try await model.checkIn(injury.localID, fields)
+            try await model.checkIn(injury.localID, fields, localID: newID)
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            isSaving = false
         }
     }
 }

@@ -69,14 +69,16 @@ struct ChangePasswordSheet: View {
     }
 
     private func save() async {
+        guard !isWorking else { return }
+        // Until it closes: a second try would send the old password, which is wrong by then.
         isWorking = true
-        defer { isWorking = false }
         error = nil
         do {
             try await model.changePassword(current: current, new: new)
             dismiss()
         } catch {
             self.error = error.localizedDescription
+            isWorking = false
         }
     }
 }

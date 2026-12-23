@@ -181,8 +181,10 @@ extension SyncStore {
     // MARK: Injuries changed here
 
     /// Adds it here at once and queues it; returns its local id. Checked first (``InjuryRules``).
+    /// Asked again with the same id (Save tapped twice), it's already here: nothing more is added.
     @discardableResult
     public func addInjury(_ fields: InjuryFields, localID: UUID = UUID(), today: DayKey = DayKey(date: .now)) throws -> UUID {
+        if try injury(localID) != nil { return localID }
         let tidy = try InjuryRules.validated(fields, today: today)
         modelContext.insert(CachedInjury(localID: localID, remoteID: nil, fields: tidy, createdAt: .now, syncState: .pendingCreate))
         try enqueue(.addInjury(localID: localID, fields: tidy))
@@ -232,11 +234,13 @@ extension SyncStore {
         try modelContext.save()
     }
 
-    /// Adds a check-in here at once and queues it; returns its local id.
+    /// Adds a check-in here at once and queues it; returns its local id. As for an injury, the same
+    /// id again adds nothing.
     @discardableResult
     public func checkIn(
         _ injuryLocalID: UUID, _ fields: CheckInFields, localID: UUID = UUID(), today: DayKey = DayKey(date: .now)
     ) throws -> UUID {
+        if try checkIn(localID) != nil { return localID }
         guard let injury = try injury(injuryLocalID), let started = injury.startDay else {
             throw InjuryRules.Problem(message: "That injury is gone.")
         }
@@ -251,10 +255,7 @@ extension SyncStore {
 
     /// Hides it at once and queues the delete. One that was never sent just goes.
     public func deleteCheckIn(_ localID: UUID) throws {
-        let target = localID
-        guard let row = try modelContext.fetch(
-            FetchDescriptor<CachedCheckIn>(predicate: #Predicate { $0.localID == target })
-        ).first else { return }
+        guard let row = try checkIn(localID) else { return }
         let queued = try operations(withPrefix: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID))
         let addStays = dropQueued(queued, butAdd: OutboxOperation.checkInKey(injury: row.injuryLocalID, localID) + "add")
         if row.remoteID == nil && !addStays {
