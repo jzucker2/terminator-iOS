@@ -159,6 +159,7 @@ extension SyncStore {
         guard !change.changed.isEmpty else { return }
         // Attaching or detaching it goes on its own, so a refusal undoes nothing else.
         var whole = change
+        whole.fields.startedFrom = nil  // only the rest of its add has it, and keeps it when merged with this
         if !change.changed.contains(.activityID), let last = try newestOperation(withPrefix: OutboxOperation.workoutKey(localID)),
            case let .updateWorkout(_, earlier) = last.operation, !earlier.changed.contains(.activityID) {
             whole = earlier.merged(with: change)

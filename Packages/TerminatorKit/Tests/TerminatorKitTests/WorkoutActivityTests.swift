@@ -276,6 +276,38 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(try issues().count == 1)
     }
 
+    /// Attached before it was ever sent, to one taken on the web meanwhile: only that is undone.
+    @Test(arguments: [false, true], [false, true])
+    func aRefusedAttachmentOfOneFromARoutineLetsLaterEditsThrough(isExerciseDeleted: Bool, isEditedAgain: Bool) async throws {
+        let (run, other) = (try activities()[0], try activities()[1])
+        var set = try entry("Barbell Squat", [WorkoutSet(reps: 4)])
+        if isExerciseDeleted { (set.exerciseID, set.name, set.exerciseDeleted) = (UUID(), "Sled", true) }
+        let routine = UUID()
+        server.withState { [set] in $0.routines = [RoutineDTO(id: routine, fields: .init(name: "R", entries: [set]))] }
+        let engine = try await makeEngine()
+        await engine.sync()
+        server.isOffline = true
+        set.sets = [WorkoutSet(reps: 17)]
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: today, entries: [set]), fromRoutine: routine)
+        try await edit(engine, try row("A")) { $0.activityID = run }
+        if isEditedAgain {
+            try await edit(engine, try row("A")) {
+                $0.activityID = other
+                $0.note = "Later"
+            }
+        }
+        addOnTheWeb("Theirs", activityID: run)
+        server.isOffline = false
+        for _ in 0..<2 { await engine.sync() }
+        let sent = try #require(onServer("A"))
+        #expect(sent.activityID == (isEditedAgain ? other : nil) && sent.note == (isEditedAgain ? "Later" : nil))
+        #expect(sent.entries.first?.sets.first?.reps == 17)
+        let kept = try row("A")
+        #expect(kept.refusal == nil && kept.syncState == .synced && kept.activityID == sent.activityID)
+        #expect(kept.fields.entries.first?.sets.first?.reps == 17 && kept.fields.note == sent.note)
+        #expect(try issues().count == 1 && queued() == 0)
+    }
+
     @Test func aRoutinesEarlierSaveIsSentFirstToo() async throws {
         let engine = try await makeEngine()
         let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
