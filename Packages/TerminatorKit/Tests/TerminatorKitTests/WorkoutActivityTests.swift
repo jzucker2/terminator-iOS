@@ -191,6 +191,42 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(try issues().isEmpty && queued() == 0)
     }
 
+    /// Its exercise, or the routine it's copied from, is deleted here while it waits.
+    @Test(arguments: [false, true]) func whatOneWaitingNeedsIsDeletedAfterIt(fromRoutine: Bool) async throws {
+        let run = try activities()[0]
+        addOnTheWeb("B")
+        let sled = WorkoutEntry(exerciseID: UUID(), name: "Sled", kind: "exercise", exerciseDeleted: true, sets: [WorkoutSet(reps: 17)])
+        let routine = UUID()
+        server.withState { $0.routines = [RoutineDTO(id: routine, fields: .init(name: "Sleds", entries: [sled]))] }
+        let engine = try await makeEngine()
+        let exercise = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        await engine.sync()
+        try await engine.store.addWorkout(WorkoutFields(name: "A", doneOn: today, activityID: run))
+        server.withState { $0.lostAnswers = ["POST workouts"] }
+        await engine.sync(pull: false)
+        try await edit(engine, try row("A")) { $0.activityID = nil }
+        if fromRoutine {
+            let logged = WorkoutFields(name: "New", doneOn: today, activityID: run, entries: [sled])
+            try await engine.store.addWorkout(logged, fromRoutine: routine)
+            try await engine.store.deleteRoutine(routine)
+        } else {
+            try await edit(engine, try row("B")) {
+                $0.activityID = run
+                $0.entries = [WorkoutEntry(exerciseID: exercise, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])]
+            }
+            try await engine.store.deleteExercise(exercise)
+        }
+        try await engine.store.deleteWorkout(try row("A").localID)
+        server.withState { $0.lostAnswers = []; $0.failingRoutes = ["POST workouts": 503, "GET ": 503] }
+        for _ in 0..<7 { await engine.sync(.everything) }
+        server.withState { $0.failingRoutes = [:] }
+        for _ in 0..<2 { await engine.sync(.everything) }
+        let kept = try #require(onServer(fromRoutine ? "New" : "B"))
+        #expect(kept.activityID == run && kept.entries.first?.sets.first?.reps == 17)
+        #expect(try issues().isEmpty && queued() == 0 && onServer("A") == nil)
+        #expect(server.withState { fromRoutine ? $0.routines.isEmpty : !$0.exercises.all.contains { $0.fields.name == "Mine" } })
+    }
+
     /// Its sets were the rest of a routine's copy, still to be sent when it was attached.
     @Test func aRefusedAttachmentKeepsWhatWasLoggedFromARoutine() async throws {
         let run = try activities()[0]

@@ -51,6 +51,41 @@ struct SetAsideOrderTests {
         #expect(waiting == Array(repeating: false, count: 7))
     }
 
+    /// What's waiting needs its exercises, and what it's copied from, to be there still.
+    @Test func whatSomethingWaitingNeedsStays() {
+        let (exercise, source) = (UUID(), UUID())
+        var logged = workout(activity)
+        logged.entries = [WorkoutEntry(exerciseID: UUID(), name: "Sled", kind: "exercise", sets: [])]
+        let after: [OutboxOperation] = [
+            .deleteExercise(localID: exercise, undoes: false), .deleteExercise(localID: UUID(), undoes: true),
+            .updateRoutine(localID: source, change: .init(from: .init(name: "R"), to: .init(name: "S"))), .deleteRoutine(localID: source)
+        ]
+        let stuck = OutboxOperation.addWorkout(localID: failing, fields: logged)
+        let copied = OutboxOperation.addWorkout(localID: other, fields: logged, routineID: source)
+        #expect(waits(for: stuck, [copied] + after) == [true, true, false, true, true])
+        // Attached only: its exercises aren't sent. And nothing else waiting: the stuck one is being deleted.
+        #expect(waits(for: stuck, [edit(other, to: activity)] + after) == [true, false, false, false, false])
+        #expect(waits(for: stuck, after) == [false, false, false, false])
+    }
+
+    @Test func oneThatUsesAStuckExerciseWaitsBetweenItsAddAndItsDelete() {
+        var logged = workout()
+        logged.entries = [WorkoutEntry(exerciseID: failing, name: "Mine", kind: "exercise", sets: [])]
+        let waiting = waits(for: .addExercise(localID: failing, kind: "exercise", fields: ExerciseFields(name: "Mine")), [
+            .addWorkout(localID: other, fields: logged), .addWorkout(localID: UUID(), fields: workout()),
+            .addRoutine(localID: routine, fields: .init(name: "R", entries: logged.entries)),
+            .deleteExercise(localID: failing, undoes: false)
+        ])
+        #expect(waiting == [true, false, true, true])
+    }
+
+    @Test func aRoutineTheWaitingRotationMayNameStays() {
+        let waiting = waits(for: .addRoutine(localID: failing, fields: .init(name: "R")), [
+            .deleteRoutine(localID: routine), .setRotation(rules: RotationRules(days: [])), .deleteRoutine(localID: routine)
+        ])
+        #expect(waiting == [false, true, true])
+    }
+
     @Test func anotherKindHoldsUpOnlyItsOwn() {
         let waiting = waits(for: .addInjury(localID: failing, fields: InjuryFields(name: "Knee", startedOn: day)), [
             .deleteInjury(localID: failing), edit(other, to: activity), .deleteInjury(localID: other)
