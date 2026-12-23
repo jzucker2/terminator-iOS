@@ -58,11 +58,16 @@ extension SyncStore {
             if let id = row.remoteID { byRemoteID[id] = row }
         }
         // One added again after its copy on the server was deleted still has that one's id.
-        let unsent = Self.byClientID(rows.filter { $0.remoteID == nil || $0.syncState == .pendingCreate }, \.localID)
+        // (Before its add is dropped, which may be all that says so.)
+        let unsent = Self.byClientID(
+            rows.filter { $0.remoteID == nil || [.pendingCreate, .pendingDelete].contains($0.syncState) }, \.localID
+        )
+        try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.workoutKey)
         for dto in dtos {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
+                if let before = row.remoteID { byRemoteID[before] = nil }
                 // One given up on that was stored after all: what's been changed here since is
                 // sent, rather than undone by what the server has.
                 let edit = row.refusal == nil || row.remoteID != nil ? nil : row.editSinceStored

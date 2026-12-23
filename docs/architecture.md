@@ -349,7 +349,8 @@ every sync: 1 minute after the first failure, then 5 minutes, 30 minutes and 2 h
 `SyncEngine.Limits.retryWaits`), so it's given up on about 2.5 hours after it first failed.
 When it may be tried again is stored on its row (`PendingOperation.nextAttemptAt`, SchemaV8),
 so a restart doesn't ask at once. Until then a sync stops at it, and the changes after it wait
-behind it, in order; while the app runs, the engine syncs again when the wait ends. Pull to
+behind it, in order; while the app runs, the engine syncs again when the wait ends, with a
+pull (0.49.0). Pull to
 refresh is the user asking to try now: it sends a waiting change at once. A newer change to the
 same thing replaces it and is tried at once. The banner at the bottom of the tabs says when the
 next try is. The server sends `Retry-After` only from its login and bug report routes, never
@@ -541,7 +542,10 @@ it back. So a delete drops the queued add only when no try can have reached the 
 the add is sent again, which answers with the one stored, and the delete follows with its id
 (`SyncStore.dropQueued(_:butAdd:)`, 0.49.0). `PendingOperation.lastError` tells: it's set as a try starts,
 so also when the app is stopped before an answer, and put back when the try certainly never arrived
-(`APIError.neverArrived`: no connection, but not a timeout or a dropped one, `noAnswer`). A workout given
+(`APIError.neverArrived`: no connection, but not a timeout or a dropped one, `noAnswer`). Once a
+pull has found one by its `client_id`, its add is dropped (`SyncStore.dropStoredAdds`): tried again and
+given up on, it would take the changes and the delete behind it along, or make another if that one
+was deleted elsewhere since. So the automatic retries pull too. A workout given
 up on is added again in the same way before it's deleted.
 
 Audited for 0.7.0, against the server's 0.49.0:

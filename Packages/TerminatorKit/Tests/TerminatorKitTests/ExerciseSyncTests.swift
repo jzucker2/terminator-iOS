@@ -79,7 +79,7 @@ extension StoreSuites {
             if readBetween {
                 let stored = server.withState { Array($0.exercises.theirs.values) }
                 _ = try await engine.store.applyOwnExercises(stored)
-                #expect(try row("My pose")?.syncState == .pendingCreate)
+                #expect(try row("My pose")?.syncState == .synced && queued() == 0)  // found there: its add is done
             }
             await engine.sync()
             try await engine.refreshExercises()

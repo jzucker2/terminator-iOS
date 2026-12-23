@@ -165,7 +165,7 @@ extension StoreSuites {
             _ = try await api.send(API.addWorkout(fields, clientID: id))
             if readBetween {
                 try await engine.store.applyWorkouts(onServer(), upTo: nil, isLast: true)
-                #expect(try row("A").syncState == .pendingCreate)
+                #expect(try row("A").syncState == .synced && queued() == 0)  // found there: its add is done
             }
             try await engine.store.addWorkout(fields, localID: id)  // Save tapped twice
             await engine.sync()

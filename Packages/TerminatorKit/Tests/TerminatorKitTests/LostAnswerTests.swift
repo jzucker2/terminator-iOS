@@ -12,12 +12,12 @@ extension StoreSuites.SyncTests {
         case connection, failure, stopped
     }
 
-    private static let route: [Added: String] = [
+    static let route: [Added: String] = [
         .measurement: "POST apple-health/measurements", .injury: "POST injuries", .checkIn: "POST injuries/",
         .exercise: "POST exercises", .workout: "POST workouts", .routine: "POST routines"
     ]
 
-    private func add(_ kind: Added, with store: SyncStore) async throws -> UUID {
+    func add(_ kind: Added, with store: SyncStore) async throws -> UUID {
         let today = DayKey(date: .now)
         switch kind {
         case .measurement:
@@ -36,7 +36,7 @@ extension StoreSuites.SyncTests {
         }
     }
 
-    private func delete(_ kind: Added, _ id: UUID, with store: SyncStore) async throws {
+    func delete(_ kind: Added, _ id: UUID, with store: SyncStore) async throws {
         switch kind {
         case .measurement: try await store.deleteMeasurement(localID: id)
         case .injury: try await store.deleteInjury(id)
@@ -47,7 +47,7 @@ extension StoreSuites.SyncTests {
         }
     }
 
-    private func onServer(_ kind: Added) -> Int {
+    func onServer(_ kind: Added) -> Int {
         server.withState { state in
             switch kind {
             case .measurement: state.measurements.count
@@ -60,7 +60,7 @@ extension StoreSuites.SyncTests {
         }
     }
 
-    private func here(_ kind: Added) throws -> Int {
+    func here(_ kind: Added) throws -> Int {
         switch kind {
         case .measurement: try fetch(CachedMeasurement.self).count
         case .injury: try fetch(CachedInjury.self).count
@@ -136,10 +136,10 @@ extension StoreSuites.SyncTests {
         let id = try await add(.workout, with: engine.store)
         server.withState { $0.lostAnswers = ["POST workouts"] }
         await engine.sync(pull: false)
-        server.withState { $0.lostAnswers = []; $0.failingRoutes["POST workouts"] = 503 }
+        server.withState { $0.lostAnswers = []; $0.failingRoutes = ["POST workouts": 503, "GET workouts": 503] }
         for _ in 0..<5 { await engine.sync(.everything) }
         let row = try #require(try fetch(CachedWorkout.self).first { $0.localID == id })
-        #expect(row.refusal != nil || row.remoteID != nil)
+        #expect(row.refusal != nil && row.remoteID == nil)
         if again {
             var fields = row.fields
             fields.note = "Again"

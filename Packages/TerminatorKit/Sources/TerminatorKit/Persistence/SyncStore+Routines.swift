@@ -12,6 +12,7 @@ extension SyncStore {
         for row in rows {
             if let id = row.remoteID { byRemoteID[id] = row }
         }
+        try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.routineKey)
         let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
         for (position, dto) in dtos.enumerated() {
             // Added here, stored, and its answer lost: it's this one.

@@ -78,6 +78,7 @@ extension StoreSuites.RoutineSyncTests {
         _ = try await api.send(API.addWorkout(fields, clientID: row.localID))
         server.withState { $0.failingRoutes["POST workouts"] = 503 }
         if givenUpOn {
+            server.withState { $0.failingRoutes["GET workouts"] = 503 }  // or it would be found
             for _ in 0..<5 { await engine.sync(.everything) }
         } else {
             await engine.sync()

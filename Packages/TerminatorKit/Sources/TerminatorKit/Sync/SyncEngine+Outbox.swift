@@ -96,7 +96,7 @@ extension SyncEngine {
     /// wait first, so nothing starts, or finds the sync running, and cancels and awaits it.
     private func syncAfterWait() async {
         guard !Task.isCancelled else { return }
-        await sync(pull: false)
+        await sync()  // a pull too: it may find that the add being tried was stored
     }
 
     private static func isStatus(_ status: Int, _ error: any Error) -> Bool {
@@ -137,10 +137,8 @@ extension SyncEngine {
         case let .addMeasurement(localID, measurement):
             return .measurementAdded(localID: localID, try await api.send(API.addMeasurement(measurement, clientID: localID)))
         case let .deleteMeasurement(localID, remoteID):
-            // Deleted while its add was being sent: that has its server id by now.
-            var remote = remoteID
-            if remote == nil { remote = try await store.measurementRemoteID(localID) }
-            if let remote {
+            // As it is now: an add sent since it was deleted may have made another.
+            if let remote = try await store.measurementRemoteID(localID) ?? remoteID {
                 do {
                     _ = try await api.send(API.deleteMeasurement(remote))
                 } catch APIError.http(status: 404, _) {

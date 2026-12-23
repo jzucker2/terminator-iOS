@@ -12,6 +12,25 @@ extension SyncStore {
         try modelContext.save()
     }
 
+    /// A pull brought these: the server has them, so an add still queued for one, its answer lost, is
+    /// done. Sent again it could only do harm: given up on, it would take the changes and the delete
+    /// after it along, and it would make another if that one was deleted elsewhere. Returns the local
+    /// ids of those dropped (one being sent isn't).
+    @discardableResult
+    func dropStoredAdds(_ clientIDs: [String?], key: (UUID) -> String) throws -> Set<UUID> {
+        let queued = try modelContext.fetch(FetchDescriptor<PendingOperation>()).filter { $0.id != sending }
+        guard !queued.isEmpty else { return [] }
+        let ids = Set(clientIDs.compactMap { $0.flatMap(UUID.init(uuidString:)) })
+        let stored = Dictionary(uniqueKeysWithValues: ids.map { (key($0) + "add", $0) })
+        var dropped: Set<UUID> = []
+        for operation in queued {
+            guard let id = stored[operation.entityKey] else { continue }
+            modelContext.delete(operation)
+            dropped.insert(id)
+        }
+        return dropped
+    }
+
     /// For a delete: drops what's queued for it, and returns whether its add stays, for the delete to
     /// follow. One being sent does, and one sent before without an answer (``PendingOperation/mayHaveArrived``):
     /// the server may have stored it, and a pull would bring it back. Sent again, it's answered

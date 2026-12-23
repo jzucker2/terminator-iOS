@@ -59,9 +59,10 @@ extension SyncStore {
         for row in rows {
             if let id = row.remoteID { byRemoteID[id] = row }
         }
+        try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.exerciseKey)
         let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
         for dto in dtos {
-            // Added here, stored, and its answer lost: it's this one, its add still queued.
+            // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
             if let row = byRemoteID.removeValue(forKey: dto.id) ?? made {
                 try row.setServer(dto, keepingOriginal: !isNewLibrary)
