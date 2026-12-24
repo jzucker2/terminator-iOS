@@ -13,6 +13,10 @@ final class WorkoutUITests: UITestCase {
         scrollTo(log)
         let addExercises = app.buttons["workout.addExercises"]
         tap(log, until: addExercises)
+        let choice = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'workout.activityChoice' AND (label CONTAINS 'Morning Run' OR value CONTAINS 'Morning Run')")
+        ).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
 
         let add = app.buttons["picker.add"]
         tap(addExercises, until: add)
@@ -23,7 +27,7 @@ final class WorkoutUITests: UITestCase {
         let reps = app.textFields["workout.reps"]
         tap(add, until: reps)
         type("5", into: reps)
-        app.buttons["workout.save"].tap()
+        save(with: app.buttons["workout.save"])
 
         let entry = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS 'Barbell Squat' AND label CONTAINS '5 reps'")

@@ -50,9 +50,7 @@ final class ProfileUITests: UITestCase {
         let dayOne = app.buttons["Day 1"]
         XCTAssertTrue(dayOne.waitForExistence(timeout: 10))
         dayOne.tap()
-        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: save)
-        waitForExpectations(timeout: 10)  // the pick took
-        save.tap()
+        self.save(with: save)  // it can be once the pick took
         // Leg day and Full body on day 1, Upper body on day 2.
         let twoDays = NSPredicate(format: "label CONTAINS '2 days'")
         expectation(for: twoDays, evaluatedWith: row)

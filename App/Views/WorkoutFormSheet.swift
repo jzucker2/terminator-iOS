@@ -20,9 +20,9 @@ struct WorkoutFormSheet: View {
     @State private var day = Date.now
     @State private var latestDay = Date.now
     @State private var note = ""
-    /// The activity it was when the form opened, and whether it still is.
     @State private var activityID: UUID?
-    @State private var isForActivity = true
+    /// Those it can be attached to: its day's, and the one it had when the form opened.
+    @State private var choices: [WorkoutActivityChoice] = []
     @State private var entries: [WorkoutEntryDraft] = []
     /// What it opened with: only what's changed from it is sent.
     @State private var original: WorkoutFields?
@@ -44,9 +44,7 @@ struct WorkoutFormSheet: View {
                 Section {
                     TextField("Name (optional)", text: $name).accessibilityIdentifier("workout.name")
                     DatePicker("Day", selection: $day, in: ...latestDay, displayedComponents: .date)
-                    if activityID != nil {
-                        Toggle(activity.map { "For \($0.displayName)" } ?? "For its activity", isOn: $isForActivity)
-                    }
+                    activityRow
                     TextField("Note", text: $note, axis: .vertical).lineLimit(1...8)
                 }
                 if workout == nil { routineSection }
@@ -64,9 +62,35 @@ struct WorkoutFormSheet: View {
                 }
             }
             .onAppear(perform: load)
+            .onChange(of: day) { readChoices() }
+            // Its workout may be older than what's been read: then Save says so.
+            .task(id: activityID) { if let activityID { await model.loadWorkout(ofActivity: activityID) } }
             .interactiveDismissDisabled(!entries.isEmpty)  // a swipe would lose what's typed
             .task { await readRoutines() }
         }
+    }
+
+    @ViewBuilder private var activityRow: some View {
+        if choices.isEmpty {
+            LabeledContent("Activity", value: "None that day without a workout")
+                .accessibilityIdentifier("workout.activityChoice")
+        } else {
+            Picker("Activity", selection: $activityID) {
+                Text("None").tag(UUID?.none)
+                ForEach(choices) { choice in
+                    let time = choice.start.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
+                    Text((choice.name ?? "Its activity") + time).tag(UUID?.some(choice.id))
+                }
+            }
+            .accessibilityIdentifier("workout.activityChoice")
+        }
+    }
+
+    private func readChoices() {
+        let kept = [activityID, original?.activityID, activity?.remoteID].compactMap(\.self)
+        choices = (try? WorkoutActivityChoice.offered(
+            on: DayKey(date: day), timeZone: model.workoutTimeZone(profiles.first), keeping: kept, in: context
+        )) ?? []
     }
 
     @ViewBuilder private var routineSection: some View {
@@ -141,6 +165,7 @@ struct WorkoutFormSheet: View {
         day = shown.doneOn.date() ?? .now
         latestDay = max(day, today.date() ?? .now)
         activityID = shown.activityID
+        readChoices()
         entries = shown.entries.map { WorkoutEntryDraft($0, units: units) }
         guard workout == nil else { return }
         let itsOwn = activity.flatMap { rotations.first?.rules.routine(for: $0.presetName ?? $0.displayName) }
@@ -154,7 +179,7 @@ struct WorkoutFormSheet: View {
         do {
             var fields = WorkoutFields(
                 name: name.isEmpty ? nil : name, doneOn: DayKey(date: day), note: note.isEmpty ? nil : note,
-                activityID: isForActivity ? activityID : nil
+                activityID: activityID
             )
             for entry in entries { fields.entries.append(try entry.typed(units: units)) }
             if fields.entries.isEmpty, original?.entries.isEmpty != true {

@@ -47,7 +47,7 @@ final class ActivityUITests: UITestCase {
         turnOn(toggle)
         let save = app.buttons["edit.save"]
         XCTAssertTrue(save.isEnabled)  // only once something changed
-        save.tap()
+        self.save(with: save)
 
         let tags = app.staticTexts["activity.tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
@@ -126,7 +126,7 @@ final class ActivityUITests: UITestCase {
         let save = app.buttons["addMeasurement.save"]
         XCTAssertFalse(save.isEnabled)
         type("73", into: value)
-        save.tap()
+        self.save(with: save)
         XCTAssertTrue(app.staticTexts["73 kg"].waitForExistence(timeout: 10), "the new weight isn't listed")
     }
 }

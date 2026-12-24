@@ -26,7 +26,7 @@ final class ExerciseUITests: UITestCase {
         let name = app.textFields["exercise.name"]
         tap(app.buttons["exercises.add"], until: name)
         type("Aerial row", into: name)
-        app.buttons["exercise.save"].tap()
+        save(with: app.buttons["exercise.save"])
         let added = app.buttons.matching(NSPredicate(format: "identifier == 'exercises.row' AND label CONTAINS 'Aerial row'")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 10))
         XCTAssertTrue(added.label.contains("Yours"), added.label)

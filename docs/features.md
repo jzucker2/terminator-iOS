@@ -105,7 +105,8 @@ server's made-up data (`make screenshots`).
   <img src="images/exercise.png" alt="A yoga pose's page: its names, what it works and how it's done" width="240">
 - **Workouts:** log what you did (0.48.0): exercises and poses from the library, each with its sets
   (reps, weight in your units, seconds) and a note, on any day up to today. Log one from an activity's
-  page, which then shows it, or on its own from Profile › Workouts, which lists them all. It works
+  page, which then shows it, or on its own from Profile › Workouts, which lists them all. One logged
+  on its own can be attached to one of that day's activities, then or later (0.50.0). It works
   offline, and those logged on the web come with each sync (0.49.0). If the server refuses one, it stays on your phone with the reason, to put right and
   save again.
 

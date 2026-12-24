@@ -268,8 +268,22 @@ A row shows the
 server's with the queue on top, and an edit sends only the fields changed, its exercises and
 sets always whole, as the server replaces them. A workout names its exercises by their local ids,
 swapped for the server's as it's sent (`SyncStore.workoutToSend`): one made offline and used at once
-was sent before it. Weights are kilograms everywhere but on screen, and one left as it was in the form goes
-back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`). The day can't be
+was sent before it. Once its own delete is sent nothing ties the two ids any more, so before an
+exercise's row goes, what's still queued or shown unsent gets the server's (`SyncStore.forget`). Weights are kilograms everywhere but on screen, and one left as it was in the form goes
+back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`).
+
+An activity has one workout at most, so the order in which workouts are attached and detached
+matters: taken off one and given to another offline, the first must reach the server first. So an
+edit that changes the activity is queued on its own, never merged, which also means that a refusal
+of it undoes nothing else; a delete leaves
+the first of them, only to detach, and goes last itself (`SyncStore.keepNeeded`), since a routine copied
+from the workout may need it there. While such a routine is still to be sent, the delete also leaves the
+workout's add and the changes of its exercises made before the copy, since the server copies what it has;
+and likewise a deleted routine's, for a workout copied from it. The form offers the
+day's activities without a workout, as far as the phone knows (`WorkoutActivityChoice`); one
+taken on the web meanwhile is refused, and undone with a `SyncIssue`.
+
+The day can't be
 after today in the account's time zone, as the server has it. For an account without one that's the
 server's own, which `GET /home` without a `tz` answers in: it's read with the workouts and kept
 beside the `/changes` cursor (`SyncEngine.serverTimeZone`), though a refusal, which forgets the cursor, leaves it, and until it's known the phone's is used.
@@ -344,7 +358,9 @@ against a change, but one that fails five times otherwise (a `5xx` the server ke
 it) is given up on and reported, so it can't hold up the rest. An add the user has deleted since is
 set aside instead (`SetAside`, 0.49.0): the server may have stored it, and giving up on it would take
 its delete along. Both stay queued, tried every 2 hours or on pull to refresh, and the others
-are sent past them. A failed send doesn't stop the
+are sent past them, except what needs them (0.50.0): later changes to the same thing; for a
+workout, others given an activity, which it may still have on the server; what's copied from it or uses it;
+and deletes of what something waiting needs (its exercises, the routine it's copied from). A failed send doesn't stop the
 pull after it: a pull never overwrites a change still queued.
 
 A change that failed waits before its next try, so a struggling server isn't asked again at
@@ -387,7 +403,9 @@ Operations on the same thing are merged: each has an `entityKey`
 `injury:<id>:update`), and a new one replaces any queued for that key, so two renames made offline send only the last. Edits are the
 exception: each changes only some fields (sport type, gear, description, commute, trainer),
 so a new one is merged into the one queued (`ActivityEdit.merged(with:)`), and changing the
-sport and then the gear offline sends both in one `PATCH`.
+sport and then the gear offline sends both in one `PATCH`. A workout's or routine's edit is merged only
+with the change queued last of all (`SyncStore.newestOperation`, 0.50.0): merged with an earlier one it
+would move that one behind what came in between, the delete of an exercise in it, say, and be refused.
 
 The operation being sent is never replaced or merged into (`SyncStore.beginSending` marks it):
 a change made meanwhile is queued beside it, so its answer, or its refusal, still finds it, and

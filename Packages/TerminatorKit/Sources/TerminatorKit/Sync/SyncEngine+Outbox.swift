@@ -10,7 +10,7 @@ extension SyncEngine {
     ///   wait behind it, in order. After `maxAttempts` such failures it's given up on, so one bad
     ///   change can't hold up the rest forever. An add deleted here since is set aside instead: the
     ///   server may have stored it, and only its delete makes sure it's gone. Both stay, tried
-    ///   after each longest wait, and hold nothing up.
+    ///   after each longest wait, and hold up only what needs them (``SetAside``).
     /// - A change still waiting: stops there, unless `sendingWaiting` (pull to refresh).
     /// - Refused for good (a 422): the change is undone and reported, and the rest are sent.
     func pushPending(sendingWaiting: Bool) async throws -> PushResult {
@@ -94,21 +94,6 @@ extension SyncEngine {
         )
         if isGivenUp { cursors.forgetWhatsPulled() } else { aside.add(queued.operation, until: next) }
         return nil
-    }
-
-    /// Adds that keep failing whose delete is queued: passed over with it, and the rest are sent.
-    private struct SetAside {
-        private var ids: Set<UUID> = []
-        private(set) var next: Date?
-
-        mutating func add(_ operation: OutboxOperation, until next: Date) {
-            if let id = operation.adds { ids.insert(id) }
-            self.next = earliest(with: next)
-        }
-
-        func holds(_ operation: OutboxOperation) -> Bool { operation.deletes.map(ids.contains) ?? false }
-
-        func earliest(with date: Date) -> Date { next.map { min($0, date) } ?? date }
     }
 
     /// Sends again once the change the push stopped at may be tried, while the app runs: a
