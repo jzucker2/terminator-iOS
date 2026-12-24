@@ -10,26 +10,27 @@ extension SyncStore {
         let gone = GoneExercise(localID: row.localID, remoteID: row.remoteID, isTheirOwn: row.source == ExerciseWords.own)
         if let remote = row.remoteID, remote != row.localID { forgottenExercises[row.localID] = remote }
         if gone.isTheirOwn { deletedExercises.formUnion([row.localID, row.remoteID].compactMap(\.self)) }
-        if gone.changesEntries { try mark(gone) }
+        if gone.changesEntries { try rewriteEntries(gone.mark) }
         modelContext.delete(row)
     }
 
-    /// Everywhere it's named: what's queued, what's shown, and the server's copies kept to show again.
-    private func mark(_ gone: GoneExercise) throws {
+    /// Changes entries everywhere: what's queued, what's shown, and the server's copies kept to show again.
+    /// `change` returns whether it changed any.
+    private func rewriteEntries(_ change: (inout [WorkoutEntry]) -> Bool) throws {
         for queued in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
-            if let changed = queued.operation?.without(gone) { try queued.rewrite(changed) }
+            if let changed = queued.operation?.changingEntries(change) { try queued.rewrite(changed) }
         }
         for workout in try modelContext.fetch(FetchDescriptor<CachedWorkout>()) {
             var fields = workout.fields
-            if gone.mark(&fields.entries) { try workout.show(fields) }
-            if var server = workout.server, gone.mark(&server.fields.entries) {
+            if change(&fields.entries) { try workout.show(fields) }
+            if var server = workout.server, change(&server.fields.entries) {
                 workout.serverData = try JSONCoding.makeEncoder().encode(server)
             }
         }
         for routine in try modelContext.fetch(FetchDescriptor<CachedRoutine>()) {
             var fields = routine.fields
-            if gone.mark(&fields.entries) { try routine.show(fields) }
-            if var server = routine.server, gone.mark(&server.fields.entries) {
+            if change(&fields.entries) { try routine.show(fields) }
+            if var server = routine.server, change(&server.fields.entries) {
                 routine.serverData = try JSONCoding.makeEncoder().encode(server)
             }
         }
@@ -60,6 +61,15 @@ extension SyncStore {
             $0.source == own && $0.syncStateRaw == synced
         }))
         for row in rows where row.remoteID.map(new.contains) ?? false { try forget(row) }
+        // Kept with what names it, for when the app opens again: there may have been no row to forget.
+        try rewriteEntries { entries in
+            var isIn = false
+            for index in entries.indices where new.contains(entries[index].exerciseID) && !entries[index].exerciseDeleted {
+                entries[index].exerciseDeleted = true
+                isIn = true
+            }
+            return isIn
+        }
     }
 
     /// Those of deleted exercises, or whose delete still waits, which goes before anything saved now.
@@ -106,17 +116,17 @@ private struct GoneExercise {
 }
 
 private extension OutboxOperation {
-    /// With the exercise as it's to be named now; nil when it isn't in this one.
-    func without(_ gone: GoneExercise) -> OutboxOperation? {
+    /// With its entries changed; nil when none was.
+    func changingEntries(_ change: (inout [WorkoutEntry]) -> Bool) -> OutboxOperation? {
         switch self {
         case .addWorkout(let id, var fields, let routine):
-            gone.mark(&fields.entries) ? .addWorkout(localID: id, fields: fields, routineID: routine) : nil
-        case .updateWorkout(let id, var change):
-            gone.mark(&change.fields.entries) ? .updateWorkout(localID: id, change: change) : nil
+            change(&fields.entries) ? .addWorkout(localID: id, fields: fields, routineID: routine) : nil
+        case .updateWorkout(let id, var edit):
+            change(&edit.fields.entries) ? .updateWorkout(localID: id, change: edit) : nil
         case .addRoutine(let id, var fields, let workout):
-            gone.mark(&fields.entries) ? .addRoutine(localID: id, fields: fields, workoutID: workout) : nil
-        case .updateRoutine(let id, var change):
-            gone.mark(&change.fields.entries) ? .updateRoutine(localID: id, change: change) : nil
+            change(&fields.entries) ? .addRoutine(localID: id, fields: fields, workoutID: workout) : nil
+        case .updateRoutine(let id, var edit):
+            change(&edit.fields.entries) ? .updateRoutine(localID: id, change: edit) : nil
         default: nil
         }
     }

@@ -21,11 +21,13 @@ extension StoreSuites {
             }
         }
 
-        func makeEngine(pageSize: Int = 100) async throws -> SyncEngine {
-            try await api.logIn(
-                server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
-                device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
-            )
+        func makeEngine(pageSize: Int = 100, isLoggedIn: Bool = false) async throws -> SyncEngine {
+            if !isLoggedIn {
+                try await api.logIn(
+                    server: URL(string: "http://localhost:8847")!, email: "ada@example.com", password: "password",
+                    device: DeviceInfo(name: "Test", appVersion: "1", pushSandbox: true)
+                )
+            }
             var limits = SyncEngine.Limits()
             limits.workoutPageSize = pageSize
             return SyncEngine(api: api, store: await SyncStore.make(container: container), limits: limits)

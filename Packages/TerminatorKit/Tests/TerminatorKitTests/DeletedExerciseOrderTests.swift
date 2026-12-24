@@ -329,6 +329,66 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(try queued() == 0 && issues().count == (isChanged ? 1 : 0))  // only the exercise's own change
     }
 
+    /// The exercise was never read here, and only a routine or a newer workout tells it's been deleted. Opened
+    /// again, the app still knows of the older workout. `isEdited`: with a change of it still queued.
+    @Test(arguments: [false, true], [false, true])
+    func whatOneTellsIsKeptWithTheOthers(isToldByRoutine: Bool, isEdited: Bool) async throws {
+        let engine = try await makeEngine()
+        try await engine.refreshExercises()
+        let sled = WorkoutEntry(exerciseID: UUID(), name: "Sled", kind: "exercise", sets: [WorkoutSet(reps: 9)])
+        let squat = try entry("Barbell Squat")
+        let ids = [addOnTheWeb("Old"), addOnTheWeb("Newer")]
+        let routine = RoutineDTO(id: UUID(), fields: RoutineFields(name: "Sleds", entries: [squat, sled]))
+        server.withState { state in
+            state.exercises.theirs[sled.exerciseID] = ExerciseDTO(
+                id: sled.exerciseID, kind: "exercise", source: ExerciseWords.own, fields: ExerciseFields(name: "Sled"), attribution: nil
+            )
+            for index in state.workouts.indices where ids.contains(state.workouts[index].id) {
+                state.workouts[index].fields.entries = [squat, sled]
+            }
+            state.routines = [routine]
+        }
+        try await engine.refreshWorkouts()
+        try await engine.refreshRoutines()
+        let old = try row("Old")
+        #expect(try again("Old").leftOut.isEmpty)
+        server.isOffline = true
+        if isEdited {
+            var more = old.fields
+            more.entries[0].sets.append(WorkoutSet(reps: 4))
+            try await engine.store.updateWorkout(old.localID, from: old.fields, to: more)
+        }
+        server.withState { $0.exercises.theirs[sled.exerciseID] = nil }
+        var told = sled
+        told.exerciseDeleted = true
+        if isToldByRoutine {
+            var dto = routine
+            dto.fields.entries = [squat, told]
+            try await engine.store.applyRoutines([dto])
+        } else {
+            var dto = try #require(try row("Newer").server)
+            dto.fields.entries = [squat, told]
+            try await engine.store.applyWorkout(dto.id, dto)
+        }
+
+        let reopened = try await makeEngine(isLoggedIn: true)
+        #expect(await reopened.store.deletedExercises.isEmpty)
+        let (entries, leftOut) = try again("Old")
+        #expect(entries.map(\.name) == ["Barbell Squat"] && leftOut == ["Sled"])
+        #expect(try routineRow("Sleds")?.fields.entries.map(\.exerciseDeleted) == [false, true])
+        try await reopened.store.addWorkout(WorkoutFields(name: "Again", doneOn: today, entries: entries))
+        // A change of its name shows the server's copy of the rest again.
+        let (shown, id) = (try row("Old").fields, old.localID)
+        var renamed = shown
+        renamed.name = "Older"
+        try await reopened.store.updateWorkout(id, from: shown, to: renamed)
+        #expect(try again("Older").leftOut == ["Sled"])
+        server.isOffline = false
+        for _ in 0..<2 { await reopened.sync() }
+        #expect(try issues().isEmpty && queued() == 0 && onServer("Again")?.entries.count == 1)
+        #expect(onServer("Older")?.entries.first?.sets.count == squat.sets.count + (isEdited ? 1 : 0))
+    }
+
     /// Kept with why, it can't be sent again as it is, only without what's deleted.
     @Test func aRefusedWorkoutIsPutRightWithoutTheDeletedExercise() async throws {
         let engine = try await makeEngine()
