@@ -45,6 +45,34 @@ extension SyncStore {
             return marked
         }
     }
+
+    /// What the server's workouts and routines say is deleted: the exercise itself may never have been here.
+    func learnDeleted(from entries: [WorkoutEntry]) {
+        deletedExercises.formUnion(entries.filter(\.exerciseDeleted).map(\.exerciseID))
+    }
+
+    /// Those of deleted exercises, or whose delete still waits, which goes before anything saved now.
+    func deleted(_ entries: [WorkoutEntry]) throws -> [WorkoutEntry] {
+        let deleted = SyncState.pendingDelete.rawValue
+        let going = try modelContext.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate { $0.syncStateRaw == deleted }))
+        let ids = Set(going.flatMap { [$0.localID, $0.remoteID].compactMap(\.self) })
+        return entries.filter { $0.exerciseDeleted || ids.contains($0.exerciseID) }
+    }
+
+    /// Throws, naming them, when any is of a deleted exercise that `had` hasn't: the server takes those only
+    /// in the workout or routine that had them, or in a copy of it, and would refuse the whole of this one.
+    func checkNoneDeleted(_ entries: [WorkoutEntry], but had: [WorkoutEntry]) throws {
+        let kept = Set(try entriesToSend(had).map(\.exerciseID))
+        var names: [String] = []
+        for entry in try deleted(entriesToSend(entries)) where !kept.contains(entry.exerciseID) && !names.contains(entry.name) {
+            names.append(entry.name)
+        }
+        guard !names.isEmpty else { return }
+        let (have, them) = names.count == 1 ? ("has", "it") : ("have", "them")
+        throw WorkoutRules.Problem(
+            message: "\(names.formatted(.list(type: .and))) \(have) been deleted since. Remove \(them) here, then save."
+        )
+    }
 }
 
 private struct GoneExercise {

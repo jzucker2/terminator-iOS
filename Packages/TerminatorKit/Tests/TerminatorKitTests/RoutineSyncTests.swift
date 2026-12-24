@@ -255,9 +255,9 @@ extension StoreSuites {
 
         @Test func aWorkoutFromARoutineThatsGoneIsKeptToPutRight() async throws {
             let engine = try await makeEngine()
-            let id = UUID()
-            try await engine.store.applyRoutines([RoutineDTO(id: id, fields: .init(name: "Sleds", entries: [deletedExercise()]))])
-            try await engine.addWorkout(WorkoutFields(doneOn: today, entries: [deletedExercise()]), fromRoutine: id)
+            let (id, sled) = (UUID(), deletedExercise())
+            try await engine.store.applyRoutines([RoutineDTO(id: id, fields: .init(name: "Sleds", entries: [sled]))])
+            try await engine.addWorkout(WorkoutFields(doneOn: today, entries: [sled]), fromRoutine: id)
             await engine.sync()
             let kept = try #require(try ModelContext(container).fetch(CachedWorkout.latestFirst).first)
             #expect(kept.refusal == "That isn't one of your routines.")
