@@ -276,6 +276,59 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(server.withState { $0.routines.first { $0.fields.name == "Copy" }?.fields.entries.count } == 2)
     }
 
+    /// Made on this phone, so a form opened before the workout was sent has the exercise's local id, and the
+    /// server's workouts tell of its deletion by the other. `isChanged`: with a change of its own still queued.
+    @Test(arguments: [false, true], [false, true])
+    func aFormWithTheLocalIDSaysWhatTheServersWorkoutsTell(hasLibrary: Bool, isChanged: Bool) async throws {
+        let engine = try await makeEngine()
+        if hasLibrary { try await engine.refreshExercises() }
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        await engine.sync()
+        let set = WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])
+        try await engine.store.addWorkout(WorkoutFields(name: "Old", doneOn: today, entries: [try entry("Barbell Squat"), set]))
+        let form = try again("Old").entries
+        #expect(form.last?.exerciseID == mine)
+        await engine.sync()
+        func exercise() throws -> CachedExercise? {
+            try ModelContext(container).fetch(FetchDescriptor<CachedExercise>()).first { $0.localID == mine }
+        }
+        let remote = try #require(try exercise()?.remoteID)
+        try #require(remote != mine)
+        if isChanged {
+            let before = try #require(try exercise()).fields
+            var after = before
+            after.name = "Mine too"
+            try await engine.store.updateExercise(mine, from: before, to: after)
+        }
+        let waiting = try queued()
+        server.withState { $0.exercises.theirs[remote] = nil }
+        if isChanged {  // refreshing would send the change first
+            var told = try #require(try row("Old").server)
+            told.fields.entries[1].exerciseDeleted = true
+            try await engine.store.applyWorkout(told.id, told)
+        } else {
+            try await engine.refreshWorkouts()
+        }
+        #expect(try (exercise() == nil) == !isChanged)  // the picker doesn't offer it any more
+        let problem = WorkoutRules.Problem(message: "Mine has been deleted since. Remove it here, then save.")
+        await #expect(throws: problem) {
+            try await engine.store.addWorkout(WorkoutFields(name: "Again", doneOn: today, entries: form))
+        }
+        await #expect(throws: problem) { try await engine.store.addRoutine(RoutineFields(name: "Again", entries: form)) }
+        #expect(try queued() == waiting)
+        // What had it keeps it, by either id.
+        let old = try row("Old")
+        var more = old.fields
+        more.entries = form
+        more.entries[1].sets.append(WorkoutSet(reps: 4))
+        try await engine.store.updateWorkout(old.localID, from: old.fields, to: more)
+        try await engine.store.addRoutine(RoutineFields(name: "Copy", entries: form), fromWorkout: old.localID)
+        for _ in 0..<2 { await engine.sync() }
+        #expect(onServer("Old")?.entries.last?.sets.count == 2)
+        #expect(server.withState { $0.routines.first { $0.fields.name == "Copy" }?.fields.entries.count } == 2)
+        #expect(try queued() == 0 && issues().count == (isChanged ? 1 : 0))  // only the exercise's own change
+    }
+
     /// Kept with why, it can't be sent again as it is, only without what's deleted.
     @Test func aRefusedWorkoutIsPutRightWithoutTheDeletedExercise() async throws {
         let engine = try await makeEngine()

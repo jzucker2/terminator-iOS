@@ -14,7 +14,7 @@ extension SyncStore {
         }
         try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.routineKey)
         let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
-        learnDeleted(from: dtos.flatMap(\.fields.entries))
+        try learnDeleted(from: dtos.flatMap(\.fields.entries))
         for (position, dto) in dtos.enumerated() {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
@@ -62,7 +62,7 @@ extension SyncStore {
         if try isStored(#Predicate<CachedRoutine> { $0.localID == localID }) { return localID }
         var tidy = try RoutineRules.validated(fields)
         let done = try workoutID.flatMap { try workout($0)?.fields.entries } ?? []
-        tidy.entries = markingDeleted(tidy.entries, asIn: done)
+        tidy.entries = try markingDeleted(tidy.entries, asIn: done)
         try checkNoneDeleted(tidy.entries, but: done)
         let library = RoutineDTO.library, deleted = SyncState.pendingDelete.rawValue
         let theirs = try modelContext.fetchCount(FetchDescriptor<CachedRoutine>(
@@ -93,7 +93,7 @@ extension SyncStore {
         let edit = RoutineChange(from: old, to: new)
         let shown = row.fields
         var tidy = try RoutineRules.validated(edit.applied(to: shown), changed: edit.changed)
-        tidy.entries = markingDeleted(tidy.entries, asIn: shown.entries)
+        tidy.entries = try markingDeleted(tidy.entries, asIn: shown.entries)
         if edit.changed.contains(.entries) { try checkNoneDeleted(tidy.entries, but: shown.entries) }
         let change = RoutineChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
@@ -180,7 +180,7 @@ extension SyncStore {
     func completeRoutine(_ outcome: OperationOutcome) throws {
         switch outcome {
         case let .routineSaved(localID, dto):
-            learnDeleted(from: dto.fields.entries)
+            try learnDeleted(from: dto.fields.entries)
             guard let row = try routine(localID) else { return }
             try row.setServer(dto)
             try showQueued(on: row)

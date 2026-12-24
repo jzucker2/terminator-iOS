@@ -37,18 +37,29 @@ extension SyncStore {
 
     /// Entries from a form, which may have been opened before an exercise in them was deleted, with what's
     /// known now: those deleted here, and those `current` (what's shown, or what it's copied from) says are.
-    func markingDeleted(_ entries: [WorkoutEntry], asIn current: [WorkoutEntry] = []) -> [WorkoutEntry] {
-        let known = deletedExercises.union(current.filter(\.exerciseDeleted).map(\.exerciseID))
-        return entries.map { entry in
+    /// Either may name one by its local id or the server's.
+    func markingDeleted(_ entries: [WorkoutEntry], asIn current: [WorkoutEntry] = []) throws -> [WorkoutEntry] {
+        let gone = current.filter(\.exerciseDeleted)
+        let known = try deletedExercises.union((gone + entriesToSend(gone)).map(\.exerciseID))
+        return try zip(entries, entriesToSend(entries)).map { entry, sent in
             var marked = entry
-            if known.contains(entry.exerciseID) { marked.exerciseDeleted = true }
+            if known.contains(entry.exerciseID) || known.contains(sent.exerciseID) { marked.exerciseDeleted = true }
             return marked
         }
     }
 
-    /// What the server's workouts and routines say is deleted: the exercise itself may never have been here.
-    func learnDeleted(from entries: [WorkoutEntry]) {
-        deletedExercises.formUnion(entries.filter(\.exerciseDeleted).map(\.exerciseID))
+    /// What the server's workouts and routines say is deleted, which is for good: the exercise itself may
+    /// never have been here, or be here still, till the exercises are read again. One with a change queued
+    /// stays till that's answered.
+    func learnDeleted(from entries: [WorkoutEntry]) throws {
+        let new = Set(entries.filter(\.exerciseDeleted).map(\.exerciseID)).subtracting(deletedExercises)
+        guard !new.isEmpty else { return }
+        deletedExercises.formUnion(new)
+        let own = ExerciseWords.own, synced = SyncState.synced.rawValue
+        let rows = try modelContext.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate {
+            $0.source == own && $0.syncStateRaw == synced
+        }))
+        for row in rows where row.remoteID.map(new.contains) ?? false { try forget(row) }
     }
 
     /// Those of deleted exercises, or whose delete still waits, which goes before anything saved now.

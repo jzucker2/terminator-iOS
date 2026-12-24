@@ -42,7 +42,7 @@ extension SyncStore {
             FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.remoteID == target })
         ).first else { return }
         if let dto {
-            learnDeleted(from: dto.fields.entries)
+            try learnDeleted(from: dto.fields.entries)
             try row.takeServer(dto)
             try showQueued(on: row)
         } else if row.syncState == .synced {
@@ -64,7 +64,7 @@ extension SyncStore {
             rows.filter { $0.remoteID == nil || [.pendingCreate, .pendingDelete].contains($0.syncState) }, \.localID
         )
         try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.workoutKey)
-        learnDeleted(from: dtos.flatMap(\.fields.entries))
+        try learnDeleted(from: dtos.flatMap(\.fields.entries))
         for dto in dtos {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
@@ -121,7 +121,7 @@ extension SyncStore {
         var tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
         tidy.startedFrom = routineID
         let planned = try routineID.flatMap { try routine($0)?.fields.entries } ?? []
-        tidy.entries = markingDeleted(tidy.entries, asIn: planned)
+        tidy.entries = try markingDeleted(tidy.entries, asIn: planned)
         try checkNoneDeleted(tidy.entries, but: planned)
         try checkIsFree(tidy.activityID, for: localID)
         try saveAdd {
@@ -148,7 +148,7 @@ extension SyncStore {
         if edit.changed.contains(.activityID) { try checkIsFree(new.activityID, for: localID) }
         if row.refusal != nil {
             var tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
-            tidy.entries = markingDeleted(tidy.entries, asIn: shown.entries)
+            tidy.entries = try markingDeleted(tidy.entries, asIn: shown.entries)
             // The server may have it already, with all it's shown with.
             let isStored = row.remoteID != nil || row.mayBeStored
             let planned = try tidy.startedFrom.flatMap { try routine($0)?.fields.entries } ?? []
@@ -167,7 +167,7 @@ extension SyncStore {
         }
         let today = try accountDay(now, serverTimeZone)
         var tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
-        tidy.entries = markingDeleted(tidy.entries, asIn: shown.entries)
+        tidy.entries = try markingDeleted(tidy.entries, asIn: shown.entries)
         if edit.changed.contains(.entries) { try checkNoneDeleted(tidy.entries, but: shown.entries) }
         let change = WorkoutChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
@@ -290,7 +290,7 @@ extension SyncStore {
     func completeWorkout(_ outcome: OperationOutcome) throws {
         switch outcome {
         case let .workoutSaved(localID, dto):
-            learnDeleted(from: dto.fields.entries)
+            try learnDeleted(from: dto.fields.entries)
             guard let row = try workout(localID) else { return }
             try row.setServer(dto)
             try showQueued(on: row)
