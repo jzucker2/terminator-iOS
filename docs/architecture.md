@@ -276,7 +276,7 @@ copy of that, so anything else with one isn't saved: the form stays open and nam
 deletion the server's workouts or routines tell of first counts at once, and is
 kept with everything else that names the exercise (`SyncStore.learnDeleted`). Starting a workout from a past one leaves
 out those marked and those whose delete waits, never one only missing here: the exercises may have been read before the
-workout was (`WorkoutLastTime`). Weights are kilograms everywhere but on screen, and one left as it was in the form goes
+workout was (`WorkoutLastTime`, which reads on a context of its own, off the main thread: each workout is JSON to decode). Weights are kilograms everywhere but on screen, and one left as it was in the form goes
 back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`).
 
 An activity has one workout at most, so the order in which workouts are attached and detached

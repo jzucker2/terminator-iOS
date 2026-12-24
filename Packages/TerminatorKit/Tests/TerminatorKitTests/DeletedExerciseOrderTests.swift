@@ -389,6 +389,43 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(onServer("Older")?.entries.first?.sets.count == squat.sets.count + (isEdited ? 1 : 0))
     }
 
+    /// Several at once, some made here and known by two ids, one never here: each is marked in all that name it.
+    @Test func severalDeletionsLearnedAtOnce() async throws {
+        let engine = try await makeEngine()
+        var made: [WorkoutEntry] = []
+        for name in ["One", "Two", "Three"] {
+            let id = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: name))
+            made.append(WorkoutEntry(exerciseID: id, name: name, kind: "exercise", sets: [WorkoutSet(reps: 1)]))
+        }
+        await engine.sync()
+        let never = WorkoutEntry(exerciseID: UUID(), name: "Never", kind: "exercise", sets: [WorkoutSet(reps: 1)])
+        server.isOffline = true
+        let squat = try entry("Barbell Squat")
+        // Not sent yet, so by the local ids, but for the last.
+        let id = try await engine.store.addWorkout(WorkoutFields(name: "Old", doneOn: today, entries: [squat] + made + [never]))
+        let rows = try ModelContext(container).fetch(FetchDescriptor<CachedExercise>())
+        let told = try made.dropLast().map { entry in
+            var told = entry
+            told.exerciseID = try #require(rows.first { $0.localID == entry.exerciseID }?.remoteID)
+            told.exerciseDeleted = true
+            return told
+        }
+        var neverTold = never
+        neverTold.exerciseDeleted = true
+        try await engine.store.applyRoutines([RoutineDTO(id: UUID(), fields: RoutineFields(name: "Told", entries: told + [neverTold]))])
+
+        let marked = try row("Old").fields.entries
+        #expect(marked.map(\.exerciseDeleted) == [false, true, true, false, true])
+        #expect(marked[1...2].map(\.exerciseID) == told.map(\.exerciseID))
+        #expect(try again("Old").leftOut == ["One", "Two", "Never"])
+        let left = try ModelContext(container).fetch(FetchDescriptor<CachedExercise>()).filter { $0.source == ExerciseWords.own }
+        #expect(left.map(\.fields.name) == ["Three"])
+        guard case let .addWorkout(_, sent, _) = try ModelContext(container).fetch(FetchDescriptor<PendingOperation>())
+            .compactMap(\.operation).first(where: { $0.entityKey.starts(with: OutboxOperation.workoutKey(id)) })
+        else { Issue.record("its add isn't queued"); return }
+        #expect(sent.entries.map(\.exerciseDeleted) == [false, true, true, false, true])
+    }
+
     /// Kept with why, it can't be sent again as it is, only without what's deleted.
     @Test func aRefusedWorkoutIsPutRightWithoutTheDeletedExercise() async throws {
         let engine = try await makeEngine()

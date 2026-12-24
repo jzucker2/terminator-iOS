@@ -9,6 +9,13 @@ extension AppModel {
         try await engine?.readWorkoutsIfMissing() ?? false
     }
 
+    /// Has `look` look at what's cached, and again once the workouts are first read. Quietly: when they
+    /// can't be, there's only less to see.
+    func lookAtWorkouts(_ look: @MainActor @Sendable () async -> Void) async {
+        guard let engine else { return await look() }
+        await engine.lookAtWorkouts(look)
+    }
+
     /// Reads the latest again; returns whether there are older ones to read.
     func refreshWorkouts() async throws -> Bool {
         try await engine?.refreshWorkouts() ?? false

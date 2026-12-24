@@ -46,14 +46,15 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
-- [ ] **Look through past workouts off the main thread**: the form reads up to 200 workouts there to offer
-  those to start from and each exercise's last sets (`WorkoutLastTime`), and looks again after asking the server even when
-  nothing new came. On a Mac, with 200 of one name, each look took about 20 ms at 8 exercises of 4 sets and
-  150 ms at 50 of 10; measure it on a phone first.
 - [ ] **Log a workout as you go**: tick off each set as it's done, with a rest timer. The biggest of
-  these. To decide: how it's kept while it's under way (closing the app mustn't lose it, which may
-  need a new schema version), how long rests are and where that's set, how the timer shows with the
-  phone locked (a Live Activity, a notification), and what's sent if it's never finished.
+  these. To decide before starting (what's suggested isn't decided):
+  - **The rest timer with the phone locked**: a Live Activity (suggested), a notification when the rest
+    ends, or only in the app.
+  - **How long rests are**: one setting for every exercise, changed during a workout if need be (suggested
+    to start with), or one for each exercise.
+  - **One that isn't finished**: kept on the phone until it's finished or discarded, also when the app is
+    closed, with nothing sent before then (suggested). Keeping it may need a new schema version, whose
+    options are to be gone over first.
 - [ ] **Pictures of exercises and poses**, once the server has them (on its roadmap: users' own
   first). To decide then: how many to keep on the phone for offline.
 - [ ] **Instructions for the built-in exercises**, once the server has them (on its roadmap); poses
@@ -227,6 +228,10 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Look through past workouts off the main thread** (0.51.1): a workout's form looks for those to start from
+  and each exercise's last sets in the background, stops when others are asked for, and looks again only when it
+  has read workouts from the server. Not timed on a phone. Also, several exercises found to be deleted at once
+  are marked in one pass over the workouts, not one each: on a Mac, 8 with 500 workouts take 0.11 seconds, from 0.91.
 - [x] **Settings keeps the app busy as it opens** (0.49.1): on CI, the app was sometimes busy for about five
   minutes after the tap that opens Settings. How it's opened was the likely cause, and ten runs since
   the change have had no such stall ([Testing](testing.md), "Known flakes").
