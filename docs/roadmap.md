@@ -46,6 +46,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
+- [ ] **Look through past workouts off the main thread**: the form reads up to 200 workouts there to offer
+  those to start from and each exercise's last sets (`WorkoutLastTime`), and looks again after asking the server even when
+  nothing new came. On a Mac, with 200 of one name, each look took about 20 ms at 8 exercises of 4 sets and
+  150 ms at 50 of 10; measure it on a phone first.
 - [ ] **Log a workout as you go**: tick off each set as it's done, with a rest timer. The biggest of
   these. To decide: how it's kept while it's under way (closing the app mustn't lose it, which may
   need a new schema version), how long rests are and where that's set, how the timer shows with the

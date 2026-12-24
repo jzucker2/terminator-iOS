@@ -98,4 +98,77 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(sent.activityID == (second == .attach ? run : nil) && sent.note == (second == .note ? "Later" : nil))
         #expect(try row("A").syncState == .synced && row("A").fields.entries.count == 1)
     }
+
+    private func again(_ name: String) throws -> (entries: [WorkoutEntry], leftOut: [String]) {
+        try WorkoutLastTime.again(try row(name).fields, in: ModelContext(container))
+    }
+
+    /// Left out from when it's deleted here until the server says so, in one sent or not, and what's
+    /// left can be saved. `isStored`: whether the server ever had the exercise.
+    @Test(arguments: [false, true], [false, true])
+    func aDeletedExerciseIsLeftOutThroughout(isStored: Bool, hasLibrary: Bool) async throws {
+        let engine = try await makeEngine()
+        if hasLibrary { try await engine.refreshExercises() }
+        if !isStored { server.isOffline = true }
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        let entries = [
+            try entry("Barbell Squat"), WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])
+        ]
+        try await engine.store.addWorkout(WorkoutFields(name: "Old", doneOn: today, entries: entries))
+        await engine.sync()
+        #expect(try again("Old").leftOut.isEmpty)
+        server.isOffline = true
+        try await engine.store.deleteExercise(mine)
+        #expect(try again("Old").leftOut == ["Mine"])
+        server.isOffline = false
+        await engine.sync(pull: false)  // the delete's sent, and nothing's been read since
+        #expect(try again("Old").leftOut == ["Mine"])
+        let kept = try again("Old").entries
+        try await engine.store.addWorkout(WorkoutFields(name: "Again", doneOn: today, entries: kept))
+        await engine.sync()
+        #expect(onServer("Again")?.entries.map(\.name) == ["Barbell Squat"])
+    }
+
+    /// Undoing a change to a library exercise is sent as a delete, but the exercise is still there.
+    @Test func aLibraryExerciseWithItsChangesUndoneIsStillDoneAgain() async throws {
+        let engine = try await makeEngine()
+        try await engine.refreshExercises()
+        let squat = try #require(try ModelContext(container).fetch(FetchDescriptor<CachedExercise>()).first {
+            $0.fields.name == "Barbell Squat"
+        })
+        var changed = squat.fields
+        changed.name = "My squat"
+        try await engine.store.updateExercise(squat.localID, from: squat.fields, to: changed)
+        try await engine.store.addWorkout(WorkoutFields(name: "Old", doneOn: today, entries: [try entry("Barbell Squat")]))
+        await engine.sync()
+        server.isOffline = true
+        try await engine.store.deleteExercise(squat.localID)
+        #expect(try again("Old").entries.count == 1)
+        server.isOffline = false
+        await engine.sync()
+        #expect(try again("Old").entries.count == 1 && again("Old").leftOut.isEmpty)
+    }
+
+    /// Added on the web since the exercises were read here, with a workout of it.
+    @Test func aNewerExerciseThanThoseHereCanBeDoneAgain() async throws {
+        let engine = try await makeEngine()
+        try await engine.refreshExercises()
+        let new = ExerciseDTO(
+            id: UUID(), kind: "exercise", source: ExerciseWords.own, fields: ExerciseFields(name: "New"), attribution: nil
+        )
+        server.withState { $0.exercises.theirs[new.id] = new }
+        let id = addOnTheWeb("A")
+        server.withState { state in
+            for index in state.workouts.indices where state.workouts[index].id == id {
+                state.workouts[index].fields.entries = [
+                    WorkoutEntry(exerciseID: new.id, name: "New", kind: "exercise", sets: [WorkoutSet(reps: 3)])
+                ]
+            }
+        }
+        try await engine.refreshWorkouts()
+        #expect(try WorkoutLastTime.startable(in: ModelContext(container)).contains { $0.fields.name == "A" })
+        try await engine.store.addWorkout(WorkoutFields(name: "Again", doneOn: today, entries: try again("A").entries))
+        await engine.sync()
+        #expect(try onServer("Again")?.entries.first?.sets == [WorkoutSet(reps: 3)] && issues().isEmpty)
+    }
 }

@@ -77,22 +77,20 @@ extension StoreSuites {
             #expect(leftOut.isEmpty)
         }
 
-        /// The server says so, or, once the library is here, it isn't in it or its delete waits.
-        @Test func deletedExercisesAreLeftOutAndNamed() throws {
-            let (mine, remote) = (UUID(), UUID())
+        /// The server says so, or its delete waits here, whether the library's been read or not. One that
+        /// just isn't on this phone stays: the exercises may be older here than the workout.
+        @Test(arguments: [false, true]) func deletedExercisesAreLeftOutAndNamed(hasLibrary: Bool) throws {
+            let (mine, remote, going, goingRemote) = (UUID(), UUID(), UUID(), UUID())
             try addExercise(squat)
             try addExercise(mine, remoteID: remote)
-            try addExercise(plank, state: .pendingDelete)
+            try addExercise(going, remoteID: goingRemote, state: .pendingDelete)
+            if hasLibrary { context.insert(CachedExerciseLibrary(version: "1")) }
             let done = WorkoutFields(doneOn: try day(1), entries: [
-                entry(squat, "Squat", reps: 1), entry(plank, "Plank", reps: 1), entry(remote, "Mine", reps: 1),
-                entry(UUID(), "Unknown", reps: 1), entry(sled, "Sled", reps: 1, deleted: true)
+                entry(squat, "Squat", reps: 1), entry(going, "Going", reps: 1), entry(goingRemote, "Going too", reps: 1),
+                entry(remote, "Mine", reps: 1), entry(UUID(), "Newer", reps: 1), entry(sled, "Sled", reps: 1, deleted: true)
             ])
-            var again = try WorkoutLastTime.again(done, in: context)
-            #expect(again.leftOut == ["Sled"])  // the library isn't here: only what's known
-            context.insert(CachedExerciseLibrary(version: "1"))
-            try context.save()
-            again = try WorkoutLastTime.again(done, in: context)
-            #expect(again.entries.map(\.name) == ["Squat", "Mine"] && again.leftOut == ["Plank", "Unknown", "Sled"])
+            let again = try WorkoutLastTime.again(done, in: context)
+            #expect(again.entries.map(\.name) == ["Squat", "Mine", "Newer"] && again.leftOut == ["Going", "Going too", "Sled"])
         }
 
         // MARK: An exercise's last sets

@@ -4,56 +4,63 @@ import SwiftData
 extension SyncStore {
     /// Deletes an exercise's row, the only one that ties its local id to the server's. What names it by
     /// the local one gets the server's first: whatever is still queued, and the workouts and routines
-    /// shown with a change of their own, for their next edit.
+    /// shown with a change of their own, for their next edit. One of the user's own is gone for good, so
+    /// it's also marked so wherever it's named, as the server does.
     func forget(_ row: CachedExercise) throws {
-        if let remote = row.remoteID, remote != row.localID {
-            forgottenExercises[row.localID] = remote
-            try name(row.localID, as: remote)
+        let gone = GoneExercise(localID: row.localID, remoteID: row.remoteID, isTheirOwn: row.source == ExerciseWords.own)
+        if let remote = row.remoteID, remote != row.localID { forgottenExercises[row.localID] = remote }
+        if gone.changesEntries {
+            for queued in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
+                if let changed = queued.operation?.without(gone) { try queued.rewrite(changed) }
+            }
+            for workout in try modelContext.fetch(FetchDescriptor<CachedWorkout>()) {
+                var fields = workout.fields
+                if gone.mark(&fields.entries) { try workout.show(fields) }
+                if var server = workout.server, gone.mark(&server.fields.entries) {
+                    workout.serverData = try JSONCoding.makeEncoder().encode(server)
+                }
+            }
+            for routine in try modelContext.fetch(FetchDescriptor<CachedRoutine>()) {
+                var fields = routine.fields
+                if gone.mark(&fields.entries) { try routine.show(fields) }
+            }
         }
         modelContext.delete(row)
     }
+}
 
-    private func name(_ local: UUID, as remote: UUID) throws {
-        for queued in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
-            if let renamed = queued.operation?.naming(local, as: remote) { try queued.rewrite(renamed) }
+private struct GoneExercise {
+    var localID: UUID
+    var remoteID: UUID?
+    var isTheirOwn: Bool
+
+    var changesEntries: Bool { isTheirOwn || (remoteID != nil && remoteID != localID) }
+
+    /// Whether it was in any.
+    func mark(_ entries: inout [WorkoutEntry]) -> Bool {
+        var isIn = false
+        for index in entries.indices where [localID, remoteID].contains(entries[index].exerciseID) {
+            entries[index].exerciseID = remoteID ?? localID
+            if isTheirOwn { entries[index].exerciseDeleted = true }
+            isIn = true
         }
-        let synced = SyncState.synced.rawValue
-        for row in try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.syncStateRaw != synced })) {
-            var fields = row.fields
-            if fields.entries.name(local, as: remote) { try row.show(fields) }
-        }
-        for row in try modelContext.fetch(FetchDescriptor<CachedRoutine>(predicate: #Predicate { $0.syncStateRaw != synced })) {
-            var fields = row.fields
-            if fields.entries.name(local, as: remote) { try row.show(fields) }
-        }
+        return isIn
     }
 }
 
 private extension OutboxOperation {
-    /// With the exercise by its server's id; nil when it isn't in this one.
-    func naming(_ local: UUID, as remote: UUID) -> OutboxOperation? {
+    /// With the exercise as it's to be named now; nil when it isn't in this one.
+    func without(_ gone: GoneExercise) -> OutboxOperation? {
         switch self {
         case .addWorkout(let id, var fields, let routine):
-            fields.entries.name(local, as: remote) ? .addWorkout(localID: id, fields: fields, routineID: routine) : nil
+            gone.mark(&fields.entries) ? .addWorkout(localID: id, fields: fields, routineID: routine) : nil
         case .updateWorkout(let id, var change):
-            change.fields.entries.name(local, as: remote) ? .updateWorkout(localID: id, change: change) : nil
+            gone.mark(&change.fields.entries) ? .updateWorkout(localID: id, change: change) : nil
         case .addRoutine(let id, var fields, let workout):
-            fields.entries.name(local, as: remote) ? .addRoutine(localID: id, fields: fields, workoutID: workout) : nil
+            gone.mark(&fields.entries) ? .addRoutine(localID: id, fields: fields, workoutID: workout) : nil
         case .updateRoutine(let id, var change):
-            change.fields.entries.name(local, as: remote) ? .updateRoutine(localID: id, change: change) : nil
+            gone.mark(&change.fields.entries) ? .updateRoutine(localID: id, change: change) : nil
         default: nil
         }
-    }
-}
-
-private extension [WorkoutEntry] {
-    /// Whether any was.
-    mutating func name(_ local: UUID, as remote: UUID) -> Bool {
-        var isNamed = false
-        for index in indices where self[index].exerciseID == local {
-            self[index].exerciseID = remote
-            isNamed = true
-        }
-        return isNamed
     }
 }

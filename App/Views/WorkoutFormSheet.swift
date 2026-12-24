@@ -38,6 +38,8 @@ struct WorkoutFormSheet: View {
     @State private var startedFrom: (id: UUID, name: String)?
     /// The past one it was filled in from, and its exercises that can't be logged any more.
     @State private var startedAgain: StartedAgain?
+    /// The exercises of the past one last picked, when every one has been deleted since.
+    @State private var nothingLeft: [String] = []
     /// Those offered to start from.
     @State private var past: [CachedWorkout] = []
     @State private var lastSets: [UUID: LastSets] = [:]
@@ -125,7 +127,7 @@ struct WorkoutFormSheet: View {
             }
         } else if wantedRoutine != nil {
             Section { ProgressView("Getting the routine…") }
-        } else if entries.isEmpty, !routines.isEmpty || !past.isEmpty {
+        } else if entries.isEmpty, !routines.isEmpty || !past.isEmpty || !nothingLeft.isEmpty {
             Section {
                 if !routines.isEmpty {
                     Menu {
@@ -147,6 +149,10 @@ struct WorkoutFormSheet: View {
                     }
                     .accessibilityIdentifier("workout.past")
                 }
+            } footer: {
+                if !nothingLeft.isEmpty {
+                    Text("Nothing to fill in from that workout: deleted since, \(nothingLeft.formatted(.list(type: .and))).")
+                }
             }
         }
     }
@@ -159,10 +165,8 @@ struct WorkoutFormSheet: View {
     private func start(again workout: CachedWorkout) {
         let fields = workout.fields
         guard let (done, leftOut) = try? WorkoutLastTime.again(fields, in: context) else { return }
-        guard !done.isEmpty else {
-            error = "Its exercises have been deleted since, so there's nothing to fill in."
-            return
-        }
+        nothingLeft = done.isEmpty ? leftOut : []
+        if done.isEmpty { return }
         if name.isEmpty { name = fields.name ?? "" }
         entries = done.map { WorkoutEntryDraft($0, units: units) }
         startedAgain = StartedAgain(fields: fields, leftOut: leftOut)
@@ -193,6 +197,7 @@ struct WorkoutFormSheet: View {
         entries = fields.entries.map { WorkoutEntryDraft($0, units: units) }
         startedFrom = (routine.localID, fields.name)
         startedAgain = nil
+        nothingLeft = []
         wantedRoutine = nil
     }
 

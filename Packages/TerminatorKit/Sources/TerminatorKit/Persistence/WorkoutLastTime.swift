@@ -79,13 +79,14 @@ public enum WorkoutLastTime {
         return wanted
     }
 
-    /// Whether an entry's exercise can go in a new workout, as far as is known here.
+    /// Whether an entry's exercise can go in a new workout: not one deleted, on the server or here with
+    /// that still to be sent. One that isn't on this phone can: the exercises may have been read before
+    /// the workout was, and the workout says when one's been deleted (``SyncStore/forget(_:)``).
     private static func exercisesThere(in context: ModelContext) throws -> (WorkoutEntry) -> Bool {
-        guard try context.fetchCount(FetchDescriptor<CachedExerciseLibrary>()) > 0 else { return { !$0.exerciseDeleted } }
-        let ids = Set(try context.fetch(FetchDescriptor<CachedExercise>(predicate: CachedExercise.visible)).flatMap {
-            [$0.localID, $0.remoteID].compactMap(\.self)
-        })
-        return { !$0.exerciseDeleted && ids.contains($0.exerciseID) }
+        let deleted = SyncState.pendingDelete.rawValue
+        let going = try context.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate { $0.syncStateRaw == deleted }))
+        let ids = Set(going.flatMap { [$0.localID, $0.remoteID].compactMap(\.self) })
+        return { !$0.exerciseDeleted && !ids.contains($0.exerciseID) }
     }
 }
 
