@@ -270,7 +270,8 @@ sets always whole, as the server replaces them. A workout names its exercises by
 swapped for the server's as it's sent (`SyncStore.workoutToSend`): one made offline and used at once
 was sent before it. Once its own delete is sent nothing ties the two ids any more, so before an
 exercise's row goes, what's still queued or shown unsent gets the server's (`SyncStore.forget`), and
-it's marked as deleted in the workouts here, as the server marks it. Starting a workout from a past one leaves
+it's marked as deleted in the workouts and routines here, as the server marks it, and in what a form opened
+before then saves (`SyncStore.markingDeleted`). Starting a workout from a past one leaves
 out those marked and those whose delete waits, never one only missing here: the exercises may have been read before the
 workout was (`WorkoutLastTime`). Weights are kilograms everywhere but on screen, and one left as it was in the form goes
 back exactly as it came, not as the rounded pounds shown (`WorkoutSetDraft`).

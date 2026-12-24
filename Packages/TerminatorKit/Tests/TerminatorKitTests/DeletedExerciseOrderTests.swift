@@ -129,6 +129,81 @@ extension StoreSuites.WorkoutSyncTests {
         #expect(onServer("Again")?.entries.map(\.name) == ["Barbell Squat"])
     }
 
+    /// Its form was opened before the exercise's delete was sent, and changes something else after. The delete
+    /// is made here, or found out from the server.
+    @Test(arguments: [false, true], [false, true])
+    func anEditFromAnOlderFormKeepsTheDeletion(hasLibrary: Bool, isElsewhere: Bool) async throws {
+        let engine = try await makeEngine()
+        if hasLibrary { try await engine.refreshExercises() }
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        await engine.sync()
+        let entries = [
+            try entry("Barbell Squat"), WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])
+        ]
+        try await engine.store.addWorkout(WorkoutFields(name: "Old", doneOn: today, entries: entries))
+        try await engine.store.addRoutine(RoutineFields(name: "Old", entries: entries))
+        await engine.sync()
+        let (workout, before) = (try row("Old").localID, try row("Old").fields)
+        let routine = try #require(try routineRow("Old"))
+        let (routineID, routineBefore) = (routine.localID, routine.fields)
+        if isElsewhere {
+            let remote = try #require(server.withState { $0.exercises.theirs.values.first { $0.fields.name == "Mine" }?.id })
+            server.withState { $0.exercises.theirs[remote] = nil }
+            try await engine.refreshExercises()
+            try await engine.refreshWorkouts()
+        } else {
+            try await engine.store.deleteExercise(mine)
+            await engine.sync(pull: false)
+        }
+        server.isOffline = true
+        var after = before
+        after.entries[0].sets.append(WorkoutSet(reps: 3))
+        try await engine.store.updateWorkout(workout, from: before, to: after)
+        #expect(try again("Old").leftOut == ["Mine"])
+        var routineAfter = routineBefore
+        routineAfter.entries[0].sets.append(WorkoutSet(reps: 3))
+        try await engine.store.updateRoutine(routineID, from: routineBefore, to: routineAfter)
+        #expect(try routineRow("Old")?.fields.entries.map(\.exerciseDeleted) == [false, true])
+        // From a form that's as old: logged as the routine's, which may still have it.
+        try await engine.store.addWorkout(
+            WorkoutFields(name: "Logged", doneOn: today, entries: routineBefore.entries), fromRoutine: routineID
+        )
+        try await engine.store.addWorkout(WorkoutFields(name: "Again", doneOn: today, entries: try again("Old").entries))
+        server.isOffline = false
+        for _ in 0..<2 { await engine.sync() }
+        #expect(try issues().isEmpty && queued() == 0)
+        #expect(onServer("Old")?.entries.first?.sets.last?.reps == 3 && onServer("Again")?.entries.count == 1)
+        #expect(onServer("Logged")?.entries.count == 2)
+    }
+
+    /// A new name shows the server's copy of the rest again.
+    @Test(arguments: [false, true]) func renamingARoutineKeepsTheDeletion(hasLibrary: Bool) async throws {
+        let engine = try await makeEngine()
+        if hasLibrary { try await engine.refreshExercises() }
+        let mine = try await engine.store.addExercise(kind: "exercise", ExerciseFields(name: "Mine"))
+        let set = WorkoutEntry(exerciseID: mine, name: "Mine", kind: "exercise", sets: [WorkoutSet(reps: 17)])
+        try await engine.store.addRoutine(RoutineFields(name: "Old", entries: [set]))
+        await engine.sync()
+        try await engine.store.deleteExercise(mine)
+        await engine.sync(pull: false)
+        server.isOffline = true
+        let routine = try #require(try routineRow("Old"))
+        let id = routine.localID
+        var renamed = routine.fields
+        renamed.name = "New"
+        try await engine.store.updateRoutine(id, from: routine.fields, to: renamed)
+        let shown = try #require(try routineRow("New")).fields
+        #expect(shown.entries.map(\.exerciseDeleted) == [true])
+        try await engine.store.addWorkout(WorkoutFields(name: "Logged", doneOn: today, entries: shown.entries), fromRoutine: id)
+        server.isOffline = false
+        for _ in 0..<2 { await engine.sync() }
+        #expect(try issues().isEmpty && onServer("Logged")?.entries.count == 1)
+    }
+
+    private func routineRow(_ name: String) throws -> CachedRoutine? {
+        try ModelContext(container).fetch(FetchDescriptor<CachedRoutine>()).first { $0.fields.name == name }
+    }
+
     /// Undoing a change to a library exercise is sent as a delete, but the exercise is still there.
     @Test func aLibraryExerciseWithItsChangesUndoneIsStillDoneAgain() async throws {
         let engine = try await makeEngine()

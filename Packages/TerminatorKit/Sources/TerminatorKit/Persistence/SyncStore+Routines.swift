@@ -59,7 +59,8 @@ extension SyncStore {
     @discardableResult
     public func addRoutine(_ fields: RoutineFields, localID: UUID = UUID(), fromWorkout workoutID: UUID? = nil) throws -> UUID {
         if try isStored(#Predicate<CachedRoutine> { $0.localID == localID }) { return localID }
-        let tidy = try RoutineRules.validated(fields)
+        var tidy = try RoutineRules.validated(fields)
+        tidy.entries = markingDeleted(tidy.entries, asIn: try workoutID.flatMap { try workout($0)?.fields.entries } ?? [])
         let library = RoutineDTO.library, deleted = SyncState.pendingDelete.rawValue
         let theirs = try modelContext.fetchCount(FetchDescriptor<CachedRoutine>(
             predicate: #Predicate { $0.source != library && $0.syncStateRaw != deleted }
@@ -88,7 +89,8 @@ extension SyncStore {
         if row.isBuiltIn { throw RoutineRules.builtIn }
         let edit = RoutineChange(from: old, to: new)
         let shown = row.fields
-        let tidy = try RoutineRules.validated(edit.applied(to: shown), changed: edit.changed)
+        var tidy = try RoutineRules.validated(edit.applied(to: shown), changed: edit.changed)
+        tidy.entries = markingDeleted(tidy.entries, asIn: shown.entries)
         let change = RoutineChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
         var whole = change
@@ -211,7 +213,7 @@ extension SyncStore {
         if let row = try routine(localID) { modelContext.delete(row) }
     }
 
-    private func routine(_ localID: UUID) throws -> CachedRoutine? {
+    func routine(_ localID: UUID) throws -> CachedRoutine? {
         let target = localID
         return try modelContext.fetch(FetchDescriptor<CachedRoutine>(predicate: #Predicate { $0.localID == target })).first
     }

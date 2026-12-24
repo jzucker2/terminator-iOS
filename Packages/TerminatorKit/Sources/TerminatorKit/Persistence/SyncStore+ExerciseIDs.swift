@@ -9,23 +9,41 @@ extension SyncStore {
     func forget(_ row: CachedExercise) throws {
         let gone = GoneExercise(localID: row.localID, remoteID: row.remoteID, isTheirOwn: row.source == ExerciseWords.own)
         if let remote = row.remoteID, remote != row.localID { forgottenExercises[row.localID] = remote }
-        if gone.changesEntries {
-            for queued in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
-                if let changed = queued.operation?.without(gone) { try queued.rewrite(changed) }
-            }
-            for workout in try modelContext.fetch(FetchDescriptor<CachedWorkout>()) {
-                var fields = workout.fields
-                if gone.mark(&fields.entries) { try workout.show(fields) }
-                if var server = workout.server, gone.mark(&server.fields.entries) {
-                    workout.serverData = try JSONCoding.makeEncoder().encode(server)
-                }
-            }
-            for routine in try modelContext.fetch(FetchDescriptor<CachedRoutine>()) {
-                var fields = routine.fields
-                if gone.mark(&fields.entries) { try routine.show(fields) }
+        if gone.isTheirOwn { deletedExercises.formUnion([row.localID, row.remoteID].compactMap(\.self)) }
+        if gone.changesEntries { try mark(gone) }
+        modelContext.delete(row)
+    }
+
+    /// Everywhere it's named: what's queued, what's shown, and the server's copies kept to show again.
+    private func mark(_ gone: GoneExercise) throws {
+        for queued in try modelContext.fetch(FetchDescriptor<PendingOperation>()) {
+            if let changed = queued.operation?.without(gone) { try queued.rewrite(changed) }
+        }
+        for workout in try modelContext.fetch(FetchDescriptor<CachedWorkout>()) {
+            var fields = workout.fields
+            if gone.mark(&fields.entries) { try workout.show(fields) }
+            if var server = workout.server, gone.mark(&server.fields.entries) {
+                workout.serverData = try JSONCoding.makeEncoder().encode(server)
             }
         }
-        modelContext.delete(row)
+        for routine in try modelContext.fetch(FetchDescriptor<CachedRoutine>()) {
+            var fields = routine.fields
+            if gone.mark(&fields.entries) { try routine.show(fields) }
+            if var server = routine.server, gone.mark(&server.fields.entries) {
+                routine.serverData = try JSONCoding.makeEncoder().encode(server)
+            }
+        }
+    }
+
+    /// Entries from a form, which may have been opened before an exercise in them was deleted, with what's
+    /// known now: those deleted here, and those `current` (what's shown, or what it's copied from) says are.
+    func markingDeleted(_ entries: [WorkoutEntry], asIn current: [WorkoutEntry] = []) -> [WorkoutEntry] {
+        let known = deletedExercises.union(current.filter(\.exerciseDeleted).map(\.exerciseID))
+        return entries.map { entry in
+            var marked = entry
+            if known.contains(entry.exerciseID) { marked.exerciseDeleted = true }
+            return marked
+        }
     }
 }
 

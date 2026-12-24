@@ -21,6 +21,9 @@ public actor SyncStore {
     /// The server's ids of exercises whose rows have gone since the app opened, by their local ones: a
     /// form opened before that still has the local one. See ``forget(_:)``.
     var forgottenExercises: [UUID: UUID] = [:]
+    /// Either id of the user's own exercises deleted since the app opened, for the same forms. See
+    /// ``markingDeleted(_:asIn:)``.
+    var deletedExercises: Set<UUID> = []
     /// Its ``PendingOperation/lastError`` before this try.
     var errorBefore: String?
     /// Renames and edits the server refused since launch, by activity, for telling the user at

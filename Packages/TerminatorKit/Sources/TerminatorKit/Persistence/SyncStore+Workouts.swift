@@ -118,6 +118,7 @@ extension SyncStore {
         if try isStored(#Predicate<CachedWorkout> { $0.localID == localID }) { return localID }
         var tidy = try WorkoutRules.validated(fields, today: try accountDay(now, serverTimeZone))
         tidy.startedFrom = routineID
+        tidy.entries = markingDeleted(tidy.entries, asIn: try routineID.flatMap { try routine($0)?.fields.entries } ?? [])
         try checkIsFree(tidy.activityID, for: localID)
         try saveAdd {
             modelContext.insert(try CachedWorkout(localID: localID, fields: tidy, createdAt: now))
@@ -142,7 +143,8 @@ extension SyncStore {
         let shown = row.fields
         if edit.changed.contains(.activityID) { try checkIsFree(new.activityID, for: localID) }
         if row.refusal != nil {
-            let tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
+            var tidy = try WorkoutRules.validated(edit.applied(to: shown), today: try accountDay(now, serverTimeZone))
+            tidy.entries = markingDeleted(tidy.entries, asIn: shown.entries)
             try row.show(tidy)
             row.refusal = nil
             let copied = try hasDeletedExercise(tidy.entries) ? tidy.startedFrom : nil
@@ -156,7 +158,8 @@ extension SyncStore {
             return
         }
         let today = try accountDay(now, serverTimeZone)
-        let tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
+        var tidy = try WorkoutRules.validated(edit.applied(to: shown), changed: edit.changed, today: today)
+        tidy.entries = markingDeleted(tidy.entries, asIn: shown.entries)
         let change = WorkoutChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
         // Attaching or detaching it goes on its own, so a refusal undoes nothing else.
@@ -337,7 +340,7 @@ extension SyncStore {
         for later in try operations(withPrefix: OutboxOperation.workoutKey(localID)) { modelContext.delete(later) }
     }
 
-    private func workout(_ localID: UUID) throws -> CachedWorkout? {
+    func workout(_ localID: UUID) throws -> CachedWorkout? {
         let target = localID
         return try modelContext.fetch(FetchDescriptor<CachedWorkout>(predicate: #Predicate { $0.localID == target })).first
     }
