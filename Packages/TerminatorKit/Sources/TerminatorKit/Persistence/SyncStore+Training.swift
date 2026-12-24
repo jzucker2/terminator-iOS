@@ -7,9 +7,9 @@ extension SyncStore {
     public func applyTrainingChanges(_ changes: ChangesDTO) throws {
         let exercises = Set(changes.deleted.exercises), workouts = Set(changes.deleted.workouts)
         if !exercises.isEmpty {
-            for row in try modelContext.fetch(FetchDescriptor<CachedExercise>()) where row.syncState == .synced {
-                if let id = row.remoteID, exercises.contains(id) { try forget(row) }
-            }
+            try forget(modelContext.fetch(FetchDescriptor<CachedExercise>()).filter { row in
+                row.syncState == .synced && row.remoteID.map(exercises.contains) ?? false
+            })
         }
         if !workouts.isEmpty {
             for row in try modelContext.fetch(FetchDescriptor<CachedWorkout>()) where row.syncState == .synced {

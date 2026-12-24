@@ -7,21 +7,42 @@ public struct LastSets: Equatable, Sendable {
     public var sets: [WorkoutSet]
 }
 
-/// Starting a workout from one done before, from what's cached.
+/// A workout to start another from.
+public struct PastWorkout: Identifiable, Equatable, Sendable {
+    /// Its local id.
+    public var id: UUID
+    public var fields: WorkoutFields
+}
+
+/// Starting a workout from one done before, from what's cached. Looking through them can take a while
+/// (each is JSON to read), so views use those that take a container, which work off the main thread.
 public enum WorkoutLastTime {
     /// How far back it looks: each workout is JSON to read, and the older one is, the less it says.
     static let workoutsLookedAt = 200
 
     /// The latest of each name, latest first, with an exercise that can be logged still.
-    public static func startable(limit: Int = 10, in context: ModelContext) throws -> [CachedWorkout] {
+    @concurrent public static func startable(in container: ModelContainer) async throws -> [PastWorkout] {
+        try startable(in: ModelContext(container))
+    }
+
+    /// The latest sets of each of these exercises, by the ids given (local or the server's), done by
+    /// `day` in another workout than `workoutID`. One done with no sets isn't told of.
+    @concurrent public static func sets(
+        of exerciseIDs: Set<UUID>, by day: DayKey, except workoutID: UUID? = nil, in container: ModelContainer
+    ) async throws -> [UUID: LastSets] {
+        try sets(of: exerciseIDs, by: day, except: workoutID, in: ModelContext(container))
+    }
+
+    static func startable(limit: Int = 10, in context: ModelContext) throws -> [PastWorkout] {
         let isThere = try exercisesThere(in: context)
         var latest = CachedWorkout.latestFirst
         latest.fetchLimit = workoutsLookedAt
-        var titles: Set<String> = [], found: [CachedWorkout] = []
+        var titles: Set<String> = [], found: [PastWorkout] = []
         for workout in try context.fetch(latest) where found.count < limit {
+            try Task.checkCancellation()
             let fields = workout.fields
             guard fields.entries.contains(where: isThere), titles.insert(fields.title.lowercased()).inserted else { continue }
-            found.append(workout)
+            found.append(PastWorkout(id: workout.localID, fields: fields))
         }
         return found
     }
@@ -36,9 +57,7 @@ public enum WorkoutLastTime {
         return (entries, fields.entries.filter { !isThere($0) }.map(\.name))
     }
 
-    /// The latest sets of each of these exercises, by the ids given (local or the server's), done by
-    /// `day` in another workout than `workoutID`. One done with no sets isn't told of.
-    public static func sets(
+    static func sets(
         of exerciseIDs: Set<UUID>, by day: DayKey, except workoutID: UUID? = nil, in context: ModelContext
     ) throws -> [UUID: LastSets] {
         guard !exerciseIDs.isEmpty else { return [:] }
@@ -52,6 +71,7 @@ public enum WorkoutLastTime {
         var found: [UUID: LastSets] = [:]
         for workout in try context.fetch(latest) where workout.localID != workoutID {
             if found.count == exerciseIDs.count { break }
+            try Task.checkCancellation()  // others are asked for by now
             let fields = workout.fields
             for entry in fields.entries where !entry.sets.isEmpty {
                 for id in wanted[entry.exerciseID] ?? [] where found[id] == nil {

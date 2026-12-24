@@ -67,6 +67,34 @@ extension StoreSuites {
             #expect(try titles() == ["Not sent"])
         }
 
+        // MARK: Off the main thread
+
+        /// As the form asks: what's saved shows at once, though read apart from the views' context.
+        @Test func aViewsLookupsSeeWhatWasJustSaved() async throws {
+            let legs = try add("Legs", on: 1, [entry(squat, "Squat", reps: 1)])
+            let push = try add("Push", on: 5, [entry(squat, "Squat", reps: 5)])
+            let past = try await WorkoutLastTime.startable(in: context.container)
+            #expect(past.map(\.id) == [push, legs] && past.map(\.fields.title) == ["Push", "Legs"])
+            let last = try await WorkoutLastTime.sets(of: [squat], by: day(9), except: push, in: context.container)
+            #expect(last[squat]?.sets.first?.reps == 1)
+        }
+
+        /// The day or the exercises changed while it looked: it stops, rather than answer for the old ones.
+        @Test func aLookupThatsReplacedStops() async throws {
+            try add("Legs", on: 1, [entry(squat, "Squat", reps: 1)])
+            let (container, squat, last) = (context.container, squat, try day(9))
+            let lookup = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await WorkoutLastTime.sets(of: [squat], by: last, in: container)
+            }
+            await #expect(throws: CancellationError.self) { try await lookup.value }
+            let offered = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await WorkoutLastTime.startable(in: container)
+            }
+            await #expect(throws: CancellationError.self) { try await offered.value }
+        }
+
         // MARK: Its exercises
 
         @Test func itsSetsWithoutItsNotesAsNewEntries() throws {

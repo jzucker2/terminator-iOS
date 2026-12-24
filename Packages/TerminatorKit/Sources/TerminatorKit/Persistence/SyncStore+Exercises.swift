@@ -15,7 +15,7 @@ extension SyncStore {
     /// Stores the whole library with the user's own in it: anything else synced goes.
     public func applyExerciseLibrary(_ dtos: [ExerciseDTO], version: String) throws {
         let missing = try storeExercises(dtos, isNewLibrary: true)
-        for row in missing { try forget(row) }
+        try forget(missing)
         try modelContext.delete(model: CachedExerciseLibrary.self)
         modelContext.insert(CachedExerciseLibrary(version: version))
         try modelContext.save()
@@ -24,14 +24,15 @@ extension SyncStore {
     /// Stores all the user added or changed. One of their own not there is deleted; a changed one
     /// not there was undone elsewhere, and its id is returned, for the library's to be read.
     public func applyOwnExercises(_ dtos: [ExerciseDTO]) throws -> [UUID] {
-        var undone: [UUID] = []
+        var undone: [UUID] = [], gone: [CachedExercise] = []
         for row in try storeExercises(dtos) {
             if row.source == ExerciseWords.own {
-                try forget(row)
+                gone.append(row)
             } else if row.source == ExerciseWords.customized, let id = row.remoteID {
                 undone.append(id)
             }
         }
+        try forget(gone)
         try modelContext.save()
         return undone
     }

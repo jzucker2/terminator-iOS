@@ -9,6 +9,11 @@ extension AppModel {
         try await engine?.readWorkoutsIfMissing() ?? false
     }
 
+    /// Whether ``readWorkoutsIfMissing()`` has nothing to read.
+    func hasReadWorkouts() async -> Bool {
+        await engine?.hasReadWorkouts() ?? true
+    }
+
     /// Reads the latest again; returns whether there are older ones to read.
     func refreshWorkouts() async throws -> Bool {
         try await engine?.refreshWorkouts() ?? false

@@ -56,6 +56,11 @@ extension SyncEngine {
         return try await hasOlderWorkouts()
     }
 
+    /// Whether ``readWorkoutsIfMissing()`` has nothing to read.
+    public func hasReadWorkouts() async -> Bool {
+        (try? await workoutsRead()) != nil
+    }
+
     /// Reads the page after what's been read; returns whether there are more.
     @discardableResult
     public func loadOlderWorkouts() async throws -> Bool {

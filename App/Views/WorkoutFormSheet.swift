@@ -41,8 +41,10 @@ struct WorkoutFormSheet: View {
     /// The exercises of the past one last picked, when every one has been deleted since.
     @State private var nothingLeft: [String] = []
     /// Those offered to start from.
-    @State private var past: [CachedWorkout] = []
+    @State private var past: [PastWorkout] = []
     @State private var lastSets: [UUID: LastSets] = [:]
+    /// Goes up when workouts have been read from the server since the form opened.
+    @State private var timesRead = 0
     /// The one to start from, till it's been read.
     @State private var wantedRoutine: UUID?
     @State private var error: String?
@@ -71,8 +73,10 @@ struct WorkoutFormSheet: View {
                 }
             }
             .onAppear(perform: load)
-            .onChange(of: day) { readChoices(); readLastSets() }
-            .onChange(of: entries.map(\.entry.exerciseID)) { readLastSets() }
+            .onChange(of: day) { readChoices() }
+            .task(id: LastSetsAsked(exercises: Set(entries.map(\.entry.exerciseID)), day: DayKey(date: day), timesRead: timesRead)) {
+                await readLastSets()
+            }
             // Its workout may be older than what's been read: then Save says so.
             .task(id: activityID) { if let activityID { await model.loadWorkout(ofActivity: activityID) } }
             .interactiveDismissDisabled(!entries.isEmpty)  // a swipe would lose what's typed
@@ -142,7 +146,7 @@ struct WorkoutFormSheet: View {
                 if !past.isEmpty {
                     Menu {
                         ForEach(past) { workout in
-                            Button("\(workout.fields.title), \(WorkoutWords.day(workout.fields.doneOn))") { start(again: workout) }
+                            Button("\(workout.fields.title), \(WorkoutWords.day(workout.fields.doneOn))") { start(again: workout.fields) }
                         }
                     } label: {
                         wholeRow("Start from last time")
@@ -162,8 +166,7 @@ struct WorkoutFormSheet: View {
         Text(title).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
     }
 
-    private func start(again workout: CachedWorkout) {
-        let fields = workout.fields
+    private func start(again fields: WorkoutFields) {
         guard let (done, leftOut) = try? WorkoutLastTime.again(fields, in: context) else { return }
         nothingLeft = done.isEmpty ? leftOut : []
         if done.isEmpty { return }
@@ -175,20 +178,24 @@ struct WorkoutFormSheet: View {
 
     /// Quietly: without them, or an older one, there's only less to offer.
     private func readPast() async {
-        showPast()
-        _ = try? await model.readWorkoutsIfMissing()
-        showPast()
+        await showPast()
+        guard await !model.hasReadWorkouts(), (try? await model.readWorkoutsIfMissing()) != nil else { return }
+        timesRead += 1
+        await showPast()
     }
 
-    private func showPast() {
-        if workout == nil { past = (try? WorkoutLastTime.startable(in: context)) ?? [] }
-        readLastSets()
+    private func showPast() async {
+        guard workout == nil, let found = try? await WorkoutLastTime.startable(in: context.container) else { return }
+        past = found
     }
 
-    private func readLastSets() {
-        lastSets = (try? WorkoutLastTime.sets(
-            of: Set(entries.map(\.entry.exerciseID)), by: DayKey(date: day), except: workout?.localID, in: context
-        )) ?? [:]
+    /// Asked for others meanwhile, this is cancelled, and those come instead.
+    private func readLastSets() async {
+        let asked = Set(entries.map(\.entry.exerciseID))
+        let found = try? await WorkoutLastTime.sets(
+            of: asked, by: DayKey(date: day), except: workout?.localID, in: context.container
+        )
+        if let found, !Task.isCancelled { lastSets = found }
     }
 
     private func start(from routine: CachedRoutine) {
@@ -246,7 +253,7 @@ struct WorkoutFormSheet: View {
         readChoices()
         entries = shown.entries.map { WorkoutEntryDraft($0, units: units) }
         guard workout == nil else { return }
-        if let again { return start(again: again) }
+        if let again { return start(again: again.fields) }
         let itsOwn = activity.flatMap { rotations.first?.rules.routine(for: $0.presetName ?? $0.displayName) }
         guard let wanted = routineID ?? itsOwn else { return }
         if let routine = routines.first(where: { $0.isKnown(as: wanted) }) { start(from: routine) } else { wantedRoutine = wanted }
@@ -282,4 +289,11 @@ private struct StartedAgain {
     var fields: WorkoutFields
     /// Its exercises that have been deleted since.
     var leftOut: [String]
+}
+
+/// What the last sets shown depend on.
+private struct LastSetsAsked: Equatable {
+    var exercises: Set<UUID>
+    var day: DayKey
+    var timesRead: Int
 }

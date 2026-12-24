@@ -2,16 +2,23 @@ import Foundation
 import SwiftData
 
 extension SyncStore {
-    /// Deletes an exercise's row, the only one that ties its local id to the server's. What names it by
-    /// the local one gets the server's first: whatever is still queued, and the workouts and routines
+    func forget(_ row: CachedExercise) throws { try forget([row]) }
+
+    /// Deletes exercises' rows, the only ones that tie their local ids to the server's. What names one by
+    /// the local id gets the server's first: whatever is still queued, and the workouts and routines
     /// shown with a change of their own, for their next edit. One of the user's own is gone for good, so
-    /// it's also marked so wherever it's named, as the server does.
-    func forget(_ row: CachedExercise) throws {
-        let gone = GoneExercise(localID: row.localID, remoteID: row.remoteID, isTheirOwn: row.source == ExerciseWords.own)
-        if let remote = row.remoteID, remote != row.localID { forgottenExercises[row.localID] = remote }
-        if gone.isTheirOwn { deletedExercises.formUnion([row.localID, row.remoteID].compactMap(\.self)) }
-        if gone.changesEntries { try rewriteEntries(gone.mark) }
-        modelContext.delete(row)
+    /// it's also marked so wherever it's named, as the server does; so are `deleted`, the server's ids of any
+    /// that may have no row. All in one pass, since each reads every workout.
+    func forget(_ rows: [CachedExercise], deleted: Set<UUID> = []) throws {
+        var gone = GoneExercises(deleted: deleted)
+        for row in rows {
+            if let remote = row.remoteID, remote != row.localID { gone.serverIDs[row.localID] = remote }
+            if row.source == ExerciseWords.own { gone.deleted.formUnion([row.localID, row.remoteID].compactMap(\.self)) }
+        }
+        forgottenExercises.merge(gone.serverIDs) { _, new in new }
+        deletedExercises.formUnion(gone.deleted)
+        if !gone.serverIDs.isEmpty || !gone.deleted.isEmpty { try rewriteEntries(gone.mark) }
+        for row in rows { modelContext.delete(row) }
     }
 
     /// Changes entries everywhere: what's queued, what's shown, and the server's copies kept to show again.
@@ -55,21 +62,12 @@ extension SyncStore {
     func learnDeleted(from entries: [WorkoutEntry]) throws {
         let new = Set(entries.filter(\.exerciseDeleted).map(\.exerciseID)).subtracting(deletedExercises)
         guard !new.isEmpty else { return }
-        deletedExercises.formUnion(new)
         let own = ExerciseWords.own, synced = SyncState.synced.rawValue
         let rows = try modelContext.fetch(FetchDescriptor<CachedExercise>(predicate: #Predicate {
             $0.source == own && $0.syncStateRaw == synced
         }))
-        for row in rows where row.remoteID.map(new.contains) ?? false { try forget(row) }
-        // Kept with what names it, for when the app opens again: there may have been no row to forget.
-        try rewriteEntries { entries in
-            var isIn = false
-            for index in entries.indices where new.contains(entries[index].exerciseID) && !entries[index].exerciseDeleted {
-                entries[index].exerciseDeleted = true
-                isIn = true
-            }
-            return isIn
-        }
+        // Also without a row to forget, it's kept with what names it, for when the app opens again.
+        try forget(rows.filter { $0.remoteID.map(new.contains) ?? false }, deleted: new)
     }
 
     /// Those of deleted exercises, or whose delete still waits, which goes before anything saved now.
@@ -96,22 +94,26 @@ extension SyncStore {
     }
 }
 
-private struct GoneExercise {
-    var localID: UUID
-    var remoteID: UUID?
-    var isTheirOwn: Bool
+private struct GoneExercises {
+    /// The server's ids, by the local ones where they differ.
+    var serverIDs: [UUID: UUID] = [:]
+    /// The user's own, by either id.
+    var deleted: Set<UUID>
 
-    var changesEntries: Bool { isTheirOwn || (remoteID != nil && remoteID != localID) }
-
-    /// Whether it was in any.
+    /// Whether it changed any.
     func mark(_ entries: inout [WorkoutEntry]) -> Bool {
-        var isIn = false
-        for index in entries.indices where [localID, remoteID].contains(entries[index].exerciseID) {
-            entries[index].exerciseID = remoteID ?? localID
-            if isTheirOwn { entries[index].exerciseDeleted = true }
-            isIn = true
+        var isChanged = false
+        for index in entries.indices {
+            if let id = serverIDs[entries[index].exerciseID] {
+                entries[index].exerciseID = id
+                isChanged = true
+            }
+            if !entries[index].exerciseDeleted, deleted.contains(entries[index].exerciseID) {
+                entries[index].exerciseDeleted = true
+                isChanged = true
+            }
         }
-        return isIn
+        return isChanged
     }
 }
 
