@@ -147,7 +147,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   second time for "@self changed"; with a filtered query on it (0.48.0's bug) 185 times in five
   seconds and still going; behind a view that holds nothing, once, with that query or not. Fixed that
   way in 0.49.1 (`OpenedScreens.swift`). The stall itself never happened on a Mac, not even with
-  the app held to a fraction of its speed, so only the next runs on CI can confirm it was this.
+  the app held to a fraction of its speed, so only CI could confirm it: the ten runs counted since had none.
 
 - **"Expectation failed: try gear("g1002")?.running == false"**
   (`ProfileSyncTests.aGearSettingTheServerRefusesIsUndoneByThePull`, on 2026-12-22, locally, with the
@@ -221,7 +221,7 @@ slower. Rebalance when they do, in the change that made them drift if you can.
   0.40.1's first run had a 19-second version. The app didn't go idle for 60 seconds after
   `profile.settings` was tapped, and the next step came 87 seconds after that. Four runs make it
   the app's, not the runner's: something keeps the main thread busy when Settings opens on a slow
-  simulator. Not fixed yet; on the roadmap ("Settings keeps the app busy as it opens").
+  simulator. Most likely fixed in 0.49.1: see the entry above.
   **A fifth, in #77's first run (0.43.0)**: `SettingsUITests.testLogOutEverywhereCanBeCancelled`,
   the class's third test, on shard 1. The app was slow before Settings too (4 to 6 seconds a look
   at Profile's bar, against under 1), then didn't go idle for 60 seconds after the tap, and the

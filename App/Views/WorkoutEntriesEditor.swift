@@ -7,11 +7,15 @@ struct WorkoutEntriesEditor: View {
     @Binding var entries: [WorkoutEntryDraft]
     let units: UnitSystem
     var setsMax = WorkoutRules.setsMax
+    /// What each exercise was last done with, by the id its entry has: offered while its sets are blank.
+    var lastSets: [UUID: LastSets] = [:]
     @State private var picking = false
 
     var body: some View {
         ForEach($entries) { $entry in
-            WorkoutEntrySection(entry: $entry, units: units, setsMax: setsMax) { menu(for: entry.id) }
+            WorkoutEntrySection(entry: $entry, units: units, setsMax: setsMax, last: lastSets[entry.entry.exerciseID]) {
+                menu(for: entry.id)
+            }
         }
         Section {
             Button("Add exercises", systemImage: "plus") { picking = true }
@@ -49,6 +53,7 @@ private struct WorkoutEntrySection<Actions: View>: View {
     @Binding var entry: WorkoutEntryDraft
     let units: UnitSystem
     let setsMax: Int
+    let last: LastSets?
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
@@ -77,6 +82,15 @@ private struct WorkoutEntrySection<Actions: View>: View {
                 .accessibilityLabel("Set \(number)")
             }
             .onDelete { entry.sets.remove(atOffsets: $0) }
+            if let last, entry.isBlank {
+                Button { entry.fill(with: last, units: units) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Fill in last time's sets")
+                        Text(WorkoutWords.last(last, units)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("workout.fillIn")
+            }
             if entry.sets.count < setsMax {
                 // Like the last: most sets are.
                 Button("Add set", systemImage: "plus") { entry.sets.append(entry.sets.last?.copy() ?? WorkoutSetDraft()) }

@@ -106,7 +106,9 @@ server's made-up data (`make screenshots`).
 - **Workouts:** log what you did (0.48.0): exercises and poses from the library, each with its sets
   (reps, weight in your units, seconds) and a note, on any day up to today. Log one from an activity's
   page, which then shows it, or on its own from Profile › Workouts, which lists them all. One logged
-  on its own can be attached to one of that day's activities, then or later (0.50.0). It works
+  on its own can be attached to one of that day's activities, then or later (0.50.0), also from the
+  activity's page. Start one from last time, or do an old one again, and it's filled in with what you did;
+  an exercise you add offers its last sets (0.51.0). It works
   offline, and those logged on the web come with each sync (0.49.0). If the server refuses one, it stays on your phone with the reason, to put right and
   save again.
 

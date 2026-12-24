@@ -12,6 +12,7 @@ struct WorkoutDetailView: View {
     @Query private var profiles: [CachedProfile]
     @State private var editing = false
     @State private var savingAsRoutine = false
+    @State private var startingAgain = false
     @State private var confirming = false
     @State private var message: String?
 
@@ -54,6 +55,8 @@ struct WorkoutDetailView: View {
             if let message { Text(message).foregroundStyle(.red) }
             Section {
                 if !fields.entries.isEmpty {
+                    Button("Do it again", systemImage: "arrow.clockwise") { startingAgain = true }
+                        .accessibilityIdentifier("workout.again")
                     Button("Save as a routine", systemImage: "list.bullet.clipboard") { savingAsRoutine = true }
                         .accessibilityIdentifier("workout.saveAsRoutine")
                 }
@@ -69,6 +72,7 @@ struct WorkoutDetailView: View {
                 .accessibilityIdentifier("workout.edit")
         }
         .sheet(isPresented: $editing) { WorkoutFormSheet(workout: workout) }
+        .sheet(isPresented: $startingAgain) { WorkoutFormSheet(workout: nil, again: workout) }
         .sheet(isPresented: $savingAsRoutine) { RoutineFormSheet(start: .workout(workout)) }
         .alert("Delete this workout?", isPresented: $confirming) {
             Button("Cancel", role: .cancel) {}
@@ -97,6 +101,7 @@ struct ActivityWorkoutSection: View {
     let activity: CachedActivity
     let units: UnitSystem
     @Query private var workouts: [CachedWorkout]
+    @Query private var profiles: [CachedProfile]
     @State private var opened: CachedWorkout?
     @State private var adding = false
 
@@ -124,6 +129,12 @@ struct ActivityWorkoutSection: View {
             } else {
                 Button("Log exercises and sets", systemImage: "dumbbell") { adding = true }
                     .accessibilityIdentifier("activity.logWorkout")
+                if let start = activity.startDate {
+                    AttachWorkoutMenu(
+                        activityID: activity.remoteID,
+                        day: WorkoutRules.day(of: start, timeZone: model.workoutTimeZone(profiles.first))
+                    )
+                }
             }
         }
         .task(id: activity.remoteID) { await model.loadWorkout(ofActivity: activity.remoteID) }
@@ -132,6 +143,53 @@ struct ActivityWorkoutSection: View {
             NavigationStack {
                 WorkoutDetailView(workout: workout, linksActivity: false)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { opened = nil } } }
+            }
+        }
+    }
+}
+
+/// The day's workouts that aren't any activity's, to say that one of them was this one.
+private struct AttachWorkoutMenu: View {
+    @Environment(AppModel.self) private var model
+    let activityID: UUID
+    @Query private var workouts: [CachedWorkout]
+    @State private var isAttaching = false
+    @State private var problem: String?
+
+    init(activityID: UUID, day: DayKey) {
+        self.activityID = activityID
+        _workouts = Query(CachedWorkout.withoutActivity(on: day))
+    }
+
+    var body: some View {
+        if !workouts.isEmpty {
+            Menu("Attach a workout from that day", systemImage: "link") {
+                ForEach(workouts) { workout in
+                    Button { attach(workout) } label: {
+                        Text(workout.fields.title)
+                        if let summary = workout.fields.summary { Text(summary) }
+                    }
+                }
+            }
+            .disabled(isAttaching)
+            .accessibilityIdentifier("activity.attachWorkout")
+        }
+        if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+    }
+
+    private func attach(_ workout: CachedWorkout) {
+        guard !isAttaching else { return }
+        isAttaching = true
+        let (id, before) = (workout.localID, workout.fields)
+        var after = before
+        after.activityID = activityID
+        Task {
+            defer { isAttaching = false }
+            do {
+                problem = nil
+                try await model.updateWorkout(id, from: before, to: after)
+            } catch {
+                problem = error.localizedDescription
             }
         }
     }

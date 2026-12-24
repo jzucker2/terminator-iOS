@@ -136,6 +136,11 @@ enum WorkoutWords {
     static func day(_ day: DayKey) -> String {
         day.date()?.formatted(.dateTime.weekday().day().month().year()) ?? day.rawValue
     }
+
+    /// "Mon, Dec 21, 2026: 5 × 60 kg, 5 × 62.5 kg"
+    static func last(_ last: LastSets, _ units: UnitSystem) -> String {
+        day(last.day) + ": " + last.sets.map { WorkoutRules.text($0, units) }.joined(separator: ", ")
+    }
 }
 
 /// The exercises done with their sets, and the credit of any poses among them.
