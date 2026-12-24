@@ -10,13 +10,6 @@ priority; **Done** is newest release first, each with the release it shipped in.
 Flaky tests disabled until they're fixed (AGENTS.md, "UI tests must not be flaky"): each with
 where it fails, how, since when, and what it covered. None at the moment.
 
-### Test speed
-
-- [ ] **Settings keeps the app busy as it opens** (CI only, from 0.36.0): sometimes, on a slow runner,
-  the app was busy for about five minutes after the tap that opens Settings. 0.49.1 changed how it's opened, which is
-  the likely cause (Done). What's left: watch the next runs, and take this out once about ten have
-  passed with no stall there; if one comes, read its samples (`test-results-<shard>`).
-
 ### Look and feel
 
 - [ ] **Go over the activity's page** (`ActivityDetailView`) on a small phone and an iPad: the
@@ -53,13 +46,10 @@ where it fails, how, since when, and what it covered. None at the moment.
 
 ### Exercises and yoga poses
 
-- [ ] **Attach from the activity's page**: an activity without a workout could offer that day's
-  workouts that have no activity, beside "Log exercises and sets". (0.50.0 attaches one from the
-  workout's form.) Small, and nothing needed from the server.
-- [ ] **Start a workout from last time**: filled in with the sets done the last time, as a routine
-  fills it in with those to aim for. To decide: the last workout whole, each exercise's last sets as
-  it's added, or both; and what's offered first now that routines exist. The phone may not have
-  read a workout that old: then it needs the network.
+- [ ] **Look through past workouts off the main thread**: the form reads up to 200 workouts there to offer
+  those to start from and each exercise's last sets (`WorkoutLastTime`), and looks again after asking the server even when
+  nothing new came. On a Mac, with 200 of one name, each look took about 20 ms at 8 exercises of 4 sets and
+  150 ms at 50 of 10; measure it on a phone first.
 - [ ] **Log a workout as you go**: tick off each set as it's done, with a rest timer. The biggest of
   these. To decide: how it's kept while it's under way (closing the app mustn't lose it, which may
   need a new schema version), how long rests are and where that's set, how the timer shows with the
@@ -237,6 +227,16 @@ logs directly from the Collector.
 
 ## Done
 
+- [x] **Settings keeps the app busy as it opens** (0.49.1): on CI, the app was sometimes busy for about five
+  minutes after the tap that opens Settings. How it's opened was the likely cause, and ten runs since
+  the change have had no such stall ([Testing](testing.md), "Known flakes").
+- [x] **Start a workout from last time** (0.51.0): a new workout can be filled in from a past one, the latest
+  of each name ("Start from last time", under the routines, or "Do it again" on a workout's page), and
+  each exercise added offers the sets it was last done with, to fill in with a tap. Nothing is filled in
+  unasked. Notes stay behind, since they were about that day, and exercises deleted since are left out and named. It
+  goes by the workouts this phone has read, so it works offline.
+- [x] **Attach from the activity's page** (0.51.0): an activity without a workout offers that day's workouts
+  that have no activity, beside "Log exercises and sets".
 - [x] **Attach a workout to an activity** (0.50.0): a workout logged on its own can be given its activity,
   when it's logged or later: the form offers that day's activities that have no workout yet, and
   "None" takes it off again. It works offline, and changes to what's attached reach the server in the

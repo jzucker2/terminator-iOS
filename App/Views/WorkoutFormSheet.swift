@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import TerminatorKit
 
-/// Logs a workout, for an activity or on its own, from a routine or not, or changes one.
+/// Logs a workout, for an activity or on its own, from a routine, a past one or neither, or changes one.
 struct WorkoutFormSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -12,6 +12,8 @@ struct WorkoutFormSheet: View {
     /// The routine to start from: either of its ids. Without one, an activity's is the one tied to
     /// its name preset in the rotation.
     var routineID: UUID?
+    /// The past workout to start from.
+    var again: CachedWorkout?
     @Query private var profiles: [CachedProfile]
     @Query private var rotations: [CachedRotation]
     @Query(filter: CachedRoutine.visible) private var routines: [CachedRoutine]
@@ -34,6 +36,13 @@ struct WorkoutFormSheet: View {
     @State private var newID = UUID()
     /// The routine it was filled in from, which can be deleted elsewhere while this is open.
     @State private var startedFrom: (id: UUID, name: String)?
+    /// The past one it was filled in from, and its exercises that can't be logged any more.
+    @State private var startedAgain: StartedAgain?
+    /// The exercises of the past one last picked, when every one has been deleted since.
+    @State private var nothingLeft: [String] = []
+    /// Those offered to start from.
+    @State private var past: [CachedWorkout] = []
+    @State private var lastSets: [UUID: LastSets] = [:]
     /// The one to start from, till it's been read.
     @State private var wantedRoutine: UUID?
     @State private var error: String?
@@ -47,8 +56,8 @@ struct WorkoutFormSheet: View {
                     activityRow
                     TextField("Note", text: $note, axis: .vertical).lineLimit(1...8)
                 }
-                if workout == nil { routineSection }
-                WorkoutEntriesEditor(entries: $entries, units: units)
+                if workout == nil { startSection }
+                WorkoutEntriesEditor(entries: $entries, units: units, lastSets: lastSets)
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("workout.error") }
             }
             .navigationTitle(workout == nil ? "Log a workout" : "Edit workout")
@@ -62,11 +71,13 @@ struct WorkoutFormSheet: View {
                 }
             }
             .onAppear(perform: load)
-            .onChange(of: day) { readChoices() }
+            .onChange(of: day) { readChoices(); readLastSets() }
+            .onChange(of: entries.map(\.entry.exerciseID)) { readLastSets() }
             // Its workout may be older than what's been read: then Save says so.
             .task(id: activityID) { if let activityID { await model.loadWorkout(ofActivity: activityID) } }
             .interactiveDismissDisabled(!entries.isEmpty)  // a swipe would lose what's typed
             .task { await readRoutines() }
+            .task { await readPast() }
         }
     }
 
@@ -93,8 +104,20 @@ struct WorkoutFormSheet: View {
         )) ?? []
     }
 
-    @ViewBuilder private var routineSection: some View {
-        if let startedFrom, !entries.isEmpty {
+    @ViewBuilder private var startSection: some View {
+        if let startedAgain, !entries.isEmpty {
+            Section {
+                LabeledContent("From", value: "\(startedAgain.fields.title), \(WorkoutWords.day(startedAgain.fields.doneOn))")
+                    .accessibilityIdentifier("workout.startedAgain")
+                Button("Start empty instead", role: .destructive, action: startEmpty)
+            } footer: {
+                let gone = startedAgain.leftOut
+                Text(
+                    "Filled in with what you did then: change what went differently."
+                        + (gone.isEmpty ? "" : " Left out, as deleted since: \(gone.formatted(.list(type: .and))).")
+                )
+            }
+        } else if let startedFrom, !entries.isEmpty {
             Section {
                 LabeledContent("Routine", value: startedFrom.name)
                     .accessibilityIdentifier("workout.startedFrom")
@@ -104,16 +127,68 @@ struct WorkoutFormSheet: View {
             }
         } else if wantedRoutine != nil {
             Section { ProgressView("Getting the routine…") }
-        } else if entries.isEmpty, !routines.isEmpty {
+        } else if entries.isEmpty, !routines.isEmpty || !past.isEmpty || !nothingLeft.isEmpty {
             Section {
-                Menu("Start from a routine") {
-                    ForEach(CachedRoutine.inOrder(routines).filter { !$0.fields.entries.isEmpty }) { routine in
-                        Button(routine.fields.name) { start(from: routine) }
+                if !routines.isEmpty {
+                    Menu {
+                        ForEach(CachedRoutine.inOrder(routines).filter { !$0.fields.entries.isEmpty }) { routine in
+                            Button(routine.fields.name) { start(from: routine) }
+                        }
+                    } label: {
+                        wholeRow("Start from a routine")
                     }
+                    .accessibilityIdentifier("workout.routine")
                 }
-                .accessibilityIdentifier("workout.routine")
+                if !past.isEmpty {
+                    Menu {
+                        ForEach(past) { workout in
+                            Button("\(workout.fields.title), \(WorkoutWords.day(workout.fields.doneOn))") { start(again: workout) }
+                        }
+                    } label: {
+                        wholeRow("Start from last time")
+                    }
+                    .accessibilityIdentifier("workout.past")
+                }
+            } footer: {
+                if !nothingLeft.isEmpty {
+                    Text("Nothing to fill in from that workout: deleted since, \(nothingLeft.formatted(.list(type: .and))).")
+                }
             }
         }
+    }
+
+    /// A menu in a form opens only from its label, which is as wide as its words by itself.
+    private func wholeRow(_ title: String) -> some View {
+        Text(title).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+    }
+
+    private func start(again workout: CachedWorkout) {
+        let fields = workout.fields
+        guard let (done, leftOut) = try? WorkoutLastTime.again(fields, in: context) else { return }
+        nothingLeft = done.isEmpty ? leftOut : []
+        if done.isEmpty { return }
+        if name.isEmpty { name = fields.name ?? "" }
+        entries = done.map { WorkoutEntryDraft($0, units: units) }
+        startedAgain = StartedAgain(fields: fields, leftOut: leftOut)
+        startedFrom = nil  // filled in from a routine before, and emptied
+    }
+
+    /// Quietly: without them, or an older one, there's only less to offer.
+    private func readPast() async {
+        showPast()
+        _ = try? await model.readWorkoutsIfMissing()
+        showPast()
+    }
+
+    private func showPast() {
+        if workout == nil { past = (try? WorkoutLastTime.startable(in: context)) ?? [] }
+        readLastSets()
+    }
+
+    private func readLastSets() {
+        lastSets = (try? WorkoutLastTime.sets(
+            of: Set(entries.map(\.entry.exerciseID)), by: DayKey(date: day), except: workout?.localID, in: context
+        )) ?? [:]
     }
 
     private func start(from routine: CachedRoutine) {
@@ -121,13 +196,16 @@ struct WorkoutFormSheet: View {
         if name.isEmpty { name = fields.name }
         entries = fields.entries.map { WorkoutEntryDraft($0, units: units) }
         startedFrom = (routine.localID, fields.name)
+        startedAgain = nil
+        nothingLeft = []
         wantedRoutine = nil
     }
 
     private func startEmpty() {
-        if name == startedFrom?.name { name = "" }
+        if name == startedFrom?.name || name == startedAgain?.fields.name { name = "" }
         entries = []
         startedFrom = nil
+        startedAgain = nil
     }
 
     /// So the ones offered are up to date, and the one to start from is here. What's been filled in
@@ -168,6 +246,7 @@ struct WorkoutFormSheet: View {
         readChoices()
         entries = shown.entries.map { WorkoutEntryDraft($0, units: units) }
         guard workout == nil else { return }
+        if let again { return start(again: again) }
         let itsOwn = activity.flatMap { rotations.first?.rules.routine(for: $0.presetName ?? $0.displayName) }
         guard let wanted = routineID ?? itsOwn else { return }
         if let routine = routines.first(where: { $0.isKnown(as: wanted) }) { start(from: routine) } else { wantedRoutine = wanted }
@@ -196,4 +275,11 @@ struct WorkoutFormSheet: View {
             isSaving = false
         }
     }
+}
+
+/// The past workout a form was filled in from.
+private struct StartedAgain {
+    var fields: WorkoutFields
+    /// Its exercises that have been deleted since.
+    var leftOut: [String]
 }

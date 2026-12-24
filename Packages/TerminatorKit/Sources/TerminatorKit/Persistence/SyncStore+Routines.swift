@@ -14,6 +14,7 @@ extension SyncStore {
         }
         try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.routineKey)
         let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
+        try learnDeleted(from: dtos.flatMap(\.fields.entries))
         for (position, dto) in dtos.enumerated() {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
@@ -59,7 +60,10 @@ extension SyncStore {
     @discardableResult
     public func addRoutine(_ fields: RoutineFields, localID: UUID = UUID(), fromWorkout workoutID: UUID? = nil) throws -> UUID {
         if try isStored(#Predicate<CachedRoutine> { $0.localID == localID }) { return localID }
-        let tidy = try RoutineRules.validated(fields)
+        var tidy = try RoutineRules.validated(fields)
+        let done = try workoutID.flatMap { try workout($0)?.fields.entries } ?? []
+        tidy.entries = try markingDeleted(tidy.entries, asIn: done)
+        try checkNoneDeleted(tidy.entries, but: done)
         let library = RoutineDTO.library, deleted = SyncState.pendingDelete.rawValue
         let theirs = try modelContext.fetchCount(FetchDescriptor<CachedRoutine>(
             predicate: #Predicate { $0.source != library && $0.syncStateRaw != deleted }
@@ -88,7 +92,9 @@ extension SyncStore {
         if row.isBuiltIn { throw RoutineRules.builtIn }
         let edit = RoutineChange(from: old, to: new)
         let shown = row.fields
-        let tidy = try RoutineRules.validated(edit.applied(to: shown), changed: edit.changed)
+        var tidy = try RoutineRules.validated(edit.applied(to: shown), changed: edit.changed)
+        tidy.entries = try markingDeleted(tidy.entries, asIn: shown.entries)
+        if edit.changed.contains(.entries) { try checkNoneDeleted(tidy.entries, but: shown.entries) }
         let change = RoutineChange(from: shown, to: tidy)
         guard !change.changed.isEmpty else { return }
         var whole = change
@@ -146,7 +152,7 @@ extension SyncStore {
     /// Whether any is an exercise the user has deleted, as far as is known here: the server takes
     /// those only as part of the routine or the workout they're already in.
     func hasDeletedExercise(_ entries: [WorkoutEntry]) throws -> Bool {
-        if entries.contains(where: \.exerciseDeleted) { return true }
+        if try !deleted(entries).isEmpty { return true }
         guard try exerciseLibraryVersion() != nil else { return false }
         let used = Set(entries.map(\.exerciseID))
         let deleted = SyncState.pendingDelete.rawValue
@@ -174,6 +180,7 @@ extension SyncStore {
     func completeRoutine(_ outcome: OperationOutcome) throws {
         switch outcome {
         case let .routineSaved(localID, dto):
+            try learnDeleted(from: dto.fields.entries)
             guard let row = try routine(localID) else { return }
             try row.setServer(dto)
             try showQueued(on: row)
@@ -211,7 +218,7 @@ extension SyncStore {
         if let row = try routine(localID) { modelContext.delete(row) }
     }
 
-    private func routine(_ localID: UUID) throws -> CachedRoutine? {
+    func routine(_ localID: UUID) throws -> CachedRoutine? {
         let target = localID
         return try modelContext.fetch(FetchDescriptor<CachedRoutine>(predicate: #Predicate { $0.localID == target })).first
     }

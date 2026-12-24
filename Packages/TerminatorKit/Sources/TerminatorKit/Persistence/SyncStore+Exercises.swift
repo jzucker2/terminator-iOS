@@ -61,6 +61,7 @@ extension SyncStore {
         }
         try dropStoredAdds(dtos.map(\.clientID), key: OutboxOperation.exerciseKey)
         let unsent = Self.byClientID(rows.filter { $0.remoteID == nil }, \.localID)
+        deletedExercises.subtract(dtos.map(\.id))  // the server has them, whatever was thought before
         for dto in dtos {
             // Added here, stored, and its answer lost: it's this one.
             let made = dto.clientID.flatMap { unsent[$0] }
