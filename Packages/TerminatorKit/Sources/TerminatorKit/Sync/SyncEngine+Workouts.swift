@@ -56,9 +56,14 @@ extension SyncEngine {
         return try await hasOlderWorkouts()
     }
 
-    /// Whether ``readWorkoutsIfMissing()`` has nothing to read.
-    public func hasReadWorkouts() async -> Bool {
-        (try? await workoutsRead()) != nil
+    /// Has a screen look at what's cached, and again once the workouts are first read, if they weren't
+    /// before it looked: by this, or by another screen meanwhile.
+    public func lookAtWorkouts(_ look: @MainActor @Sendable () async -> Void) async {
+        let wereRead = (try? await workoutsRead()) != nil
+        await look()
+        if wereRead { return }
+        _ = try? await readWorkoutsIfMissing()
+        if (try? await workoutsRead()) != nil { await look() }
     }
 
     /// Reads the page after what's been read; returns whether there are more.

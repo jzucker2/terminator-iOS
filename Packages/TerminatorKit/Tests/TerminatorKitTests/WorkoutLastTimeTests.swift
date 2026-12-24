@@ -79,6 +79,14 @@ extension StoreSuites {
             #expect(last[squat]?.sets.first?.reps == 1)
         }
 
+        /// Till the new day's are found, the old day's aren't offered: they may be later than it.
+        @Test func onlyTheChosenDaysSetsAreOffered() throws {
+            let sets = [squat: LastSets(day: try day(5), sets: [WorkoutSet(reps: 19)])]
+            let found = LastSetsFound(day: try day(8), sets: sets)
+            #expect(try found.offered(on: day(8)) == sets)
+            #expect(try found.offered(on: day(7)).isEmpty && found.offered(on: day(9)).isEmpty)
+        }
+
         /// The day or the exercises changed while it looked: it stops, rather than answer for the old ones.
         @Test func aLookupThatsReplacedStops() async throws {
             try add("Legs", on: 1, [entry(squat, "Squat", reps: 1)])

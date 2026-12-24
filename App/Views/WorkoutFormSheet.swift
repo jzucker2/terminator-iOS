@@ -37,14 +37,14 @@ struct WorkoutFormSheet: View {
     /// The routine it was filled in from, which can be deleted elsewhere while this is open.
     @State private var startedFrom: (id: UUID, name: String)?
     /// The past one it was filled in from, and its exercises that can't be logged any more.
-    @State private var startedAgain: StartedAgain?
+    @State private var startedAgain: WorkoutAgain?
     /// The exercises of the past one last picked, when every one has been deleted since.
     @State private var nothingLeft: [String] = []
     /// Those offered to start from.
     @State private var past: [PastWorkout] = []
-    @State private var lastSets: [UUID: LastSets] = [:]
-    /// Goes up when workouts have been read from the server since the form opened.
-    @State private var timesRead = 0
+    @State private var lastSets: LastSetsFound?
+    /// Goes up as what's cached is looked at: again once the workouts have been read from the server.
+    @State private var timesLooked = 0
     /// The one to start from, till it's been read.
     @State private var wantedRoutine: UUID?
     @State private var error: String?
@@ -59,7 +59,7 @@ struct WorkoutFormSheet: View {
                     TextField("Note", text: $note, axis: .vertical).lineLimit(1...8)
                 }
                 if workout == nil { startSection }
-                WorkoutEntriesEditor(entries: $entries, units: units, lastSets: lastSets)
+                WorkoutEntriesEditor(entries: $entries, units: units, lastSets: lastSets?.offered(on: DayKey(date: day)) ?? [:])
                 if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("workout.error") }
             }
             .navigationTitle(workout == nil ? "Log a workout" : "Edit workout")
@@ -74,14 +74,19 @@ struct WorkoutFormSheet: View {
             }
             .onAppear(perform: load)
             .onChange(of: day) { readChoices() }
-            .task(id: LastSetsAsked(exercises: Set(entries.map(\.entry.exerciseID)), day: DayKey(date: day), timesRead: timesRead)) {
+            .task(id: LastSetsAsked(exercises: Set(entries.map(\.entry.exerciseID)), day: DayKey(date: day), timesLooked: timesLooked)) {
                 await readLastSets()
             }
             // Its workout may be older than what's been read: then Save says so.
             .task(id: activityID) { if let activityID { await model.loadWorkout(ofActivity: activityID) } }
             .interactiveDismissDisabled(!entries.isEmpty)  // a swipe would lose what's typed
             .task { await readRoutines() }
-            .task { await readPast() }
+            .task {
+                await model.lookAtWorkouts {
+                    timesLooked += 1
+                    await showPast()
+                }
+            }
         }
     }
 
@@ -146,7 +151,7 @@ struct WorkoutFormSheet: View {
                 if !past.isEmpty {
                     Menu {
                         ForEach(past) { workout in
-                            Button("\(workout.fields.title), \(WorkoutWords.day(workout.fields.doneOn))") { start(again: workout.fields) }
+                            Button("\(workout.fields.title), \(WorkoutWords.day(workout.fields.doneOn))") { start(again: workout.id) }
                         }
                     } label: {
                         wholeRow("Start from last time")
@@ -166,22 +171,17 @@ struct WorkoutFormSheet: View {
         Text(title).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
     }
 
-    private func start(again fields: WorkoutFields) {
-        guard let (done, leftOut) = try? WorkoutLastTime.again(fields, in: context) else { return }
-        nothingLeft = done.isEmpty ? leftOut : []
-        if done.isEmpty { return }
-        if name.isEmpty { name = fields.name ?? "" }
-        entries = done.map { WorkoutEntryDraft($0, units: units) }
-        startedAgain = StartedAgain(fields: fields, leftOut: leftOut)
+    private func start(again id: UUID) {
+        guard let again = try? WorkoutLastTime.again(id, in: context.container) else {
+            Task { await showPast() }  // deleted since it was offered
+            return
+        }
+        nothingLeft = again.entries.isEmpty ? again.leftOut : []
+        if again.entries.isEmpty { return }
+        if name.isEmpty { name = again.fields.name ?? "" }
+        entries = again.entries.map { WorkoutEntryDraft($0, units: units) }
+        startedAgain = again
         startedFrom = nil  // filled in from a routine before, and emptied
-    }
-
-    /// Quietly: without them, or an older one, there's only less to offer.
-    private func readPast() async {
-        await showPast()
-        guard await !model.hasReadWorkouts(), (try? await model.readWorkoutsIfMissing()) != nil else { return }
-        timesRead += 1
-        await showPast()
     }
 
     private func showPast() async {
@@ -191,11 +191,11 @@ struct WorkoutFormSheet: View {
 
     /// Asked for others meanwhile, this is cancelled, and those come instead.
     private func readLastSets() async {
-        let asked = Set(entries.map(\.entry.exerciseID))
+        let asked = DayKey(date: day)
         let found = try? await WorkoutLastTime.sets(
-            of: asked, by: DayKey(date: day), except: workout?.localID, in: context.container
+            of: Set(entries.map(\.entry.exerciseID)), by: asked, except: workout?.localID, in: context.container
         )
-        if let found, !Task.isCancelled { lastSets = found }
+        if let found, !Task.isCancelled { lastSets = LastSetsFound(day: asked, sets: found) }
     }
 
     private func start(from routine: CachedRoutine) {
@@ -253,7 +253,7 @@ struct WorkoutFormSheet: View {
         readChoices()
         entries = shown.entries.map { WorkoutEntryDraft($0, units: units) }
         guard workout == nil else { return }
-        if let again { return start(again: again.fields) }
+        if let again { return start(again: again.localID) }
         let itsOwn = activity.flatMap { rotations.first?.rules.routine(for: $0.presetName ?? $0.displayName) }
         guard let wanted = routineID ?? itsOwn else { return }
         if let routine = routines.first(where: { $0.isKnown(as: wanted) }) { start(from: routine) } else { wantedRoutine = wanted }
@@ -284,16 +284,9 @@ struct WorkoutFormSheet: View {
     }
 }
 
-/// The past workout a form was filled in from.
-private struct StartedAgain {
-    var fields: WorkoutFields
-    /// Its exercises that have been deleted since.
-    var leftOut: [String]
-}
-
 /// What the last sets shown depend on.
 private struct LastSetsAsked: Equatable {
     var exercises: Set<UUID>
     var day: DayKey
-    var timesRead: Int
+    var timesLooked: Int
 }
